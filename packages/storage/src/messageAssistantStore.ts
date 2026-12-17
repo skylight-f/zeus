@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isPlaceholderGroupName } from '@astra/shared';
-import type { MessageAnalysis, MessageDraftImage, MessageEdits, MessageEntry, MessageHistory, MessageInput, MessageThread, DingTalkContact } from '@astra/shared';
+import type { MessageAnalysis, MessageAutomationAction, MessageAutomationRecord, MessageAutomationStatus, MessageDraftImage, MessageEdits, MessageEntry, MessageHistory, MessageInput, MessageThread, DingTalkContact } from '@astra/shared';
 import type { AstraDatabasePort } from './databasePort.js';
 
 const schema = [
@@ -91,6 +91,78 @@ export function migrateMessageReplies(db: AstraDatabasePort) {
     ],
     '每条回复独立进入消息时间线，支持连续回复',
   );
+}
+
+/** 自动执行记录独立于消息投递；同一来信同一规则同一动作只执行一次。 */
+export function migrateMessageAutomations(db: AstraDatabasePort) {
+  const sql = `CREATE TABLE IF NOT EXISTS message_assistant_automations (
+    id TEXT PRIMARY KEY,
+    profile TEXT NOT NULL,
+    thread_id TEXT NOT NULL REFERENCES message_assistant_threads(id) ON DELETE CASCADE,
+    incoming_sequence INTEGER NOT NULL REFERENCES message_assistant_entries(sequence) ON DELETE CASCADE,
+    rule_id TEXT NOT NULL,
+    rule_name TEXT NOT NULL DEFAULT '',
+    action TEXT NOT NULL,
+    status TEXT NOT NULL,
+    request_id TEXT NOT NULL DEFAULT '',
+    base_id TEXT NOT NULL DEFAULT '',
+    table_id TEXT NOT NULL DEFAULT '',
+    table_name TEXT NOT NULL DEFAULT '',
+    payload TEXT NOT NULL DEFAULT '',
+    result TEXT NOT NULL DEFAULT '',
+    error TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(incoming_sequence, rule_id, action)
+  )`;
+  const migration = '20261216_message_automations_v1';
+  const checksum = 'sha256:' + createHash('sha256').update(sql).digest('hex');
+  db.transaction(() => {
+    const existing = db.get<{ checksum: string }>('SELECT checksum FROM schema_migrations WHERE migration_id=?', [migration]);
+    if (existing && existing.checksum !== checksum) throw new Error('消息自动执行迁移校验失败。');
+    db.execute(sql);
+    db.execute('CREATE INDEX IF NOT EXISTS message_assistant_automations_scope ON message_assistant_automations(profile,thread_id,incoming_sequence)');
+    if (!existing) db.execute('INSERT INTO schema_migrations(migration_id,description,checksum,applied_at) VALUES(?,?,?,?)', [migration, '消息助理自动执行记录', checksum, new Date().toISOString()]);
+  });
+  // 同一规则可配置多个执行动作，唯一键改为动作 ID，旧记录按 action 类型回填。
+  const v2Sql = [
+    `CREATE TABLE message_assistant_automations_next (
+      id TEXT PRIMARY KEY,
+      profile TEXT NOT NULL,
+      thread_id TEXT NOT NULL REFERENCES message_assistant_threads(id) ON DELETE CASCADE,
+      incoming_sequence INTEGER NOT NULL REFERENCES message_assistant_entries(sequence) ON DELETE CASCADE,
+      rule_id TEXT NOT NULL,
+      action_id TEXT NOT NULL,
+      rule_name TEXT NOT NULL DEFAULT '',
+      action TEXT NOT NULL,
+      status TEXT NOT NULL,
+      request_id TEXT NOT NULL DEFAULT '',
+      base_id TEXT NOT NULL DEFAULT '',
+      table_id TEXT NOT NULL DEFAULT '',
+      table_name TEXT NOT NULL DEFAULT '',
+      payload TEXT NOT NULL DEFAULT '',
+      result TEXT NOT NULL DEFAULT '',
+      error TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      UNIQUE(incoming_sequence, rule_id, action_id)
+    )`,
+    `INSERT INTO message_assistant_automations_next(id,profile,thread_id,incoming_sequence,rule_id,action_id,rule_name,action,status,request_id,base_id,table_id,table_name,payload,result,error,created_at,updated_at)
+     SELECT id,profile,thread_id,incoming_sequence,rule_id,CASE WHEN action='' THEN 'legacy' ELSE action END,rule_name,action,status,request_id,base_id,table_id,table_name,payload,result,error,created_at,updated_at
+     FROM message_assistant_automations`,
+    'DROP TABLE message_assistant_automations',
+    'ALTER TABLE message_assistant_automations_next RENAME TO message_assistant_automations',
+    'CREATE INDEX IF NOT EXISTS message_assistant_automations_scope ON message_assistant_automations(profile,thread_id,incoming_sequence)',
+  ];
+  const migrationV2 = '20261217_message_automation_actions_v1';
+  const checksumV2 = 'sha256:' + createHash('sha256').update(v2Sql.join('\n')).digest('hex');
+  db.transaction(() => {
+    const existing = db.get<{ checksum: string }>('SELECT checksum FROM schema_migrations WHERE migration_id=?', [migrationV2]);
+    if (existing && existing.checksum !== checksumV2) throw new Error('消息自动化动作迁移校验失败。');
+    if (existing) return;
+    for (const statement of v2Sql) db.execute(statement);
+    db.execute('INSERT INTO schema_migrations(migration_id,description,checksum,applied_at) VALUES(?,?,?,?)', [migrationV2, '支持同一自动化配置多个执行动作', checksumV2, new Date().toISOString()]);
+  });
 }
 
 function migrateReplyFields(db: AstraDatabasePort, migration: string, statements: string[], description: string) {
@@ -189,6 +261,24 @@ export function migrateMessageEntryAnalysis(db: AstraDatabasePort) {
     )`,
   ];
   migrateReplyFields(db, migration, statements, '消息分析归属到具体消息');
+}
+
+/** 分析只归属来信；发出去的消息不参与是否需要处理的判断。 */
+export function migrateMessageIncomingAnalysis(db: AstraDatabasePort) {
+  const migration = '20261217_message_incoming_analysis_v1';
+  const statements = [
+    `UPDATE message_assistant_entries SET analysis_json=(
+      SELECT c.analysis_json FROM message_assistant_entries c JOIN message_assistant_deliveries d ON d.sequence=c.sequence
+      WHERE c.reply_to=message_assistant_entries.sequence AND c.analysis_json IS NOT NULL ORDER BY c.sequence DESC LIMIT 1
+    ) WHERE reply_to IS NULL AND analysis_json IS NULL AND EXISTS (
+      SELECT 1 FROM message_assistant_entries c JOIN message_assistant_deliveries d ON d.sequence=c.sequence
+      WHERE c.reply_to=message_assistant_entries.sequence AND c.analysis_json IS NOT NULL
+    )`,
+    `UPDATE message_assistant_entries SET analysis_json=NULL
+     WHERE reply_to IS NOT NULL AND analysis_json IS NOT NULL
+       AND EXISTS (SELECT 1 FROM message_assistant_deliveries d WHERE d.sequence=message_assistant_entries.sequence)`,
+  ];
+  migrateReplyFields(db, migration, statements, '送出的消息不保留处理分析');
 }
 
 /** 群聊按会话归集：旧版本按发送人建会话，升级时把群聊消息拆到对应群会话，私聊和其它字段保持不变。 */
@@ -474,6 +564,7 @@ export class MessageAssistantStore {
       .select<Omit<MessageThread, 'relatedIds' | 'analysis' | 'replyStyle' | 'todoCount' | 'latestTodoIntent'> & { styleJson: string | null; links: string; result: string | null }>(
         `SELECT t.reply_model AS replyModel, t.reply_style AS styleJson, t.library_id AS libraryId, ((e.original_id IS NOT NULL AND e.sender_id IS NOT NULL) OR (t.origin='outbound' AND e.sender_id IS NOT NULL)) AS canReply,
       CASE WHEN o.sequence IS NOT NULL THEN o.analysis_json ELSE e.analysis_json END AS result,
+      coalesce((SELECT max(a.updated_at) FROM message_assistant_automations a WHERE a.thread_id=t.id),0) AS automationUpdatedAt,
       t.id,t.origin,t.status,t.project_id AS projectId,t.notes,t.draft,t.related_json AS links,
       t.message_count AS count,t.has_direct AS hasDirect,t.has_mention AS hasMention,t.last_sequence AS lastSequence,e.body AS text,d.body AS sentReply,o.created_at AS repliedAt,${fields}
       FROM message_assistant_threads t JOIN message_assistant_entries e ON e.sequence=t.latest
@@ -500,7 +591,13 @@ export class MessageAssistantStore {
   }
 
   private todoSummary(threadId: string) {
-    const rows = this.db.select<{ analysisJson: string }>('SELECT analysis_json AS analysisJson FROM message_assistant_entries WHERE thread_id=? AND analysis_json IS NOT NULL ORDER BY sequence DESC', [threadId]);
+    const rows = this.db.select<{ analysisJson: string }>(
+      `SELECT e.analysis_json AS analysisJson FROM message_assistant_entries e
+       LEFT JOIN message_assistant_deliveries d ON d.sequence=e.sequence
+       WHERE e.thread_id=? AND e.analysis_json IS NOT NULL AND e.reply_to IS NULL AND d.sequence IS NULL
+       ORDER BY e.sequence DESC`,
+      [threadId],
+    );
     let todoCount = 0;
     let latestTodoIntent: string | null = null;
     for (const row of rows) {
@@ -561,22 +658,12 @@ export class MessageAssistantStore {
 
   /** 建议跟随当前轮次消息；补入更早的历史不能使当前建议失效。 */
   saveAnalysis(thread: MessageThread, result: MessageAnalysis) {
-    this.db.execute(
-      `UPDATE message_assistant_entries SET analysis_json=?
-       WHERE thread_id=? AND sequence=coalesce((SELECT max(sequence) FROM message_assistant_entries WHERE thread_id=? AND reply_to=?), ?)`,
-      [JSON.stringify(result), thread.id, thread.id, thread.sequence, thread.sequence],
-    );
+    this.db.execute('UPDATE message_assistant_entries SET analysis_json=? WHERE thread_id=? AND sequence=? AND reply_to IS NULL', [JSON.stringify(result), thread.id, thread.sequence]);
   }
 
   /** 当前轮次分析的归属消息；用于判断是否需要取消正在进行的分析。 */
   analysisTarget(profile: string, id: string) {
-    return (
-      this.db.get<{ sequence: number }>(
-        `SELECT coalesce((SELECT max(sequence) FROM message_assistant_entries WHERE thread_id=t.id AND reply_to=t.latest),t.latest) AS sequence
-         FROM message_assistant_threads t WHERE t.profile=? AND t.id=?`,
-        [profile, id],
-      )?.sequence ?? null
-    );
+    return this.db.get<{ sequence: number }>('SELECT latest AS sequence FROM message_assistant_threads WHERE profile=? AND id=?', [profile, id])?.sequence ?? null;
   }
 
   /** 人工覆盖单条消息的分析优先级；保留原文和建议正文，新分析仍可再次更新。 */
@@ -614,7 +701,149 @@ export class MessageAssistantStore {
           origin: origin as MessageEntry['origin'],
         })),
       more: rows.length > 50,
+      automations: this.automations(profile, id),
     };
+  }
+
+  automations(profile: string, threadId: string): MessageAutomationRecord[] {
+    return this.db
+      .select<{
+        id: string;
+        threadId: string;
+        sequence: number;
+        ruleId: string;
+        ruleName: string;
+        action: MessageAutomationAction;
+        status: MessageAutomationStatus;
+        requestId: string;
+        baseId: string;
+        tableId: string;
+        tableName: string;
+        payload: string;
+        result: string;
+        error: string;
+        createdAt: number;
+        updatedAt: number;
+      }>(
+        `SELECT id,thread_id AS threadId,incoming_sequence AS sequence,rule_id AS ruleId,rule_name AS ruleName,action,status,request_id AS requestId,
+         base_id AS baseId,table_id AS tableId,table_name AS tableName,payload,result,error,created_at AS createdAt,updated_at AS updatedAt
+         FROM message_assistant_automations WHERE profile=? AND thread_id=? ORDER BY incoming_sequence,created_at,id`,
+        [profile, threadId],
+      )
+      .map((row) => ({ ...row }));
+  }
+
+  pendingAutomations(): (MessageAutomationRecord & { profile: string })[] {
+    return this.db
+      .select<{
+        id: string;
+        profile: string;
+        threadId: string;
+        sequence: number;
+        ruleId: string;
+        ruleName: string;
+        action: MessageAutomationAction;
+        status: MessageAutomationStatus;
+        requestId: string;
+        baseId: string;
+        tableId: string;
+        tableName: string;
+        payload: string;
+        result: string;
+        error: string;
+        createdAt: number;
+        updatedAt: number;
+      }>(
+        `SELECT id,profile,thread_id AS threadId,incoming_sequence AS sequence,rule_id AS ruleId,rule_name AS ruleName,action,status,request_id AS requestId,
+         base_id AS baseId,table_id AS tableId,table_name AS tableName,payload,result,error,created_at AS createdAt,updated_at AS updatedAt
+         FROM message_assistant_automations WHERE action='table_record' AND status IN ('pending','unknown') ORDER BY created_at`,
+      )
+      .map((row) => ({ ...row }));
+  }
+
+  /** 调用方在耐久事务内先占位，确保同一来信同一规则同一动作不会重复执行。 */
+  createAutomation(input: {
+    id: string;
+    profile: string;
+    threadId: string;
+    sequence: number;
+    ruleId: string;
+    actionId: string;
+    ruleName: string;
+    action: MessageAutomationAction;
+    status: MessageAutomationStatus;
+    requestId?: string;
+    baseId?: string;
+    tableId?: string;
+    tableName?: string;
+    payload?: string;
+    error?: string;
+  }): MessageAutomationRecord | null {
+    const existing = this.db.get<{ id: string }>('SELECT id FROM message_assistant_automations WHERE incoming_sequence=? AND rule_id=? AND action_id=?', [input.sequence, input.ruleId, input.actionId]);
+    if (existing) return null;
+    const now = Date.now();
+    this.db.execute(
+      `INSERT INTO message_assistant_automations(id,profile,thread_id,incoming_sequence,rule_id,action_id,rule_name,action,status,request_id,base_id,table_id,table_name,payload,result,error,created_at,updated_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'',?,?,?)`,
+      [
+        input.id,
+        input.profile,
+        input.threadId,
+        input.sequence,
+        input.ruleId,
+        input.actionId,
+        input.ruleName,
+        input.action,
+        input.status,
+        input.requestId ?? '',
+        input.baseId ?? '',
+        input.tableId ?? '',
+        input.tableName ?? '',
+        input.payload ?? '',
+        input.error ?? '',
+        now,
+        now,
+      ],
+    );
+    return (
+      this.db.get<MessageAutomationRecord>(
+        `SELECT id,thread_id AS threadId,incoming_sequence AS sequence,rule_id AS ruleId,rule_name AS ruleName,action,status,request_id AS requestId,
+       base_id AS baseId,table_id AS tableId,table_name AS tableName,payload,result,error,created_at AS createdAt,updated_at AS updatedAt
+       FROM message_assistant_automations WHERE id=?`,
+        [input.id],
+      ) ?? null
+    );
+  }
+
+  updateAutomation(id: string, patch: { status?: MessageAutomationStatus; requestId?: string; payload?: string; result?: string; error?: string }) {
+    this.db.execute(
+      `UPDATE message_assistant_automations SET
+       status=coalesce(?,status),request_id=CASE WHEN ? THEN ? ELSE request_id END,
+       payload=CASE WHEN ? THEN ? ELSE payload END,result=CASE WHEN ? THEN ? ELSE result END,
+       error=CASE WHEN ? THEN ? ELSE error END,updated_at=? WHERE id=?`,
+      [
+        patch.status ?? null,
+        Number(patch.requestId !== undefined),
+        patch.requestId ?? '',
+        Number(patch.payload !== undefined),
+        patch.payload ?? '',
+        Number(patch.result !== undefined),
+        patch.result ?? '',
+        Number(patch.error !== undefined),
+        patch.error ?? '',
+        Date.now(),
+        id,
+      ],
+    );
+  }
+
+  /** 同一会话冷却只看自动执行，不把用户手动发出的消息算入。 */
+  lastAutomationAt(threadId: string): number | null {
+    return this.db.get<{ last: number | null }>("SELECT max(created_at) AS last FROM message_assistant_automations WHERE thread_id=? AND status IN ('planned','pending','succeeded','unknown','dry_run')", [threadId])?.last ?? null;
+  }
+
+  findAutomation(sequence: number, ruleId: string, actionId: string) {
+    return this.db.get<{ id: string; status: MessageAutomationStatus }>('SELECT id,status FROM message_assistant_automations WHERE incoming_sequence=? AND rule_id=? AND action_id=?', [sequence, ruleId, actionId]);
   }
 
   /**
@@ -691,8 +920,7 @@ export class MessageAssistantStore {
       `INSERT INTO message_assistant_entries(thread_id,receipt,created_at,sender,conversation_id,kind,group_name,body,reply_to)
        SELECT t.id,?,max(e.created_at,?),e.sender,e.conversation_id,e.kind,e.group_name,'',e.sequence
        FROM message_assistant_threads t JOIN message_assistant_entries e ON e.sequence=t.latest
-       WHERE t.id=? AND t.profile=? AND t.origin='dingtalk' AND t.latest=? AND e.reply_to IS NULL AND e.original_id IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM message_assistant_entries r JOIN message_assistant_deliveries d ON d.sequence=r.sequence WHERE r.reply_to=e.sequence)`,
+       WHERE t.id=? AND t.profile=? AND t.origin='dingtalk' AND t.latest=? AND e.reply_to IS NULL AND e.original_id IS NOT NULL`,
       [receipt, now, id, profile, incomingSequence],
     );
     const row = this.db.get<{ sequence: number }>('SELECT sequence FROM message_assistant_entries WHERE receipt=?', [receipt]);

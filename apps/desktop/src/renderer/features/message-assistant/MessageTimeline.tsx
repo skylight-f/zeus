@@ -40,6 +40,10 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
   const scroll = useRef<'bottom' | number | null>('bottom');
   const { id, lastSequence } = item;
   const deliveryLabels = messageDeliveryLabels(zh);
+  const automationActionLabels = zh ? { reply: '自动回复', table_record: '写入钉钉表格' } : { reply: 'Auto reply', table_record: 'DingTalk table write' };
+  const automationStatusLabels = zh
+    ? { planned: '待执行', pending: '执行中', succeeded: '已成功', failed: '失败', unknown: '结果未知', skipped: '已跳过', dry_run: '演练记录' }
+    : { planned: 'Queued', pending: 'Running', succeeded: 'Succeeded', failed: 'Failed', unknown: 'Result unknown', skipped: 'Skipped', dry_run: 'Dry run' };
   const entries = history?.entries ?? [{ ...item, delivery: null }];
   // 从当前时间线提取，点击顺序、补收和投递状态更新都不改变选中消息的顺序。
   const chosen = selected ? entries.filter((entry) => selected.has(entry.sequence)) : [];
@@ -100,7 +104,7 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
           if (!old || !next.entries.length) return next;
           const first = next.entries[0]!;
           const index = old.entries.findIndex((e) => e.sequence === first.sequence);
-          return index < 0 ? next : { entries: [...old.entries.slice(0, index), ...next.entries], more: old.more };
+          return index < 0 ? next : { entries: [...old.entries.slice(0, index), ...next.entries], more: old.more, automations: next.automations ?? old.automations };
         });
       })
       .catch(() => {
@@ -109,7 +113,7 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
     return () => {
       revision.current++;
     };
-  }, [client, id, lastSequence, retry, item.delivery, item.todoCount, item.latestTodoIntent, item.analysis?.intent, item.analysis?.priority]);
+  }, [client, id, lastSequence, retry, item.delivery, item.todoCount, item.latestTodoIntent, item.analysis?.intent, item.analysis?.priority, item.automationUpdatedAt]);
   useEffect(() => {
     const node = box.current;
     if (!node || !history) return;
@@ -134,7 +138,7 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
       const page = await client.loadMessageHistory(id, history?.entries[0]?.sequence);
       if (token !== revision.current || !history) return;
       scroll.current = box.current?.scrollHeight ?? 0;
-      setHistory({ entries: [...page.entries, ...history.entries], more: page.more });
+      setHistory({ entries: [...page.entries, ...history.entries], more: page.more, automations: page.automations ?? history.automations });
       setError(false);
     } catch {
       setError(true);
@@ -283,7 +287,22 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
                     </div>
                   )}
                 </div>
-                {!selected && entry.analysis && (
+                {!selected &&
+                  (history?.automations ?? [])
+                    .filter((automation) => automation.sequence === entry.sequence)
+                    .map((automation) => (
+                      <div className="ma-message-automation" key={automation.id} data-status={automation.status}>
+                        <small>
+                          <strong>{automationActionLabels[automation.action]}</strong>
+                          {automation.action === 'table_record' && automation.tableName && ` · ${automation.tableName}`}
+                          {' · '}
+                          {automationStatusLabels[automation.status]}
+                          {automation.ruleName && ` · ${automation.ruleName}`}
+                        </small>
+                        {automation.error && <small className="ma-message-automation-error">{automation.error}</small>}
+                      </div>
+                    ))}
+                {!selected && !entry.delivery && entry.analysis && (
                   <div className="ma-message-analysis" data-need={entry.analysis.priority !== 'ignore' ? 'todo' : 'none'}>
                     <small>
                       {entry.analysis.priority !== 'ignore' ? (zh ? '需处理 · ' : 'To do · ') : zh ? '无需处理 · ' : 'No action · '}

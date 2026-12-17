@@ -1909,7 +1909,7 @@ a {
   font-weight: 600;
 }
 
-.macos-ai-app .extensions-workspace > .skills-workspace {
+.macos-ai-app .extensions-workspace-body > .skills-workspace {
   /* 嵌入的技能列表随内容展开，只由外层扩展页滚动。 */
   block-size: max-content;
   background: transparent;
@@ -27549,7 +27549,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
 
   /* 设置内容由页面统一承载背景，复用的功能根容器不得再画一块页面底色。 */
   .macos-ai-app.astra-shell .settings-content-column > section,
-  .macos-ai-app.astra-shell .extensions-workspace > .skills-workspace {
+  .macos-ai-app.astra-shell .extensions-workspace-body > .skills-workspace {
     background: transparent !important;
     background-image: none !important;
     min-inline-size: 0;
@@ -29659,4 +29659,131 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
 .macos-ai-app.astra-platform-windows {
   --astra-hidden-titlebar-safe-top: 8px;
   --astra-traffic-light-no-content-zone: 0px;
+}
+
+/* 项目会话按需求分组：需求组头显示类型、标题、状态和会话数，组内平铺该需求的会话。 */
+.macos-ai-app .session-requirement-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-inline: var(--astra-sidebar-row-inset, 3px);
+}
+
+.macos-ai-app .session-requirement-group {
+  list-style: none;
+  min-inline-size: 0;
+}
+
+.macos-ai-app .session-requirement-group + .session-requirement-group {
+  margin-block-start: 4px;
+}
+
+.macos-ai-app .session-requirement-group-header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.macos-ai-app .session-requirement-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--astra-product-muted);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 16px;
+  text-align: start;
+}
+
+.macos-ai-app .session-requirement-toggle:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: var(--astra-product-text);
+}
+
+.macos-ai-app .session-requirement-toggle > svg {
+  flex: none;
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.macos-ai-app .session-requirement-kind {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--agentdesk-accent, #6d5efc) 12%, transparent);
+  color: var(--agentdesk-accent, #6d5efc);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.macos-ai-app .session-requirement-title {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+}
+
+.macos-ai-app .session-requirement-status {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  color: var(--astra-product-muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.macos-ai-app .session-requirement-count {
+  flex: none;
+  margin-inline-start: 2px;
+  color: var(--astra-product-subtle);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.macos-ai-app .session-requirement-new {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  inline-size: 22px;
+  block-size: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--astra-product-muted);
+}
+
+.macos-ai-app .session-requirement-new:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: var(--astra-product-text);
+}
+
+.macos-ai-app .session-requirement-new > svg {
+  inline-size: 13px;
+  block-size: 13px;
+}
+
+.macos-ai-app .session-requirement-conversations {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.macos-ai-app .session-requirement-conversations > li + li {
+  margin-block-start: 1px;
+}
+
+.macos-ai-app .session-requirement-group[data-unassigned] .session-requirement-toggle {
+  font-weight: 600;
 }

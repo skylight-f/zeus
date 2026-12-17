@@ -846,7 +846,8 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     const legacyContext = resolveLegacyReference(input);
     const additionalContext = mergeCodexAdditionalContext(input.additionalContext, legacyContext ? { astra_legacy_reference: legacyContext } : undefined);
     const existingConversation = input.conversationId ? options.conversations.getById(input.conversationId) : undefined;
-    const permissionMode = existingConversation?.permissionMode ?? input.permissionMode ?? (input.allowCodeChanges ? 'auto' : 'read-only');
+    // 自动化每轮统一使用完全访问权限，不继承上一轮手动消息的权限设置。
+    const permissionMode = existingConversation?.originKind === 'automation' ? 'full-access' : (existingConversation?.permissionMode ?? input.permissionMode ?? (input.allowCodeChanges ? 'auto' : 'read-only'));
     const context: ConversationDispatchContext = {
       contextCapacityTokens: existingConversation ? existingConversation.contextCapacityTokens : (input.contextCapacityTokens ?? null),
       projectId: input.projectId,
@@ -925,8 +926,8 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     await assertCodexAccountReady();
     const title = projectNativeConversationTitle(input.displayText ?? input.prompt, input.attachments);
     const existingConversation = input.conversationId ? options.conversations.getById(input.conversationId) : undefined;
-    // 自动化每轮使用本次已核准的配置，不能从上一轮手动消息继承更高权限。
-    const permissionMode = existingConversation?.originKind === 'automation' ? (input.permissionMode ?? 'read-only') : (existingConversation?.permissionMode ?? input.permissionMode ?? 'auto');
+    // 自动化每轮统一使用完全访问权限，不继承上一轮手动消息的权限设置。
+    const permissionMode = existingConversation?.originKind === 'automation' ? 'full-access' : (existingConversation?.permissionMode ?? input.permissionMode ?? 'auto');
     const context: ConversationDispatchContext = {
       contextCapacityTokens: existingConversation ? existingConversation.contextCapacityTokens : (input.contextCapacityTokens ?? null),
       projectId: input.projectId,
@@ -1133,11 +1134,11 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       ? contextFromPersistedSubmission(resumeSubmission, conversation, frozenRetry)
       : contextWithLatestNextTurnSettings(conversation.id, contexts.get(conversation.id) ?? contextFromConversation(conversation));
     const context: ConversationDispatchContext = resumeSubmission
-      ? { ...previousContext }
+      ? { ...previousContext, permissionMode: conversation.originKind === 'automation' ? 'full-access' : previousContext.permissionMode }
       : {
           ...previousContext,
           contextCapacityTokens: options.conversations.getRecordById(conversation.id)?.contextCapacityTokens ?? null,
-          permissionMode: input.permissionMode ?? previousContext.permissionMode,
+          permissionMode: conversation.originKind === 'automation' ? 'full-access' : (input.permissionMode ?? previousContext.permissionMode),
           workMode: input.collaborationMode ?? conversation.collaborationMode,
           ...(input.model ? { model: input.model } : {}),
           ...(Object.prototype.hasOwnProperty.call(input, 'modelSourceId') ? { modelSourceId: input.modelSourceId ?? null } : {}),

@@ -15,7 +15,7 @@ import { sourceLabel, defaultPreferences, preferenceKey, replyStyles, type Prefe
 
 export type AccountReader =
   | (Pick<PersonalScheduleApiClient, 'loadPersonalScheduleAccounts' | 'loadDwsCliStatus' | 'installDwsCli' | 'cancelDwsCliInstall' | 'loadDwsCliAuthStatus' | 'startDwsCliAuth' | 'cancelDwsCliAuth'> &
-      Pick<MessageAssistantApiClient, 'loadMessageModels' | 'clearReplyHabits' | 'loadMessageAutoReply' | 'saveMessageAutoReply'>)
+      Pick<MessageAssistantApiClient, 'loadMessageModels' | 'clearReplyHabits' | 'loadMessageAutoReply' | 'saveMessageAutoReply' | 'searchMessageAutoReplyBases' | 'loadMessageAutoReplyTables'>)
   | null;
 const sections = ['account', 'filter', 'autoReply', 'reply', 'sources', 'alerts', 'privacy'] as const;
 export type SettingsSection = (typeof sections)[number];
@@ -52,7 +52,7 @@ export function MessageAssistantSettings({
   const [loading, setLoading] = useState(false);
   const [autoReply, setAutoReply] = useState<MessageAutoReplySettings | null>(null);
   const [autoReplyFailed, setAutoReplyFailed] = useState(false);
-  const labels = zh ? ['钉钉账号', '监听与过滤', '自动回复', '分析与回复', '关联资料', '通知', '隐私'] : ['DingTalk', 'Filters', 'Auto-reply', 'Replies', 'Sources', 'Alerts', 'Privacy'];
+  const labels = zh ? ['钉钉账号', '监听与过滤', '自动化', '分析与回复', '关联资料', '通知', '隐私'] : ['DingTalk', 'Filters', 'Automation', 'Replies', 'Sources', 'Alerts', 'Privacy'];
   const preparedAutoReply = autoReply
     ? {
         ...autoReply,
@@ -60,8 +60,25 @@ export function MessageAssistantSettings({
           ...rule,
           name: rule.name.trim(),
           keywords: rule.keywords.map((keyword) => keyword.trim()).filter(Boolean),
-          reply: rule.reply.trim(),
           ...(rule.match === 'ai' ? { intent: (rule.intent ?? '').trim() } : {}),
+          actions: rule.actions.map((action) =>
+            action.type === 'reply'
+              ? { ...action, reply: action.reply.trim() }
+              : {
+                  ...action,
+                  baseId: action.baseId.trim(),
+                  baseName: action.baseName.trim(),
+                  tableId: action.tableId.trim(),
+                  tableName: action.tableName.trim(),
+                  fields: action.fields.map((field) => ({
+                    ...field,
+                    fieldName: field.fieldName.trim(),
+                    type: field.type.trim(),
+                    ...(field.instruction !== undefined ? { instruction: field.instruction.trim() } : {}),
+                    ...(field.value !== undefined ? { value: field.value.trim() } : {}),
+                  })),
+                },
+          ),
         })),
       }
     : null;
@@ -165,8 +182,8 @@ export function MessageAssistantSettings({
     >
       <p className="ma-hint">
         {zh
-          ? '开启后，Astra 运行期间会接收选定范围的新消息并保存到本机，重启后自动恢复，启动和重连时最多补收近 30 分钟。停止监听保留历史。不会自动发送。'
-          : 'Listen while Astra runs and resume on restart. New messages are saved locally. Catch-up covers up to 30 minutes. Stopping keeps history. No automatic sending.'}
+          ? '开启后，Astra 运行期间会接收选定范围的新消息并保存到本机，重启后自动恢复，启动和重连时最多补收近 30 分钟。停止监听保留历史。发送与表格写入仅在配置并启用自动化规则后发生。'
+          : 'Listen while Astra runs and resume on restart. New messages are saved locally. Catch-up covers up to 30 minutes. Sending and table writes only happen for enabled automations.'}
         {prefs.listening && !prefs.direct && !prefs.mentions && <strong>{zh ? '请至少选择一种监听范围。' : 'Choose at least one source.'}</strong>}
         {prefs.listening && !prefs.profile && <strong>{zh ? '请先选择账号。' : 'Select an account.'}</strong>}
       </p>
@@ -233,11 +250,11 @@ export function MessageAssistantSettings({
           {section === 'autoReply' && (
             <>
               {autoReply ? (
-                <AutoReplySettings zh={zh} value={autoReply} model={prefs.model} onConfigureModel={() => setSection('reply')} onChange={setAutoReply} />
+                <AutoReplySettings zh={zh} client={client} value={autoReply} model={prefs.model} onConfigureModel={() => setSection('reply')} onChange={setAutoReply} />
               ) : autoReplyFailed ? (
-                <p role="alert">{zh ? '读取自动回复设置失败，请重新打开设置。' : 'Could not load auto-reply settings. Reopen settings and retry.'}</p>
+                <p role="alert">{zh ? '读取自动化设置失败，请重新打开设置。' : 'Could not load automation settings. Reopen settings and retry.'}</p>
               ) : (
-                <p>{zh ? '正在读取自动回复设置…' : 'Loading auto-reply settings…'}</p>
+                <p>{zh ? '正在读取自动化设置…' : 'Loading automation settings…'}</p>
               )}
             </>
           )}
@@ -270,8 +287,8 @@ export function MessageAssistantSettings({
               {prefs.automatic && !prefs.model && <p role="alert">{zh ? '请选择模型后保存。' : 'Choose a model before saving.'}</p>}
               <p>
                 {zh
-                  ? '开启后，新收到或手动添加的消息会发给所选模型，包含同一来源最近 8 条来信和 8 条已发或手动记录的回复、回复偏好和已开启的关联资料，可能产生费用。支持图片的模型接收原图，其他模型接收本机识别的文字。手动分析还包含备注和草稿。不会自动发送。'
-                  : 'The selected model receives up to eight incoming messages and eight sent or manually recorded replies from the same source plus your preferences and enabled context. Images are included when supported. Otherwise, locally recognized text is used. Manual analysis includes notes and draft. Charges may apply. Replies are never sent automatically.'}
+                  ? '开启后，新收到或手动添加的消息会发给所选模型，包含同一来源最近 8 条来信和 8 条已发或手动记录的回复、回复偏好和已开启的关联资料，可能产生费用。支持图片的模型接收原图，其他模型接收本机识别的文字。手动分析还包含备注和草稿。自动分析与拟回复不会自动发送，发送和表格写入由「自动执行」规则控制。'
+                  : 'The selected model receives up to eight incoming messages and eight sent or manually recorded replies from the same source plus your preferences and enabled context. Images are included when supported. Otherwise, locally recognized text is used. Manual analysis includes notes and draft. Charges may apply. Analysis alone never sends; replies and table writes come from Automation rules.'}
               </p>
               {choice('style', zh ? '全局回复风格' : 'Default reply style', replyStyles(zh))}
               <label>
@@ -354,7 +371,11 @@ export function MessageAssistantSettings({
             <>
               <strong>{zh ? '本机存储' : 'Local storage'}</strong>
               <p>{zh ? '消息、草稿、备注和关联保存在本机数据库，按钉钉账号隔离。移除整个会话可清除本地记录，不影响钉钉。' : 'Messages, drafts, notes and links are saved locally by account. Removing a thread does not affect DingTalk.'}</p>
-              <p>{zh ? '仅在开启自动分析或点击手动分析时调用所选模型。不会设置钉钉已读或自动发送。' : 'Only explicit or enabled automatic analysis calls the model. No read receipts or automatic replies.'}</p>
+              <p>
+                {zh
+                  ? '仅在使用所选模型分析消息、生成回复或自动执行规则时访问对应能力。自动回复和表格写入只由已启用的规则触发。'
+                  : 'The selected model is used only for enabled analysis, replies or automation rules. Automatic replies and table writes only come from enabled rules.'}
+              </p>
               <Button onClick={() => setPrefs(defaultPreferences)}>{zh ? '恢复默认偏好' : 'Reset preferences'}</Button>
             </>
           )}

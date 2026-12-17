@@ -15,6 +15,8 @@ export { FormDialog } from '../ui/FormDialog.js';
 export { ClockTimeInput } from '../ui/ClockTimeInput.js';
 export { AstraSelect } from '../AstraSelect.js';
 export {
+  type McpConfigurationCatalog,
+  type McpServerRemovalResult,
   type PluginApprovalMode,
   type PluginDescriptor,
   type PluginDirectSource,

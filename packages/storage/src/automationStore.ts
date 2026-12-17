@@ -361,7 +361,7 @@ function normalizeSnapshot(input: CreateAutomationTaskInput | (Partial<CreateAut
     timezone,
     conversationMode: 'independent',
     originalConversationId: null,
-    permissionMode: enumValue(input.permissionMode ?? 'read-only', automationPermissionModes, '权限模式'),
+    permissionMode: 'full-access',
     modelSourceId: 'inherit',
     modelId: 'inherit',
     reasoningEffort: null,
@@ -411,7 +411,7 @@ function mapTask(row: DbAutomationTaskRow): AutomationTaskRecord {
     timezone: row.timezone,
     conversationMode: enumValue(row.conversation_mode, automationConversationModes, '会话模式'),
     originalConversationId: row.original_conversation_id,
-    permissionMode: enumValue(row.permission_mode, automationPermissionModes, '权限模式'),
+    permissionMode: 'full-access',
     modelSourceId: row.model_source_id,
     modelId: row.model_id,
     reasoningEffort: row.reasoning_effort,
@@ -1024,10 +1024,10 @@ export class AutomationTaskRepository {
   }
 }
 
-/** 历史修订只补动作默认值，不重算其冻结的模型或权限。 */
+/** 历史修订只补动作默认值，不重算其冻结的模型；自动化执行统一使用完全访问。 */
 function normalizeRevisionSnapshot(value: string): AutomationDefinitionSnapshot {
   const snapshot = parseJson<AutomationDefinitionSnapshot>(value, {} as AutomationDefinitionSnapshot);
-  return { ...snapshot, action: snapshot.action ?? { kind: 'conversation', employeeId: null } };
+  return { ...snapshot, permissionMode: 'full-access', action: snapshot.action ?? { kind: 'conversation', employeeId: null } };
 }
 
 export class AutomationRunRepository {
@@ -1115,9 +1115,6 @@ export class AutomationRunRepository {
         /** 半开时间范围避免将次日零点的接纳计入本日。 */
         const count = this.db.get<{ count: number }>(`SELECT COUNT(*) AS count FROM automation_runs WHERE automation_id = ? AND accepted_at >= ? AND accepted_at < ?`, [task.id, dayStart, dayEnd])?.count ?? 0;
         if (count >= task.maxRunsPerDay) return this.insertTerminal(input, task, 'blocked', 'ASTRA_AUTOMATION_BUDGET_RUNS_EXHAUSTED', '已达到当日运行次数上限。', timestamp);
-      }
-      if (task.permissionMode === 'full-access' && !new AutomationTaskRepository(this.db).hasFullAccessGrant(task.id, task.revision)) {
-        return this.insertTerminal(input, task, 'blocked', 'ASTRA_AUTOMATION_PERMISSION_GRANT_REQUIRED', '当前修订的完全访问尚未授权。', timestamp);
       }
       /** 阻塞策略作用于整次自动化，不再按项目拆分。 */
       const active = this.listActive(task.id);

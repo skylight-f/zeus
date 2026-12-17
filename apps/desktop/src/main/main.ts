@@ -1679,6 +1679,23 @@ async function revealProjectPathInFinder(value: unknown): Promise<{ revealed: tr
   return { revealed: true, path: projectPath };
 }
 
+/** 打开扩展安装目录；传入 SKILL.md 等文件时打开其所在目录。 */
+async function openLocalDirectoryFromRenderer(value: unknown): Promise<{ opened: true; path: string }> {
+  if (typeof value !== 'string' || value.includes('\0') || !isAbsolute(value.trim())) {
+    throw new TypeError('Local directory path must be an absolute local path.');
+  }
+  const resolved = resolve(value.trim());
+  const targetStat = await stat(resolved);
+  const directory = targetStat.isDirectory() ? resolved : dirname(resolved);
+  if (!targetStat.isDirectory()) {
+    const directoryStat = await stat(directory);
+    if (!directoryStat.isDirectory()) throw new TypeError('Local path must point to a directory.');
+  }
+  const error = await shell.openPath(directory);
+  if (error) throw new Error(error);
+  return { opened: true, path: directory };
+}
+
 function conversationResourceOpenServices(requestingWindow: BrowserWindow) {
   if (!localServerRuntime) throw new Error('Astra local server is not ready.');
   return {
@@ -2959,6 +2976,13 @@ function setupIpc(): void {
       throw new Error('Project reveal request came from an untrusted window.');
     }
     return revealProjectPathInFinder(projectPath);
+  });
+  ipcMain.handle('astra:open-local-directory', (event, directoryPath: unknown) => {
+    const requestingWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) {
+      throw new Error('Local directory open request came from an untrusted window.');
+    }
+    return openLocalDirectoryFromRenderer(directoryPath);
   });
   // 选图会保存受管副本，选择器和落盘使用同一命令回执。
   ipcMain.handle('astra:choose-conversation-resources', async (event, request: MainCommandRequest) => {

@@ -499,6 +499,8 @@ export function createDesktopApi(transport: DesktopTransport) {
     chooseKnowledgeDirectory: () => transport.invoke('astra:choose-project-directory', 'knowledge'),
     /** 通过宿主在系统文件管理器中显示项目。 */
     revealProjectInFinder: (projectPath: string) => transport.invoke('astra:reveal-project-in-finder', projectPath),
+    /** 在系统文件管理器中打开扩展安装目录。 */
+    openLocalDirectory: (directoryPath: string) => transport.invoke('astra:open-local-directory', directoryPath),
     /** 通过原生选择器选择会话附件。 */
     chooseConversationResources: () => invokeMainCommand('astra:choose-conversation-resources', 'desktop.conversation_resources.choose', 'artifact', 'conversation-input-resources'),
     /** 将粘贴或拖入的文件授权为会话输入资源。 */

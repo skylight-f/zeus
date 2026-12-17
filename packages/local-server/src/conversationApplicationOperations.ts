@@ -2003,7 +2003,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     const context = isNativeApiRecord(persistedContext) ? persistedContext : {};
     /** 使用原提供方模型 ID 和已保存的权限、协作模式。 */
     const model = frozenSnapshot ? frozenSnapshot.modelId : context.model;
-    const permissionMode = parseConversationPermissionMode(frozenSnapshot ? frozenSnapshot.permissionMode : context.permissionMode);
+    const permissionMode = conversations.getById(conversationId)?.originKind === 'automation' ? 'full-access' : parseConversationPermissionMode(frozenSnapshot ? frozenSnapshot.permissionMode : context.permissionMode);
     const collaborationMode = frozenSnapshot ? parseConversationCollaborationMode(frozenSnapshot.collaborationMode) : (parseConversationCollaborationMode(context.workMode) ?? 'default');
     if (typeof model !== 'string' || !model.trim() || !permissionMode || !collaborationMode) {
       throw nativeApiError('ASTRA_CONVERSATION_RETRY_CONTEXT_MISSING', '无法确认原请求的模型和权限，请检查会话。');
@@ -2151,8 +2151,8 @@ export function createConversationApplicationOperations(dependencies: Conversati
     const requestedModel = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : null;
     const requestedEffort = typeof body.effort === 'string' && body.effort.trim() ? body.effort.trim() : null;
     const requestedServiceTier = readServiceTierOverride(body);
-    const permissionMode = body.permissionMode === undefined ? undefined : parseConversationPermissionMode(body.permissionMode);
-    if (body.permissionMode !== undefined && !permissionMode) throw nativeApiError('ASTRA_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.');
+    const permissionMode = conversation.originKind === 'automation' ? 'full-access' : parseConversationPermissionMode(body.permissionMode);
+    if (body.permissionMode !== undefined && !parseConversationPermissionMode(body.permissionMode)) throw nativeApiError('ASTRA_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.');
     const childBoundary = conversationRuntime.getSubagent(conversation.id);
     if (childBoundary && ((childBoundary.permissionMode === 'read-only' && (permissionMode ?? conversation.permissionMode) !== 'read-only') || (childBoundary.permissionMode !== 'full-access' && permissionMode === 'full-access')))
       throw nativeApiError('ASTRA_SUBAGENT_PERMISSION_LIMIT', '子代理不能超出父轮次授予的权限上限。');

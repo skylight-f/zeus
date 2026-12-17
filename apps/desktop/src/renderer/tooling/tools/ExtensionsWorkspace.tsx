@@ -4,6 +4,7 @@ import { FormDialog } from '../toolPageHost.js';
 import { formatVisibleApplicationError } from '../toolPageHost.js';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ArrowClockwiseIcon as ArrowClockwise } from '@phosphor-icons/react/dist/csr/ArrowClockwise';
+import { FolderOpenIcon as FolderOpen } from '@phosphor-icons/react/dist/csr/FolderOpen';
 import { PlusIcon as Plus } from '@phosphor-icons/react/dist/csr/Plus';
 import { ShieldCheckIcon as ShieldCheck } from '@phosphor-icons/react/dist/csr/ShieldCheck';
 import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
@@ -16,6 +17,7 @@ import { AstraSelect } from '../toolPageHost.js';
 import { ExtensionSourceFields, emptyExtensionSource, type ExtensionSourceDraft } from './ExtensionSourceFields.js';
 import { AstraApiError } from '../toolPageHost.js';
 import { SkillsWorkspace } from './SkillsWorkspace.js';
+import { McpCatalog } from './McpCatalog.js';
 import { skillCatalogChangedEvent } from '../toolPageHost.js';
 
 type ExtensionsClient = Pick<
@@ -23,6 +25,8 @@ type ExtensionsClient = Pick<
   | 'loadSkills'
   | 'installSkill'
   | 'removeSkill'
+  | 'loadCodexMcpConfiguration'
+  | 'removeCodexMcpServer'
   | 'loadPlugins'
   | 'loadPluginRuntimeStatus'
   | 'installPlugin'
@@ -40,12 +44,19 @@ type ExtensionsClient = Pick<
   | 'setPluginMcpPolicy'
 >;
 
-type Tab = 'plugins' | 'skills' | 'marketplaces';
+type Tab = 'plugins' | 'mcp' | 'skills' | 'marketplaces';
 
-/** 扩展管理统一承载插件、技能、来源目录及操作状态。 */
-export function ExtensionsWorkspace(props: { client: ExtensionsClient | null; language: 'zh-CN' | 'en-US'; projectId?: string | null; onChooseDirectory?: () => Promise<string | null> }) {
+/** 扩展管理统一承载插件、MCP、技能、来源目录及操作状态。 */
+export function ExtensionsWorkspace(props: {
+  client: ExtensionsClient | null;
+  language: 'zh-CN' | 'en-US';
+  projectId?: string | null;
+  onChooseDirectory?: () => Promise<string | null>;
+  onOpenDirectory?: (path: string) => Promise<{ opened: boolean; path?: string; error?: string }>;
+}) {
   const zh = props.language === 'zh-CN';
   const [tab, setTab] = useState<Tab>('plugins');
+  const [mcpRefreshRevision, setMcpRefreshRevision] = useState(0);
   const [plugins, setPlugins] = useState<PluginDescriptor[]>([]);
   const [dangerousHookTrustBypass, setDangerousHookTrustBypass] = useState(false);
   const [marketplaces, setMarketplaces] = useState<PluginMarketplaceCatalog[]>([]);
@@ -94,6 +105,7 @@ export function ExtensionsWorkspace(props: { client: ExtensionsClient | null; la
       setPlugins(nextPlugins);
       setMarketplaces(nextMarketplaces);
       setDangerousHookTrustBypass(runtimeStatus.dangerouslyBypassHookTrust);
+      setMcpRefreshRevision((value) => value + 1);
       window.dispatchEvent(new Event(skillCatalogChangedEvent));
       return true;
     } catch (reason) {
@@ -108,6 +120,17 @@ export function ExtensionsWorkspace(props: { client: ExtensionsClient | null; la
   async function chooseLocalPath(): Promise<void> {
     const path = await props.onChooseDirectory?.();
     if (path) setSource((current) => ({ ...current, path }));
+  }
+
+  /** 打开扩展安装目录，失败原因显示在页面顶部。 */
+  async function openDirectory(path: string): Promise<void> {
+    if (!props.onOpenDirectory) return;
+    try {
+      const result = await props.onOpenDirectory(path);
+      if (!result.opened) setError(result.error || (zh ? '无法打开目录。' : 'Could not open the directory.'));
+    } catch (reason) {
+      setError(message(reason, zh ? 'zh-CN' : 'en'));
+    }
   }
 
   /** 将表单转换为服务支持的来源，空的可选字段不发送。 */
@@ -152,43 +175,86 @@ export function ExtensionsWorkspace(props: { client: ExtensionsClient | null; la
 
   return (
     <section className="workspace-view skills-workspace extensions-workspace" aria-label={zh ? '扩展管理' : 'Extension management'}>
-      <header className="skills-workspace-header">
-        <div className="skills-workspace-title-row">
-          <div>
-            <h1>{zh ? '扩展管理' : 'Extension management'}</h1>
-            <p>{zh ? '更改对新对话生效。' : 'Changes apply to new conversations.'}</p>
+      <div className="extensions-workspace-header-area">
+        <header className="skills-workspace-header">
+          <div className="skills-workspace-title-row">
+            <div>
+              <h1>{zh ? '扩展管理' : 'Extension management'}</h1>
+              <p>{zh ? '管理插件、MCP 服务、技能和来源。更改对新对话生效。' : 'Manage plugins, MCP servers, skills and sources. Changes apply to new conversations.'}</p>
+            </div>
+            {tab !== 'skills' ? (
+              <Button
+                variant="secondary"
+                size="regular"
+                busy={busyKey === 'load'}
+                onClick={() => {
+                  setMcpRefreshRevision((value) => value + 1);
+                  void load();
+                }}
+                disabled={!props.client || Boolean(busyKey)}
+              >
+                <ArrowClockwise aria-hidden="true" /> {zh ? '刷新' : 'Refresh'}
+              </Button>
+            ) : null}
           </div>
-          {tab !== 'skills' ? (
-            <Button variant="secondary" size="regular" busy={busyKey === 'load'} onClick={() => load()} disabled={!props.client || Boolean(busyKey)}>
-              <ArrowClockwise aria-hidden="true" /> {zh ? '刷新' : 'Refresh'}
-            </Button>
-          ) : null}
-        </div>
-        <nav className="extension-tabs" aria-label={zh ? '扩展类型' : 'Extension type'}>
-          {(['plugins', 'skills', 'marketplaces'] as const).map((value) => (
-            <Button unstyled key={value} type="button" className={tab === value ? 'is-active' : ''} aria-current={tab === value ? 'page' : undefined} onClick={() => setTab(value)}>
-              {tabLabel(value, zh)}
-            </Button>
-          ))}
-        </nav>
-      </header>
+          <nav className="extension-tabs" aria-label={zh ? '扩展类型' : 'Extension type'}>
+            {(['plugins', 'mcp', 'skills', 'marketplaces'] as const).map((value) => (
+              <Button unstyled key={value} type="button" className={tab === value ? 'is-active' : ''} aria-current={tab === value ? 'page' : undefined} onClick={() => setTab(value)}>
+                {tabLabel(value, zh)}
+              </Button>
+            ))}
+          </nav>
+        </header>
 
-      {error ? (
-        <p className="skills-inline-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {dangerousHookTrustBypass ? (
-        <p className="skills-inline-error" role="alert">
-          <Warning aria-hidden="true" />{' '}
-          {zh
-            ? '危险模式：本次启动已绕过全部 Plugin Hook 信任检查。关闭 Astra 并移除启动参数后才会恢复保护。'
-            : 'Dangerous mode: this launch bypasses every Plugin Hook trust check. Quit Astra and remove the startup flag to restore protection.'}
-        </p>
-      ) : null}
-      {tab === 'skills' ? <SkillsWorkspace client={props.client} language={props.language} onChooseDirectory={props.onChooseDirectory} embedded /> : null}
-      {tab === 'plugins' ? <PluginCatalog plugins={plugins} zh={zh} busyKey={busyKey} expanded={expanded} onExpanded={setExpanded} onInstall={() => setInstallOpen(true)} onMutate={mutate} client={props.client} /> : null}
-      {tab === 'marketplaces' ? <MarketplaceCatalog marketplaces={marketplaces} plugins={plugins} zh={zh} busyKey={busyKey} onAdd={() => setMarketplaceOpen(true)} onMutate={mutate} client={props.client} /> : null}
+        {error ? (
+          <p className="skills-inline-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {dangerousHookTrustBypass ? (
+          <p className="skills-inline-error" role="alert">
+            <Warning aria-hidden="true" />{' '}
+            {zh
+              ? '危险模式：本次启动已绕过全部 Plugin Hook 信任检查。关闭 Astra 并移除启动参数后才会恢复保护。'
+              : 'Dangerous mode: this launch bypasses every Plugin Hook trust check. Quit Astra and remove the startup flag to restore protection.'}
+          </p>
+        ) : null}
+      </div>
+      <div className={`extensions-workspace-body${tab === 'mcp' ? ' is-fill' : ''}`}>
+        {tab === 'skills' ? (
+          <SkillsWorkspace client={props.client} language={props.language} projectId={props.projectId} onChooseDirectory={props.onChooseDirectory} onOpenDirectory={props.onOpenDirectory ? openDirectory : undefined} embedded />
+        ) : null}
+        {tab === 'mcp' ? (
+          <McpCatalog
+            client={props.client}
+            plugins={plugins}
+            zh={zh}
+            refreshRevision={mcpRefreshRevision}
+            pluginsLoading={busyKey === 'load'}
+            pluginsFailed={Boolean(error)}
+            onManagePlugin={(id) => {
+              setTab('plugins');
+              setExpanded(id);
+              window.requestAnimationFrame(() => document.getElementById(`extension-plugin-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+            }}
+            onOpenDirectory={props.onOpenDirectory}
+          />
+        ) : null}
+        {tab === 'plugins' ? (
+          <PluginCatalog
+            plugins={plugins}
+            zh={zh}
+            busyKey={busyKey}
+            expanded={expanded}
+            onExpanded={setExpanded}
+            onInstall={() => setInstallOpen(true)}
+            onMutate={mutate}
+            client={props.client}
+            onOpenDirectory={props.onOpenDirectory ? openDirectory : undefined}
+          />
+        ) : null}
+        {tab === 'marketplaces' ? <MarketplaceCatalog marketplaces={marketplaces} plugins={plugins} zh={zh} busyKey={busyKey} onAdd={() => setMarketplaceOpen(true)} onMutate={mutate} client={props.client} /> : null}
+      </div>
 
       <MotionPresence>
         {installOpen || marketplaceOpen ? (
@@ -226,6 +292,7 @@ function PluginCatalog(props: {
   expanded: string | null;
   onExpanded(value: string | null): void;
   onInstall(): void;
+  onOpenDirectory?: (path: string) => Promise<void>;
   onMutate(key: string, operation: () => Promise<unknown>): Promise<boolean>;
 }) {
   /** 用户选中的卸载对象，确认前保留安装记录。 */
@@ -249,7 +316,7 @@ function PluginCatalog(props: {
           const open = props.expanded === plugin.id;
           const untrusted = descriptor.hooks.filter((hook) => hook.enabled && hook.trustedDefinitionSha256 !== hook.definitionSha256).length;
           return (
-            <article key={plugin.id} className="extension-plugin-row" data-enabled={plugin.enabled ? 'true' : 'false'}>
+            <article key={plugin.id} id={`extension-plugin-${plugin.id}`} className="extension-plugin-row" data-enabled={plugin.enabled ? 'true' : 'false'}>
               <header>
                 <Button unstyled type="button" className="extension-plugin-summary" aria-expanded={open} onClick={() => props.onExpanded(open ? null : plugin.id)}>
                   <CaretRight className="extension-expand-icon" aria-hidden="true" />
@@ -272,6 +339,11 @@ function PluginCatalog(props: {
                   ) : null}
                   <em>{plugin.enabled ? connectionLabel(plugin.connectionState, props.zh) : props.zh ? '已停用' : 'Disabled'}</em>
                 </span>
+                {props.onOpenDirectory ? (
+                  <Button variant="secondary" size="compact" onClick={() => void props.onOpenDirectory?.(revision.installPath)}>
+                    <FolderOpen aria-hidden="true" /> {props.zh ? '打开目录' : 'Open folder'}
+                  </Button>
+                ) : null}
                 <Button
                   variant="secondary"
                   size="compact"
@@ -296,6 +368,17 @@ function PluginCatalog(props: {
                       <dt>{props.zh ? '来源' : 'Source'}</dt>
                       <dd>
                         {plugin.sourceKind} · <code>{plugin.sourceLocator}</code>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{props.zh ? '安装目录' : 'Install directory'}</dt>
+                      <dd className="extension-directory-value">
+                        <code>{revision.installPath}</code>
+                        {props.onOpenDirectory ? (
+                          <Button variant="secondary" size="compact" onClick={() => void props.onOpenDirectory?.(revision.installPath)}>
+                            <FolderOpen aria-hidden="true" /> {props.zh ? '打开目录' : 'Open folder'}
+                          </Button>
+                        ) : null}
                       </dd>
                     </div>
                     <div>
@@ -722,6 +805,7 @@ function SourceDialog(props: {
 
 /** 导航使用当前语言的产品名称。 */
 function tabLabel(tab: Tab, zh: boolean): string {
+  if (tab === 'mcp') return zh ? 'MCP 服务' : 'MCP servers';
   if (tab === 'plugins') return zh ? '插件' : 'Plugins';
   if (tab === 'marketplaces') return zh ? '插件市场' : 'Marketplaces';
   return zh ? '技能' : 'Skills';

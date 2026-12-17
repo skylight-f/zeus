@@ -93,6 +93,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
     nativeSessionChoiceTaskState,
     nativeSessionChoices,
     nativeSessionOwner,
+    nativeSessionRequirement,
     nativeSessionTask,
     nativeSessionTaskReadOnly,
     newConversationFocusRequest,
@@ -1838,6 +1839,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
           localState={pending.session}
           conversation={pending.choice}
           task={nativeSessionTask}
+          requirementTask={nativeSessionRequirement}
           owner={nativeSessionOwner}
           choices={nativeSessionChoices}
           initialOptimisticState={pending.session}
@@ -1901,6 +1903,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
           conversation={selectedNativeConversation}
           historyOnly={selectedNativeConversationPresentation === 'history'}
           task={nativeSessionTask}
+          requirementTask={nativeSessionRequirement}
           owner={nativeSessionOwner}
           projectPath={selectedProject?.id === selectedNativeConversation.projectId ? selectedProject.localPath : undefined}
           terminalClient={sessionTerminalClient}
@@ -1965,6 +1968,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
         conversation={selectedNativeConversation}
         historyOnly={Boolean(selectedNativeConversation && selectedNativeConversationPresentation === 'history')}
         task={nativeSessionTask}
+        requirementTask={nativeSessionRequirement}
         owner={nativeSessionOwner}
         capabilities={props.nativeConversationClient && nativeSessionOwner ? readCachedCodexConversationCapabilities(props.nativeConversationClient, nativeSessionOwner.projectId) : null}
         projects={snapshot.projects}

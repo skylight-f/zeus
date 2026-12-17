@@ -16,7 +16,6 @@ export interface AutomationApiClient {
   /** 恢复原运行的剩余项目，保留已接纳工作和冻结任务身份。 */
   resumeAutomationRun(runId: string): Promise<AutomationRunRecord>;
   setAutomationStatus(automationId: string, status: 'active' | 'paused'): Promise<AutomationTaskRecord>;
-  setAutomationFullAccessGrant(automationId: string, expectedRevision: number, granted: boolean): Promise<{ granted: boolean; revision: number }>;
   deleteAutomation(automationId: string): Promise<void>;
   /** 只确认已实际查看的通知修订。 */
   acknowledgeAutomationNotification(id: string, expectedRevision: number): Promise<{ acknowledged: boolean }>;
@@ -33,7 +32,6 @@ export function createAutomationApiClient(transport: LocalApiTransport): Automat
     /** 同一次点击沿用幂等请求，不创建新的自动化触发。 */
     resumeAutomationRun: (runId) => automationRequest(transport, `/api/automation-runs/${encodeURIComponent(runId)}/resume`, 'POST', {}),
     setAutomationStatus: (automationId, status) => automationRequest(transport, `/api/automations/${encodeURIComponent(automationId)}/status`, 'POST', { status }),
-    setAutomationFullAccessGrant: (automationId, expectedRevision, granted) => automationRequest(transport, `/api/automations/${encodeURIComponent(automationId)}/full-access-grant`, 'POST', { expectedRevision, granted }),
     deleteAutomation: (automationId) => automationRequest(transport, `/api/automations/${encodeURIComponent(automationId)}`, 'DELETE', null),
     /** 原通知身份和修订随幂等写入一起提交。 */
     acknowledgeAutomationNotification: (id, expectedRevision) => automationRequest(transport, `/api/automation-notifications/${encodeURIComponent(id)}/read`, 'POST', { expectedRevision }),

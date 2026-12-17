@@ -25,6 +25,7 @@ import { TLDesignScope } from '../ui/TLDesignScope.js';
 import { PopoverSurface } from '../ui/MotionPresence.js';
 import { useAsyncAction } from '../ui/useAsyncAction.js';
 import type { TaskRecord, UpdateTaskRelationshipsRequest, UpdateTaskRequest } from '../features/tasks/taskContracts.js';
+import type { NativeConversationChoice } from '../session/sessionTypes.js';
 import type { TaskEditResult } from './TaskDetailPaneContent.js';
 import { TaskPlanRowActions, TaskPlanTimeline, TaskPlanTypeTag, planStatusTagColor, type PlanTimelineItem, type PlanTimelineRow } from './TaskPlanTimeline.js';
 import { buildPlanItems, formatPlanRange, planPeriod, todayForPlan, type PlanItem, type PlanKind, type PlanScale } from './taskPlanModel.js';
@@ -40,7 +41,7 @@ type PlanView = PlanKind | 'personal' | 'all' | 'gantt';
 type PlanProject = { id: string; name: string };
 type PlanSource = 'all' | 'zentao' | 'imported' | 'local';
 type PlanColumn = 'title' | 'source' | 'project' | 'requirement' | 'severity' | 'status' | 'priority' | 'dates' | 'startDate' | 'endDate' | 'actions';
-type PlanTableRow = Partial<Record<PlanColumn, ReactNode>> & { key: string; group?: PlanKind; selected?: boolean; fullWidth?: boolean };
+type PlanTableRow = Partial<Record<PlanColumn, ReactNode>> & { key: string; group?: PlanKind; selected?: boolean; fullWidth?: boolean; indented?: boolean };
 
 type PlanFilterOption<Value extends string> = { value: Value; label: string };
 
@@ -91,6 +92,9 @@ interface TaskPlanWorkspaceProps {
   onDeleteTask?(taskId: string): void | Promise<void>;
   onUpdateContent(id: string, input: UpdateTaskRequest): Promise<TaskEditResult>;
   onUpdateRelationship(id: string, input: UpdateTaskRelationshipsRequest): Promise<TaskEditResult>;
+  /** 每个需求/事项关联的会话，用于需求详情与作为执行片段继续。 */
+  conversationsByTask?: ReadonlyMap<string, readonly NativeConversationChoice[]>;
+  onOpenConversation?: (conversation: NativeConversationChoice) => void;
 }
 
 function usesLocalRequirementTitle(item: PlanItem): boolean {
@@ -349,8 +353,8 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
   }
 
   const columnDefinitions: { key: PlanColumn; title: string; width?: number | string }[] = [
-    { key: 'source', title: zh ? '来源' : 'Source', width: 80 },
     { key: 'title', title: zh ? '事项' : 'Item' },
+    { key: 'source', title: zh ? '来源' : 'Source', width: 80 },
     { key: 'project', title: zh ? '项目' : 'Project', width: 'clamp(104px, 14vw, 204px)' },
     { key: 'requirement', title: zh ? '关联需求' : 'Requirement', width: 'clamp(104px, 13vw, 208px)' },
     { key: 'severity', title: zh ? '严重程度' : 'Severity', width: 82 },
@@ -409,6 +413,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
       const title = usesLocalRequirementTitle(item) ? item.task.title : (remote?.title ?? item.task.title);
       rows.push({
         key: item.task.id,
+        indented: grouped,
         selected: item.task.id === selectedId,
         title: (
           <div className="task-plan-item-cell">
@@ -417,6 +422,9 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
               {code ? <small>{code}</small> : null}
               <span>{title}</span>
             </Button>
+            {item.kind === 'requirement' && (props.conversationsByTask?.get(item.task.id)?.length ?? 0) > 0 ? (
+              <small className="task-plan-conversation-count">{zh ? `${props.conversationsByTask?.get(item.task.id)?.length ?? 0} 个会话` : `${props.conversationsByTask?.get(item.task.id)?.length ?? 0} conv`}</small>
+            ) : null}
           </div>
         ),
         source: <PlanSourceTag zentao={item.fromZentao} language={lang} />,
@@ -438,6 +446,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
     for (const item of remoteRows.slice(0, remoteLimit)) {
       rows.push({
         key: 'zentao:' + zentaoPlanKey(item),
+        indented: grouped,
         title: (
           <div className="task-plan-item-cell">
             <TaskPlanTypeTag kind={planKindsByZentao[item.kind]} language={lang} />
@@ -681,7 +690,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
               tableLayout="fixed"
               locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={zh ? '没有匹配的事项' : 'No matching items'} /> }}
               onRow={(row) => ({
-                className: row.group ? 'task-plan-group-heading' : row.fullWidth ? 'task-plan-group-empty' : '',
+                className: row.group ? 'task-plan-group-heading' : row.fullWidth ? 'task-plan-group-empty' : row.indented ? 'task-plan-group-item' : '',
                 'data-kind': row.group,
                 'data-selected': row.selected || undefined,
               })}
@@ -722,6 +731,8 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
             onContinue={() => props.onContinue(selected.task)}
             onSave={(dates) => saveSchedule(selected, dates)}
             onLink={(parentTaskId) => save(selected, (expectedUpdatedAt) => props.onUpdateRelationship(selected.task.id, { expectedUpdatedAt, parentTaskId }))}
+            conversations={props.conversationsByTask?.get(selected.task.id) ?? []}
+            onOpenConversation={(conversation) => props.onOpenConversation?.(conversation)}
           />
         ) : null}
       </PopoverSurface>
@@ -931,6 +942,8 @@ interface PlanDetailsProps {
   onContinue(): Promise<void>;
   onSave(schedule: TaskSchedule | null): Promise<boolean>;
   onLink(id: string | null): Promise<boolean>;
+  conversations: readonly NativeConversationChoice[];
+  onOpenConversation(conversation: NativeConversationChoice): void;
 }
 
 const planDateFormat = 'YYYY-MM-DD';
@@ -944,6 +957,22 @@ function planPickerDate(value: string) {
 
 function planDetailsPopupContainer(trigger: HTMLElement): HTMLElement {
   return trigger.closest<HTMLElement>('.task-plan-details') ?? trigger;
+}
+
+/** 需求详情里只展示会话自身的运行状态，计划状态仍归需求。 */
+function planConversationStateLabel(state: string, zh: boolean): string {
+  const labels: Record<string, [string, string]> = {
+    connecting: ['连接中', 'Connecting'],
+    reconnecting: ['重连中', 'Reconnecting'],
+    paused: ['已暂停', 'Paused'],
+    queued: ['排队中', 'Queued'],
+    streaming: ['进行中', 'Responding'],
+    pending_approval: ['等待批准', 'Approval required'],
+    pending_user_input: ['待回复', 'Waiting for input'],
+    error: ['异常', 'Error'],
+    legacy_readonly: ['旧会话只读', 'Legacy read-only'],
+  };
+  return labels[state]?.[zh ? 0 : 1] ?? state;
 }
 
 function PlanDetails(props: PlanDetailsProps) {
@@ -961,6 +990,7 @@ function PlanDetails(props: PlanDetailsProps) {
   const sourceSafe = sourceUrl && /^https?:\/\//iu.test(sourceUrl);
   const continueAction = useAsyncAction(props.onContinue);
   const linked = props.requirements.some((entry) => entry.task.id === item.requirementId) ? (item.requirementId ?? '') : '';
+  const requirementConversations = props.conversations.filter((conversation) => !conversation.archived);
 
   async function submit() {
     if (!validated || busy) return;
@@ -1067,14 +1097,33 @@ function PlanDetails(props: PlanDetailsProps) {
         </>
       )}
       {description?.trim() ? <p className="task-plan-description">{description}</p> : null}
+      {item.kind === 'requirement' ? (
+        <section className="task-plan-conversations" aria-label={zh ? '需求会话' : 'Requirement conversations'}>
+          <header>
+            <strong>{zh ? `需求会话${requirementConversations.length ? ` · ${requirementConversations.length}` : ''}` : `Conversations${requirementConversations.length ? ` · ${requirementConversations.length}` : ''}`}</strong>
+          </header>
+          {requirementConversations.length ? (
+            <ul className="task-plan-conversation-list">
+              {requirementConversations.map((conversation) => (
+                <li key={conversation.id}>
+                  <Button type="text" className="task-plan-conversation-item" onClick={() => props.onOpenConversation(conversation)}>
+                    <span>{conversation.title.trim() || item.task.title}</span>
+                    {conversation.listRuntimeState && conversation.listRuntimeState !== 'ready' ? <small>{planConversationStateLabel(conversation.listRuntimeState, zh)}</small> : null}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="task-plan-conversation-empty">{zh ? '还没有会话。点击“开始会话”会在需求分支下创建第一个会话。' : 'No conversations yet. Start a conversation to work on this requirement.'}</p>
+          )}
+        </section>
+      ) : null}
       <footer className="task-plan-detail-actions">
-        {item.kind !== 'requirement' ? (
-          <Button size="small" loading={continueAction.pending} onClick={continueAction.execute}>
-            {zh ? '继续开发' : 'Continue development'}
-          </Button>
-        ) : null}
+        <Button size="small" loading={continueAction.pending} onClick={continueAction.execute}>
+          {item.kind === 'requirement' ? (requirementConversations.length ? (zh ? '继续会话' : 'Continue conversation') : zh ? '开始会话' : 'Start conversation') : zh ? '继续开发' : 'Continue development'}
+        </Button>
         <Button size="small" onClick={props.onOpen}>
-          {item.kind === 'requirement' ? (zh ? '打开需求' : 'Open requirement') : zh ? '打开任务' : 'Open task'}
+          {item.kind === 'requirement' ? (zh ? '需求详情' : 'Requirement details') : zh ? '任务详情' : 'Task details'}
         </Button>
         {sourceSafe ? (
           <Button size="small" onClick={() => void props.onOpenSource(sourceUrl)}>

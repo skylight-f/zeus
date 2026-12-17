@@ -14896,3 +14896,54 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 .session-side-question-space {
   flex: 1 1 auto;
 }
+
+/* 会话顶栏的需求归属：会话是需求下的执行片段，标题仍保留自己的线程名。 */
+.session-codex-parity-v1 .session-thread-requirement-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 240px;
+  color: var(--session-text-muted);
+}
+
+.session-codex-parity-v1 button.session-thread-requirement-chip {
+  cursor: pointer;
+}
+
+.session-codex-parity-v1 .session-thread-requirement-chip:hover {
+  color: inherit;
+}
+
+.session-codex-parity-v1 .session-thread-requirement-kind {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--astra-accent, #6d5efc) 13%, transparent);
+  color: var(--astra-accent, #6d5efc);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 15px;
+}
+
+.session-codex-parity-v1 .session-thread-requirement-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.session-codex-parity-v1 .session-thread-title-row > .session-thread-session-title {
+  flex: 0 1 auto;
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.012em;
+  line-height: 20px;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

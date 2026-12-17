@@ -426,7 +426,6 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
       try {
         if (revision.snapshot.conversationMode !== 'independent' || revision.snapshot.modelId !== 'inherit') throw new Error('ASTRA_AUTOMATION_MIGRATION_REVIEW_REQUIRED: 请核对旧会话规则并重新保存。');
         options.runs.assertDailyTokenBudget(running.automationId, options.now());
-        assertFullAccessGrant(running, revision);
         const session = options.ensureConversation(running.automationId);
         const project = options.getProject(session.projectId);
         if (!project) throw new Error('ASTRA_AUTOMATION_CONFIG_TARGET_UNAVAILABLE: 自动化会话工作区已不可用。');
@@ -480,7 +479,6 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
         if (revision.snapshot.action.kind === 'project_task' && !revision.snapshot.action.taskFilter) throw new Error('ASTRA_AUTOMATION_MIGRATION_REVIEW_REQUIRED: 原运行未冻结任务筛选，请核对规则后重新运行。');
         /** 手动、定时、事件和恢复都在准备新目标前核对实际用量。 */
         options.runs.assertDailyTokenBudget(running.automationId, options.now());
-        assertFullAccessGrant(running, revision);
         /** 缺失项目明确阻塞，已有目标引用不被清空。 */
         const project = options.getProject(target.projectId) ?? (running.projectIds.length === 0 ? options.ensureTemporaryWorkspace(running.id) : undefined);
         if (!project) throw new Error('ASTRA_AUTOMATION_CONFIG_TARGET_UNAVAILABLE: 目标项目已不可用。');
@@ -504,7 +502,6 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
         if (options.runs.getById(running.id)?.status !== 'dispatching' || options.tasks.getById(running.automationId)?.status !== 'active') return;
         /** 保存期间可能收到新的用量回执，不能沿用准备前的额度判断。 */
         options.runs.assertDailyTokenBudget(running.automationId, options.now());
-        assertFullAccessGrant(running, revision);
         /** 接纳后保存该目标引用，仍保持 dispatching 直到全部目标完成。 */
         const reference = await options.dispatchAction({ run: options.runs.getById(running.id)!, snapshot, project, target });
         options.runs.updateDispatchTarget(running.id, { ...target, status: reference ? 'accepted' : 'skipped', reference, reason: reference ? null : '原工作安排没有可领取分工。' });
@@ -548,13 +545,6 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
     await options.save();
     options.publish('automation.run.started', { automationId: updated.automationId, runId: updated.id, executionReferences: updated.executionReferences, dispatchTargets: updated.dispatchTargets });
     return;
-  }
-
-  /** 逐次接纳核对冻结修订授权，撤销与配置变化立即阻止尚未派发的目标。 */
-  function assertFullAccessGrant(run: AutomationRunRecord, revision: AutomationRevisionRecord): void {
-    if (revision.snapshot.permissionMode === 'full-access' && !options.tasks.hasFullAccessGrant(run.automationId, revision.revision)) {
-      throw new Error('ASTRA_AUTOMATION_PERMISSION_GRANT_REQUIRED: 原运行修订的完全访问授权已失效，请保存并授权新修订后重新运行。');
-    }
   }
 
   function kick(): void {

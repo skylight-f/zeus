@@ -12,7 +12,17 @@ import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash';
 import { PaperclipIcon } from '@phosphor-icons/react/dist/csr/Paperclip';
 import { retainInputFocus } from '../ui/retainInputFocus.js';
 import { type ClipboardEvent as ReactClipboardEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { isTaskPriority, normalizeTaskSchedule, parseZentaoSourceLink, taskAttachmentLimit, taskNoteMaxLength, type TaskAttachmentField, type TaskAttachmentReference, type TaskManagementStatusDefinition, type TaskSchedule } from '@astra/shared';
+import {
+  isTaskPriority,
+  normalizeTaskSchedule,
+  parseZentaoSourceLink,
+  taskAttachmentLimit,
+  taskNoteMaxLength,
+  type TaskAttachmentField,
+  type TaskAttachmentReference,
+  type TaskManagementStatusDefinition,
+  type TaskSchedule,
+} from '@astra/shared';
 import { type ProjectRecord, type TaskEventRecord, type TaskManagementStatus, type TaskPriority, type TaskRecord, type TaskType, type UpdateTaskRelationshipsRequest, type UpdateTaskRequest, AstraApiError } from '../apiClient.js';
 import { Button } from '../ui/Button.js';
 import { IconTooltip } from '../ui/IconTooltip.js';
@@ -1118,7 +1128,8 @@ export function TaskDetailPaneContent(props: TaskDetailPaneContentProps) {
   /** 会话按创建顺序展示任务的发展时间线。 */
   const conversations = [...props.conversations].sort(compareConversationCreatedAsc);
   /** 重试仍进入原推送流程，避免产生第二套提交状态。 */
-  const pushLabel = props.pushState === 'checking' ? props.copy.taskActionChecking : props.pushState === 'error' ? props.copy.taskActionRetry : props.copy.pushNewConversation;
+  const pushLabel =
+    props.pushState === 'checking' ? props.copy.taskActionChecking : props.pushState === 'error' ? props.copy.taskActionRetry : props.task.taskType === 'requirement' ? (zh ? '新建会话' : 'New conversation') : props.copy.pushNewConversation;
   const taskAttachments = parseTaskAttachments(props.task.sourceContextJson);
   /** 任务详情的所有正文与标签字段共用即时预览和场景清理。 */
   const previews = usePendingResourcePreviews(
@@ -1666,7 +1677,7 @@ export function TaskDetailPaneContent(props: TaskDetailPaneContentProps) {
       <div className="task-detail-layout">
         {/* 正文依次展示说明、属性和关系，右侧保留完整事件历史。 */}
         <div className="task-detail-body">
-          <section className="task-detail-requirements" aria-label={zh ? '任务说明' : 'Requirements'}>
+          <section className="task-detail-requirements" aria-label={zh ? (props.task.taskType === 'requirement' ? '需求说明' : '任务说明') : 'Requirements'}>
             {taskOverview}
           </section>
           {props.deliverableClient ? (
@@ -1744,7 +1755,7 @@ export function TaskDetailPaneContent(props: TaskDetailPaneContentProps) {
               <span className="task-detail-attribute-label">{zh ? '截止时间' : 'Deadline'}</span>
               <TaskDeadlineEditor key={props.task.id} task={props.task} language={props.language} disabled={props.busy} onSave={(deadline, expectedUpdatedAt) => props.onUpdateTaskContent(props.task.id, { deadline, expectedUpdatedAt })} />
             </div>
-            <div className="task-detail-labels" aria-label={zh ? '任务标签' : 'Task tags'}>
+            <div className="task-detail-labels" aria-label={zh ? (props.task.taskType === 'requirement' ? '需求标签' : '任务标签') : 'Task tags'}>
               <span className="task-detail-attribute-label">{zh ? '标签' : 'Tags'}</span>
               <div className="task-detail-tag-value">
                 <TaskDetailFieldAttachments
@@ -1802,9 +1813,9 @@ export function TaskDetailPaneContent(props: TaskDetailPaneContentProps) {
               </div>
             </dl>
           </section>
-          <section className="task-detail-relations" aria-label={zh ? '任务关系' : 'Task relationships'}>
+          <section className="task-detail-relations" aria-label={zh ? (props.task.taskType === 'requirement' ? '需求关系' : '任务关系') : props.task.taskType === 'requirement' ? 'Requirement relationships' : 'Task relationships'}>
             <header className="task-detail-relations-heading">
-              <h2>{zh ? '任务关系' : 'Relationships'}</h2>
+              <h2>{zh ? (props.task.taskType === 'requirement' ? '需求关系' : '任务关系') : 'Relationships'}</h2>
               <div className="task-detail-relations-actions">
                 <AstraSelect
                   className="task-detail-inline-select task-detail-link-picker"
@@ -1857,7 +1868,7 @@ export function TaskDetailPaneContent(props: TaskDetailPaneContentProps) {
                         type="button"
                         className="task-detail-linked-task"
                         onClick={() => props.onOpenRelatedTask(task.id)}
-                        aria-label={zh ? `打开任务详情：${task.title}` : `Open task details: ${task.title}`}
+                        aria-label={zh ? `打开详情：${task.title}` : `Open details: ${task.title}`}
                       >
                         <small>{task.taskCode ?? task.id}</small>
                         <span>{task.title}</span>
@@ -1881,7 +1892,7 @@ export function TaskDetailPaneContent(props: TaskDetailPaneContentProps) {
                         type="button"
                         className="task-detail-linked-task"
                         onClick={() => props.onOpenRelatedTask(task.id)}
-                        aria-label={zh ? `打开任务详情：${task.title}` : `Open task details: ${task.title}`}
+                        aria-label={zh ? `打开详情：${task.title}` : `Open details: ${task.title}`}
                       >
                         <small>{task.taskCode ?? task.id}</small>
                         <span>{task.title}</span>

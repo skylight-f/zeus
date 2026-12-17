@@ -412,8 +412,7 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
   }
   const ignored = Array.from(groups.keys()).filter((k) => data.ignored[k]).length;
   const counts = Array.from(lanes.values()).flat().length;
-  const weeks = Math.max(1, Math.round(days.length / 7));
-  const gridTemplate = `var(--label) repeat(${weeks}, repeat(7, ${weekdayWidth}px))`;
+  const gridTemplate = `var(--label) repeat(${days.length}, ${weekdayWidth}px)`;
   return (
     <section className="ps" aria-label={zh ? '我的排期' : 'My schedule'}>
       <div className="task-plan-toolbar ps-tools">

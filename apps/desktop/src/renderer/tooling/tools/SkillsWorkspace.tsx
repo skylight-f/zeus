@@ -3,6 +3,7 @@ import { FormDialog } from '../toolPageHost.js';
 import { formatVisibleApplicationError } from '../toolPageHost.js';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowClockwiseIcon as ArrowClockwise } from '@phosphor-icons/react/dist/csr/ArrowClockwise';
+import { FolderOpenIcon as FolderOpen } from '@phosphor-icons/react/dist/csr/FolderOpen';
 import { PlusIcon as Plus } from '@phosphor-icons/react/dist/csr/Plus';
 import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import { Button } from '../toolPageHost.js';
@@ -15,7 +16,14 @@ import { readSkillWorkflowPreferences, skillWorkflowDefinitions, writeSkillWorkf
 type SkillsClient = Pick<NativeConversationAppClient, 'loadSkills' | 'installSkill' | 'removeSkill'>;
 
 /** 独立与内嵌技能页共用目录、安装弹窗和工作流默认设置。 */
-export function SkillsWorkspace(props: { client: SkillsClient | null; language: 'zh-CN' | 'en-US'; onChooseDirectory?: () => Promise<string | null>; embedded?: boolean }) {
+export function SkillsWorkspace(props: {
+  client: SkillsClient | null;
+  language: 'zh-CN' | 'en-US';
+  projectId?: string | null;
+  onChooseDirectory?: () => Promise<string | null>;
+  onOpenDirectory?: (path: string) => Promise<void>;
+  embedded?: boolean;
+}) {
   const zh = props.language === 'zh-CN';
   const [catalog, setCatalog] = useState<SkillCatalog | null>(null);
   const [loading, setLoading] = useState(true);
@@ -42,14 +50,14 @@ export function SkillsWorkspace(props: { client: SkillsClient | null; language: 
       setLoading(true);
       setError(null);
       try {
-        setCatalog(await props.client.loadSkills(undefined, forceReload));
+        setCatalog(await props.client.loadSkills(props.projectId ?? undefined, forceReload));
       } catch (reason) {
         setError(formatVisibleApplicationError(reason, zh ? 'zh-CN' : 'en'));
       } finally {
         setLoading(false);
       }
     },
-    [props.client, zh],
+    [props.client, props.projectId, zh],
   );
 
   useEffect(() => {
@@ -112,7 +120,7 @@ export function SkillsWorkspace(props: { client: SkillsClient | null; language: 
     setRemovingId(skill.id);
     setError(null);
     try {
-      await props.client.removeSkill(skill.id);
+      await props.client.removeSkill(skill.id, props.projectId ?? undefined);
       setPendingRemoval(null);
       for (const workflow of skillWorkflowDefinitions) {
         if (preferences[workflow.id] === skill.id) writeSkillWorkflowDefault(workflow.id, '');
@@ -246,14 +254,22 @@ export function SkillsWorkspace(props: { client: SkillsClient | null; language: 
                         <span>{skill.shortDescription || skill.description}</span>
                         <small data-icon-tooltip={skill.path}>{skill.path}</small>
                       </span>
-                      {skill.removable ? (
-                        <Button variant="danger" size="compact" busy={removingId === skill.id} disabled={Boolean(removingId)} onClick={() => setPendingRemoval(skill)}>
-                          <Trash aria-hidden="true" weight="regular" />
-                          {zh ? '移除' : 'Remove'}
-                        </Button>
-                      ) : (
-                        <span className="skill-list-managed-badge">{scope === 'repo' ? (zh ? '随项目' : 'Repository') : zh ? '受管理' : 'Managed'}</span>
-                      )}
+                      <span className="skill-list-actions">
+                        {props.onOpenDirectory ? (
+                          <Button variant="secondary" size="compact" onClick={() => void props.onOpenDirectory?.(skill.path)}>
+                            <FolderOpen aria-hidden="true" weight="regular" />
+                            {zh ? '打开目录' : 'Open folder'}
+                          </Button>
+                        ) : null}
+                        {skill.removable ? (
+                          <Button variant="danger" size="compact" busy={removingId === skill.id} disabled={Boolean(removingId)} onClick={() => setPendingRemoval(skill)}>
+                            <Trash aria-hidden="true" weight="regular" />
+                            {zh ? '卸载' : 'Uninstall'}
+                          </Button>
+                        ) : (
+                          <span className="skill-list-managed-badge">{skill.source === 'plugin' ? (zh ? '由插件管理' : 'Managed by plugin') : scope === 'repo' ? (zh ? '随项目' : 'Repository') : zh ? '受管理' : 'Managed'}</span>
+                        )}
+                      </span>
                     </article>
                   ))}
                 </div>
@@ -305,12 +321,12 @@ export function SkillsWorkspace(props: { client: SkillsClient | null; language: 
       <MotionPresence>
         {pendingRemoval ? (
           <FormDialog
-            title={zh ? `移除“${pendingRemoval.name}”？` : `Remove “${pendingRemoval.name}”?`}
-            description={zh ? '将删除 Astra 用户技能目录中的对应文件，并清除引用此技能的工作流默认设置。' : 'This deletes its files from the Astra user skills directory and clears workflow defaults that reference it.'}
+            title={zh ? `卸载“${pendingRemoval.name}”？` : `Uninstall “${pendingRemoval.name}”?`}
+            description={zh ? '将删除该 Skill 的安装目录文件，并清除引用此技能的工作流默认设置。' : 'This deletes the skill directory and clears workflow defaults that reference it.'}
             zh={zh}
             busy={Boolean(removingId)}
             danger
-            submitLabel={zh ? '移除技能' : 'Remove skill'}
+            submitLabel={zh ? '卸载技能' : 'Uninstall skill'}
             onClose={() => setPendingRemoval(null)}
             onSubmit={(event) => {
               event.preventDefault();

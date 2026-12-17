@@ -15,6 +15,7 @@ import type { MessageTaskDraft, SaveMessageImages } from './messageTaskDraft.js'
 import { Button } from '../../ui/Button.js';
 import { FormDialog } from '../../ui/FormDialog.js';
 import { MessageAssistantSettings, type AccountReader, type SettingsSection } from './MessageAssistantSettings.js';
+import type { AppShellSettings } from '../settings/settingsContracts.js';
 import { StartConversation } from './StartConversation.js';
 import { sourceLabel, buildReplyRequest, readPreferences, conversationName, type InboxMessage } from './messageAssistantModel.js';
 
@@ -23,6 +24,7 @@ type Props = {
   clearTarget(value: null): void;
   client: (AccountReader & MessageAssistantApiClient) | null;
   zh: boolean;
+  appearance: AppShellSettings['appearance'];
   projects: readonly { id: string; name: string }[];
   inbox: InboxController;
   saveImages: SaveMessageImages;
@@ -87,7 +89,7 @@ function AddMessage({ zh, onAdd, onClose }: { zh: boolean; onAdd(message: Messag
   );
 }
 
-export function MessageAssistantWorkspace({ zh, client, projects, inbox, target, clearTarget, onCreateTask, saveImages }: Props) {
+export function MessageAssistantWorkspace({ zh, client, appearance, projects, inbox, target, clearTarget, onCreateTask, saveImages }: Props) {
   const { data } = inbox;
   const messages = data?.threads ?? [];
   const [prefs, setPrefs] = useState(readPreferences);
@@ -386,6 +388,7 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
           zh={zh}
           client={client}
           profile={data.settings.profile}
+          appearance={appearance}
           source={privateSource && { threadId: privateSource.threadId, sequence: privateSource.sequence, sender: privateSource.sender }}
           initialDraft={privateSource?.draft}
           onClose={() => {

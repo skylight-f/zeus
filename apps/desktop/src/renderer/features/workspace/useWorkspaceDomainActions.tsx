@@ -1059,6 +1059,13 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
   async function openTaskDetailPane(taskId: string, presentation: TaskBoardOpenMode = 'side_peek'): Promise<void> {
     // 任务详情只有真正打开时才建立选中态；看板可在右侧抽屉、居中预览和工作区全页之间选择。
     taskDetailTargetRef.current = taskId;
+    /** 需求详情可在计划页和会话页跨项目打开，所属项目跟随目标事项以保留关系与会话能力。 */
+    const targetTask = snapshot.tasks.find((task) => task.id === taskId);
+    const targetProject = targetTask ? snapshot.projects.find((project) => project.id === targetTask.projectId) : undefined;
+    if (targetProject && targetProject.id !== activeProjectIdRef.current) {
+      activeProjectIdRef.current = targetProject.id;
+      setProjectDetail(targetProject);
+    }
     const projectId = activeProjectIdRef.current;
     setTaskDetailPresentation(presentation);
     setTaskDetailPaneTaskId(taskId);
@@ -1330,7 +1337,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
         activeProjectIdRef.current = selectedCreatedProject.id;
         setConversationDraftOpen(false);
         setActiveNavTarget('projects');
-        setActiveProjectSection('tasks');
+        setActiveProjectSection('sessions');
       }
     } catch (error) {
       setProjectCreateError(errorToLocalUiMessage(error, appShellSettings.appLanguage));
@@ -1363,6 +1370,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
   /** 新建与复制共用提交身份，目标项目参与去重以免重试落入错误项目。 */
   async function createProjectTaskFromDraft(draft: TaskCreateDraft, projectId = activeProjectId, pushAfterCreate = false, zentao?: ZentaoTaskDestination): Promise<boolean> {
     if (!props.onCreateTaskDraft || !projectId) return false;
+    const originNavTarget = state.activeNavTarget;
     const previousTaskIds = new Set(snapshot.tasks.map((task) => task.id));
     setActionState('creating-task');
     try {
@@ -1376,7 +1384,6 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
       if (createdTask) {
         if (pushAfterCreate) {
           taskCreatePushTaskIdRef.current = createdTask.id;
-          setActiveNavTarget('projects');
         }
         setProjectDetail(nextSnapshot.projects.find((project) => project.id === projectId) ?? snapshot.projects.find((project) => project.id === projectId));
         activeProjectIdRef.current = projectId;
@@ -1386,8 +1393,10 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
         setTaskTagFilter('');
         setTaskDetail(createdTask);
         taskDetailTargetRef.current = createdTask.id;
-        setActiveProjectSection('tasks');
+        setTaskDetailPresentation('side_peek');
         setTaskDetailPaneTaskId(createdTask.id);
+        /** 从项目会话页创建时留在当前会话列表；从计划等全局页面创建时保留原页面并打开详情抽屉。 */
+        if (originNavTarget === 'projects' || originNavTarget === 'conversations') setActiveProjectSection('sessions');
         if (taskCreateTeamId && !pushAfterCreate) {
           setDigitalTeamTask(createdTask);
           setDigitalTeamEntrySelection({ kind: 'template', templateId: taskCreateTeamId });
@@ -1455,7 +1464,6 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
   /** 复制仅预填可编辑内容，目标选择和保存沿用新建任务流程。 */
   async function openTaskCopyModal(task: TaskRecord): Promise<void> {
     openTaskCreateModal();
-    setActiveProjectSection('tasks');
     /** 先显示当前任务的已知字段，再校准完整正文和附件。 */
     const copyForm = (source: TaskRecord) => ({
       ...buildTaskCreateInitialForm(appShellSettings.appLanguage),

@@ -188,6 +188,27 @@ export interface PluginDescriptor {
   updateAvailable: boolean;
 }
 
+export interface McpConfigurationCatalog {
+  sources: Array<{
+    source: 'astra' | 'codex';
+    path: string;
+    status: 'loaded' | 'missing' | 'invalid' | 'unreadable';
+  }>;
+  servers: Array<{
+    name: string;
+    source: 'astra' | 'codex';
+    transport: 'stdio' | 'http' | 'unknown';
+    enabled: boolean;
+    overridesCodex: boolean;
+  }>;
+}
+
+export interface McpServerRemovalResult {
+  removed: true;
+  source: 'astra' | 'codex';
+  name: string;
+}
+
 export interface PluginMarketplaceCatalog {
   marketplace: {
     id: string;

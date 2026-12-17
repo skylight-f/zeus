@@ -75,6 +75,8 @@ export type WorkspacePageProps = {
   initialSelectedNativeConversationId?: string;
   onSubscribeRealtimeEvents?: (onEvent: (event: AstraRealtimeEvent) => void, onConnectionState: (state: AstraRealtimeConnectionState) => void) => (() => void) | void;
   onChooseProjectDirectory?: () => Promise<string | null>;
+  /** 打开 Skill、Plugin 等扩展目录；主进程只接受绝对本地路径。 */
+  onOpenLocalDirectory?: (path: string) => Promise<{ opened: boolean; path?: string; error?: string }>;
   onCreateCurrentProject?: (request: CreateProjectRequest) => Promise<WorkspaceSnapshot>;
   onLoadProject?: (projectId: string) => Promise<ProjectRecord>;
   onLoadProjectConfig?: (projectId: string) => Promise<ProjectConfig>;

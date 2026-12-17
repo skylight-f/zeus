@@ -406,7 +406,8 @@ function OpenProjectSlots(props: ProjectWorkspaceNavigationProps & { project: Pr
     /** 重启后按保存顺序恢复已打开的项目；记录已删除或设置未就绪时保留当前项目。 */
     const restoredIds = props.openProjectSlotIds ?? [];
     const knownIds = new Set(props.projects.map((project) => project.id));
-    const restored = restoredIds.filter((id) => knownIds.has(id)).map((id, index) => ({ id: `project-slot-restored-${index + 1}`, projectId: id }));
+    /** 自动化项目可能晚于设置加载，槽位先按稳定身份恢复，项目记录到达后再显示名称。 */
+    const restored = restoredIds.filter((id) => knownIds.has(id) || id === automationWorkspaceId).map((id, index) => ({ id: `project-slot-restored-${index + 1}`, projectId: id }));
     if (!restored.some((slot) => slot.projectId === props.project.id)) restored.push({ id: 'project-slot-0', projectId: props.project.id });
     return restored;
   });
@@ -430,7 +431,7 @@ function OpenProjectSlots(props: ProjectWorkspaceNavigationProps & { project: Pr
     setProjectSlots((current) => {
       if (current.length !== 1 || current[0]?.projectId !== props.project.id) return current;
       const knownIds = new Set(props.projects.map((project) => project.id));
-      const next = savedIds.filter((id) => knownIds.has(id)).map((id, index) => ({ id: `project-slot-restored-${index + 1}`, projectId: id }));
+      const next = savedIds.filter((id) => knownIds.has(id) || id === automationWorkspaceId).map((id, index) => ({ id: `project-slot-restored-${index + 1}`, projectId: id }));
       if (!next.some((slot) => slot.projectId === props.project.id)) next.push({ id: 'project-slot-0', projectId: props.project.id });
       return next;
     });
@@ -438,8 +439,9 @@ function OpenProjectSlots(props: ProjectWorkspaceNavigationProps & { project: Pr
   const projectIdsKey = props.projects.map((project) => project.id).join('\u0000');
   useEffect(() => {
     const knownProjectIds = new Set(props.projects.map((project) => project.id));
+    /** 自动化会话槽位不受业务项目目录刷新影响，只有用户手动关闭才移除。 */
     setProjectSlots((current) => {
-      const next = current.filter((slot) => !slot.projectId || knownProjectIds.has(slot.projectId));
+      const next = current.filter((slot) => !slot.projectId || knownProjectIds.has(slot.projectId) || slot.projectId === automationWorkspaceId);
       if (!next.some((slot) => slot.projectId === props.project.id)) {
         const emptyIndex = next.findIndex((slot) => !slot.projectId);
         if (emptyIndex >= 0) next[emptyIndex] = { ...next[emptyIndex]!, projectId: props.project.id };
@@ -790,6 +792,8 @@ export function SidebarNav(props: {
   /** 客户端就绪时可归档已保存的会话。 */
   onBatchConversations?: (items: readonly NativeConversationChoice[], action: 'archive' | 'delete') => Promise<void>;
   onArchiveConversation?: (conversation: NativeConversationChoice) => Promise<void>;
+  /** 在需求分组头直接发起该需求的新会话。 */
+  onStartTaskConversation?: (taskId: string) => void;
   /** 会话行使用既有任务完成流程。 */
   onCompleteTask?: (taskId: string) => Promise<void>;
   /** 只在真实会话客户端就绪时提供重命名能力。 */
@@ -1141,6 +1145,7 @@ export function SidebarNav(props: {
         conversationStates={props.conversationStates}
         onSelectConversation={props.onSelectConversation}
         onPrepareConversation={props.onPrepareConversation}
+        onStartTaskConversation={props.onStartTaskConversation}
         onBatchConversations={props.onBatchConversations}
         onArchiveConversation={props.onArchiveConversation}
         onCompleteTask={props.onCompleteTask}
@@ -1283,7 +1288,7 @@ export function SidebarNav(props: {
                           role="menuitem"
                           onClick={() => {
                             closeProjectContextMenu();
-                            return props.onOpenProjectSection(project, 'tasks');
+                            return props.onOpenProjectSection(project, 'sessions');
                           }}
                         >
                           <WorkspaceTasksIcon weight="regular" aria-hidden="true" />
@@ -1391,7 +1396,7 @@ export function SidebarNav(props: {
                         // 有会话子级的布局整行切换展开；纯项目导航布局继续进入项目。
                         onClick: () => {
                           if (showConversationNavigation) toggleProjectCollapsed(project.id, expanded);
-                          else props.onOpenProjectSection(project, managed ? 'sessions' : 'tasks');
+                          else props.onOpenProjectSection(project, 'sessions');
                         },
                       }}
                       actions={managed ? undefined : projectMenuPortalHost ? createPortal(<MotionPresence>{projectMorePopover}</MotionPresence>, projectMenuPortalHost) : <MotionPresence>{projectMorePopover}</MotionPresence>}

@@ -12,6 +12,8 @@ import { CircleNotchIcon as CircleNotch } from '@phosphor-icons/react/dist/csr/C
 import { ClockIcon as Clock } from '@phosphor-icons/react/dist/csr/Clock';
 import { EyeSlashIcon as EyeSlash } from '@phosphor-icons/react/dist/csr/EyeSlash';
 import { FolderIcon as Folder } from '@phosphor-icons/react/dist/csr/Folder';
+import { CaretDownIcon as CaretDown } from '@phosphor-icons/react/dist/csr/CaretDown';
+import { CaretRightIcon as CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight';
 import { PauseCircleIcon as PauseCircle } from '@phosphor-icons/react/dist/csr/PauseCircle';
 import { PlusIcon as Plus } from '@phosphor-icons/react/dist/csr/Plus';
 import { ShieldCheckIcon as ShieldCheck } from '@phosphor-icons/react/dist/csr/ShieldCheck';
@@ -39,6 +41,10 @@ export interface ProjectConversationTaskGroup {
   taskCode: string;
   taskTitle: string;
   managementStatus: string;
+  /** 事项类型用于把会话归入所属需求分组。 */
+  taskType?: string;
+  parentTaskId?: string | null;
+  updatedAt?: string;
   /** 只有尚未结束的任务可以从会话行标记完成。 */
   canComplete?: boolean;
   conversations: NativeConversationChoice[];
@@ -67,6 +73,8 @@ export interface ProjectConversationTreeProps {
   /** 悬停和键盘焦点可提高目标会话的预取优先级。 */
   onPrepareConversation?: (conversationId: string) => void;
   onStartConversation?: (taskId: string) => void;
+  /** 在指定需求下新建会话。 */
+  onStartTaskConversation?: (taskId: string) => void;
   onBatchConversations?: (items: readonly NativeConversationChoice[], action: 'archive' | 'delete') => Promise<void>;
   onArchiveConversation?: (conversation: NativeConversationChoice) => Promise<void> | void;
   /** 请求把关联任务移到其配置的完成状态。 */
@@ -175,6 +183,8 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
   const [pendingRowAction, setPendingRowAction] = useState<{ conversationId: string; label: string } | null>(null);
   /** 失败提示归属于触发操作的会话行。 */
   const [rowActionError, setRowActionError] = useState<{ conversationId: string; error: unknown } | null>(null);
+  /** 需求分组可折叠，默认展开以直接看到需求下的会话。 */
+  const [collapsedRequirements, setCollapsedRequirements] = useState<ReadonlySet<string>>(new Set());
   /** 在绘制禁用态之前也阻止重复点击。 */
   const rowActionRequestRef = useRef(false);
   /** 右键菜单状态 */
@@ -317,13 +327,16 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
   }
 
   /** 渲染平铺会话及其运行状态和快捷入口；浏览态按最近活动日期插入分栏标题。 */
-  function renderConversationItems(conversations: FlattenedConversation[]) {
+  function renderConversationItems(conversations: FlattenedConversation[], options?: { showDateGroups?: boolean; preferConversationTitle?: boolean }) {
     const now = new Date();
     let lastDateGroup: ConversationDateGroupKey | null = null;
-    return conversations.map(({ conversation, displayTitle, canCompleteTask }) => {
+    const showDateGroups = options?.showDateGroups !== false;
+    return conversations.map(({ conversation, displayTitle: taskDisplayTitle, canCompleteTask }) => {
       const navigationId = conversationNavigationId(conversation);
+      /** 需求分组内优先显示会话自己的标题，任务/需求标题只作空标题回退。 */
+      const displayTitle = options?.preferConversationTitle ? conversation.title.trim() || taskDisplayTitle : taskDisplayTitle;
       /** 搜索命中列表保持平铺，只在实际浏览时提示日期归属。 */
-      const dateGroup = normalizedQuery ? null : conversationDateGroupKey(conversation, now);
+      const dateGroup = normalizedQuery || !showDateGroups ? null : conversationDateGroupKey(conversation, now);
       /** 同一分栏只在首个会话前显示标题，数量限制截断后也按可见行重新计算。 */
       const dateGroupHeader = dateGroup && dateGroup !== lastDateGroup ? dateGroup : null;
       lastDateGroup = dateGroup ?? lastDateGroup;
@@ -472,18 +485,83 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
             </Button>
           </div>
         )}
-        {flattenedGroups.map(({ project, conversations, visibleConversations }) => (
-          <section className="session-conversation-project-group" key={project.projectId} aria-label={project.projectName}>
-            {!props.compactProjectLabel && props.onStartConversation ? <ProjectConversationHeader project={project} language={props.language} onStartConversation={props.onStartConversation} /> : null}
-            <ul className="session-conversation-project-items">{renderConversationItems(visibleConversations)}</ul>
-            {visibleConversations.length === 0 && props.showEmptyState !== false ? <p className="session-conversation-project-empty">{props.emptyState ?? copy.empty}</p> : null}
-            {!normalizedQuery && props.onShowMore && visibleConversations.length < conversations.length ? (
-              <Button unstyled type="button" className="session-conversation-show-more" onClick={props.onShowMore}>
-                {copy.showMore}
-              </Button>
-            ) : null}
-          </section>
-        ))}
+        {flattenedGroups.map(({ project, conversations, visibleConversations }) => {
+          /** 当前项目视图按需求聚合会话；搜索保持平铺命中。 */
+          const requirementGroups = props.compactProjectLabel && !normalizedQuery ? buildRequirementConversationGroups(project, visibleConversations, props.language) : null;
+          return (
+            <section className="session-conversation-project-group" key={project.projectId} aria-label={project.projectName}>
+              {!props.compactProjectLabel && props.onStartConversation ? <ProjectConversationHeader project={project} language={props.language} onStartConversation={props.onStartConversation} /> : null}
+              {requirementGroups && requirementGroups.length > 0 ? (
+                <ul className="session-conversation-project-items session-requirement-groups">
+                  {requirementGroups.map((group) => {
+                    const collapsed = collapsedRequirements.has(group.id);
+                    const groupConversations = group.conversations;
+                    const toggleLabel = collapsed
+                      ? props.language === 'zh-CN'
+                        ? `展开需求：${group.title}`
+                        : `Expand requirement: ${group.title}`
+                      : props.language === 'zh-CN'
+                        ? `折叠需求：${group.title}`
+                        : `Collapse requirement: ${group.title}`;
+                    return (
+                      <li key={group.id} className="session-requirement-group" data-unassigned={group.unassigned || undefined}>
+                        <div className="session-requirement-group-header">
+                          <Button
+                            unstyled
+                            type="button"
+                            className="session-requirement-toggle"
+                            aria-expanded={!collapsed}
+                            aria-label={toggleLabel}
+                            onClick={() =>
+                              setCollapsedRequirements((current) => {
+                                const next = new Set(current);
+                                if (!next.delete(group.id)) next.add(group.id);
+                                return next;
+                              })
+                            }
+                          >
+                            {collapsed ? <CaretRight aria-hidden="true" /> : <CaretDown aria-hidden="true" />}
+                            {!group.unassigned ? <span className="session-requirement-kind">{props.language === 'zh-CN' ? '需求' : 'Req'}</span> : null}
+                            <span className="session-requirement-title" data-icon-tooltip={group.title}>
+                              {group.unassigned ? (props.language === 'zh-CN' ? '未归属需求的会话' : 'Unassigned conversations') : group.title}
+                            </span>
+                            {group.statusLabel ? (
+                              <span className="session-requirement-status" data-status={group.statusId}>
+                                {group.statusLabel}
+                              </span>
+                            ) : null}
+                            <span className="session-requirement-count">{groupConversations.length}</span>
+                          </Button>
+                          {!group.unassigned && props.onStartTaskConversation ? (
+                            <Button
+                              unstyled
+                              type="button"
+                              className="session-requirement-new"
+                              aria-label={props.language === 'zh-CN' ? `在需求下新建会话：${group.title}` : `Start conversation for requirement: ${group.title}`}
+                              data-icon-tooltip={props.language === 'zh-CN' ? '在需求下新建会话' : 'New conversation for requirement'}
+                              onClick={() => props.onStartTaskConversation?.(group.id)}
+                            >
+                              <Plus aria-hidden="true" />
+                            </Button>
+                          ) : null}
+                        </div>
+                        {!collapsed ? <ul className="session-requirement-conversations">{renderConversationItems(groupConversations, { showDateGroups: false, preferConversationTitle: true })}</ul> : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <ul className="session-conversation-project-items">{renderConversationItems(visibleConversations)}</ul>
+              )}
+              {visibleConversations.length === 0 && props.showEmptyState !== false ? <p className="session-conversation-project-empty">{props.emptyState ?? copy.empty}</p> : null}
+              {!normalizedQuery && props.onShowMore && visibleConversations.length < conversations.length ? (
+                <Button unstyled type="button" className="session-conversation-show-more" onClick={props.onShowMore}>
+                  {copy.showMore}
+                </Button>
+              ) : null}
+            </section>
+          );
+        })}
       </nav>
       {confirmDelete && selection && (
         <ModalPortal rootClassName="conversation-rename-dialog-portal-root" backdropClassName="conversation-rename-dialog-backdrop" onDismiss={() => setConfirmDelete(false)} role="alertdialog" aria-label={deleteTitle}>
@@ -523,6 +601,64 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
       />
     </>
   );
+}
+
+interface RequirementConversationGroup {
+  id: string;
+  title: string;
+  statusId?: string;
+  statusLabel?: string;
+  unassigned?: boolean;
+  conversations: FlattenedConversation[];
+}
+
+/** 把当前项目的会话按所属需求聚合；没有需求归属的会话放入单独分组。 */
+function buildRequirementConversationGroups(project: ProjectConversationGroup, conversations: FlattenedConversation[], language: 'zh-CN' | 'en-US'): RequirementConversationGroup[] {
+  const tasksById = new Map(project.tasks.map((task) => [task.taskId, task]));
+  const requirements = new Map(project.tasks.filter((task) => task.taskType === 'requirement').map((task) => [task.taskId, task]));
+  const requirementIdOf = (taskId: string | null): string | null => {
+    let current = taskId ?? null;
+    const seen = new Set<string>();
+    while (current && !seen.has(current)) {
+      if (requirements.has(current)) return current;
+      seen.add(current);
+      current = tasksById.get(current)?.parentTaskId ?? null;
+    }
+    return null;
+  };
+  const groups = new Map<string, RequirementConversationGroup>();
+  const unassigned: FlattenedConversation[] = [];
+  for (const entry of conversations) {
+    const requirementId = requirementIdOf(entry.conversation.taskId);
+    const requirement = requirementId ? requirements.get(requirementId) : undefined;
+    if (!requirementId || !requirement) {
+      unassigned.push(entry);
+      continue;
+    }
+    let group = groups.get(requirementId);
+    if (!group) {
+      const statusId = requirement.managementStatus;
+      group = {
+        id: requirementId,
+        title: requirement.taskTitle,
+        statusId,
+        statusLabel: project.taskStatuses.find((status) => status.id === statusId)?.label ?? '',
+        conversations: [],
+      };
+      groups.set(requirementId, group);
+    }
+    group.conversations.push(entry);
+  }
+  const result = [...groups.values()].sort((left, right) => compareConversationWorkStartedDesc(left.conversations[0]!.conversation, right.conversations[0]!.conversation));
+  if (unassigned.length > 0) {
+    result.push({
+      id: '__unassigned__',
+      title: language === 'zh-CN' ? '未归属需求的会话' : 'Unassigned conversations',
+      unassigned: true,
+      conversations: unassigned,
+    });
+  }
+  return result;
 }
 
 function conversationNavigationId(conversation: NativeConversationChoice): string {

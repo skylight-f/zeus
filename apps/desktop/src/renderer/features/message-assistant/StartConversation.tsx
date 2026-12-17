@@ -3,6 +3,7 @@ import type { DingTalkContact } from '@astra/shared';
 import { FormDialog } from '../../ui/FormDialog.js';
 import { Button } from '../../ui/Button.js';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
+import type { AppShellSettings } from '../settings/settingsContracts.js';
 import { ContactDirectory } from './ContactDirectory.js';
 import { MessageAvatar } from './MessageAvatar.js';
 
@@ -10,6 +11,7 @@ type Props = {
   zh: boolean;
   client: MessageAssistantApiClient;
   profile: string;
+  appearance: AppShellSettings['appearance'];
   /** 传入时进入「转到私聊回复」模式：按群消息解析默认收件人，并预填草稿。 */
   source?: { threadId: string; sequence: number; sender: string } | null;
   initialDraft?: string;
@@ -18,7 +20,7 @@ type Props = {
 };
 
 /** 搜索钉钉通讯录并选定唯一收件人；同名候选不自动选择，必须由用户点选。 */
-export function StartConversation({ zh, client, profile, source, initialDraft, onClose, onStart }: Props) {
+export function StartConversation({ zh, client, profile, appearance, source, initialDraft, onClose, onStart }: Props) {
   const [query, setQuery] = useState(source?.sender ?? '');
   const [items, setItems] = useState<DingTalkContact[]>([]);
   const [selected, setSelected] = useState<DingTalkContact | null>(null);
@@ -141,6 +143,7 @@ export function StartConversation({ zh, client, profile, source, initialDraft, o
           zh={zh}
           client={client}
           profile={profile}
+          appearance={appearance}
           selected={selected}
           onSelect={(contact) => {
             touched.current = true;

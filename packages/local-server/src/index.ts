@@ -137,6 +137,7 @@ import { performance } from 'node:perf_hooks';
 import type { BrowserAutomationPort } from './browserAutomation.js';
 import { createCodexConfigImportService } from './codexConfigImportService.js';
 import { createAstraSkillService } from './astraSkillService.js';
+import { createAstraMcpService } from './astraMcpService.js';
 import { createAstraPluginService } from './astraPluginService.js';
 import { createAstraConversationPluginRuntime } from './astraConversationPluginRuntime.js';
 import { type CodexLegacyImportService, createCodexLegacyImportService } from './codexLegacyImportService.js';
@@ -2220,6 +2221,12 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
         now,
       })
     : undefined;
+  const astraMcpService = codexHome
+    ? createAstraMcpService({
+        codexHome,
+        ...(options.codexConfigImportSourceRoot ? { sourceRoot: options.codexConfigImportSourceRoot } : {}),
+      })
+    : undefined;
   /** Pi 每次从当前目录读取普通 Skill，文件修改或删除立即生效。 */
   async function loadConversationSkills(cwd: string) {
     return (await astraSkillService?.list({ cwd, includeProvider: false }))?.skills ?? [];
@@ -4231,6 +4238,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     codexHome,
     astraSkillDefaultCwd: codexHome ?? dataLayout.codexHome,
     astraSkillService,
+    astraMcpService,
     astraPluginService,
     astraConversationPluginRuntime,
     dangerouslyBypassPluginHookTrust,

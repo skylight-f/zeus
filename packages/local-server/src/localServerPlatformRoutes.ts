@@ -243,6 +243,7 @@ import { WorkManagementTaskEffectService } from './workManagementTaskEffectServi
 import { WorkManagementTaskOperations } from './workManagementTaskOperations.js';
 import { registerWorkspaceGitCommandRoutes } from './workspaceGitCommandRoutes.js';
 import { registerAstraPluginRoutes } from './astraPluginRoutes.js';
+import { registerAstraMcpRoutes } from './astraMcpRoutes.js';
 import { imInternalCommandRequest } from './localServerPlatformSupport.js';
 import { registerGlobalAgentSettingsRoutes } from './globalAgentSettings.js';
 
@@ -661,6 +662,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     codexConfigImportService,
     astraSkillDefaultCwd,
     astraSkillService,
+    astraMcpService,
     astraPluginService,
     astraConversationPluginRuntime,
     dangerouslyBypassPluginHookTrust,
@@ -2186,6 +2188,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     dangerouslyBypassHookTrust: dangerouslyBypassPluginHookTrust === true,
     hasProject: (projectId) => Boolean(projects.getById(projectId)),
   });
+  registerAstraMcpRoutes({ server, service: astraMcpService });
 
   server.get(
     '/api/projects/:projectId/conversations',
@@ -4469,13 +4472,9 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         }
         if (task.projectId !== project.id) throw nativeApiError('ASTRA_AUTOMATION_TASK_SCOPE', '已冻结的自动化目标不属于当前项目。');
         if (taskManagementStatusIsTerminal(task)) throw nativeApiError('ASTRA_AUTOMATION_TASK_TERMINAL', '目标任务已经结束，过期事件不重新执行。');
-        /** 预检返回后在各接纳写入前复核人工控制、原修订授权和当前预算。 */
+        /** 预检返回后在各接纳写入前复核人工控制和当前预算。 */
         const assertCanAccept = (): void => {
           if (automationRuns.getById(run.id)?.status !== 'dispatching' || automationTasks.getById(run.automationId)?.status !== 'active') throw new Error('ASTRA_AUTOMATION_DISPATCH_INTERRUPTED: 自动化已暂停、删除或不再允许派发新工作。');
-          /** 原运行修订的授权必须仍然有效，不能借用后来修订的授权。 */
-          const authorizationRevision = automationTasks.getRevision(run.automationRevisionId);
-          if (snapshot.permissionMode === 'full-access' && (!authorizationRevision || !automationTasks.hasFullAccessGrant(run.automationId, authorizationRevision.revision)))
-            throw nativeApiError('ASTRA_AUTOMATION_PERMISSION_GRANT_REQUIRED', '原运行的完全访问授权已失效，请重新保存授权后运行。');
           automationRuns.assertDailyTokenBudget(run.automationId, automationNow());
         };
         assertCanAccept();

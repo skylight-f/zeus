@@ -227,7 +227,7 @@ export function useWorkspaceLifecycle(state: WorkspaceQueryState, domainActions:
       if (event.key === '4') {
         if (props.commandClient) openProjectCommands(selectedProject.id);
       } else if (event.key === '2') toggleProjectGit();
-      else openProjectSection(selectedProject, event.key === '1' ? 'tasks' : 'code', 'source');
+      else openProjectSection(selectedProject, event.key === '1' ? 'sessions' : 'code', 'source');
     }
     // 在 xterm 处理输入前消费工作区快捷键，Windows 的 Ctrl 数字键也不会进入 Shell。
     window.addEventListener('keydown', onProjectWorkspaceShortcut, true);

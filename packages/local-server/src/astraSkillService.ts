@@ -120,19 +120,10 @@ export function createAstraSkillService(options: { skillsRoot: string; manager: 
 
   async function list(input: { cwd: string; forceReload?: boolean; startProvider?: boolean; includeProvider?: boolean }): Promise<AstraSkillCatalog> {
     const cwd = await requireDirectory(input.cwd, 'Skill 工作目录');
-    /** 普通目录由 Astra 本地发现，订阅服务只补充原生元数据。 */
-    const roots = new Map<string, CodexSkillScope>([
-      [skillsRoot, 'user'],
-      [join(skillsRoot, '.system'), 'system'],
-      [join(homedir(), '.agents', 'skills'), 'user'],
-    ]);
-    for (let directory = cwd; ; directory = dirname(directory)) {
-      roots.set(join(directory, '.agents', 'skills'), 'repo');
-      roots.set(join(directory, '.codex', 'skills'), 'repo');
-      if (directory === homedir() || dirname(directory) === directory || (await pathExists(join(directory, '.git')))) break;
-    }
+    /** 用户级与项目级目录分开收集，避免把用户主目录下的 Skill 误判为项目 Skill。 */
+    const rootScopes = await collectSkillRoots(skillsRoot, cwd);
     /** 各来源独立报告损坏条目，不让一个 Skill 隐藏整个目录。 */
-    const catalogs = await Promise.all([...roots].map(([root, scope]) => discoverAstraInstalledSkills(root, scope, installedSkillManifestCache, input.forceReload === true)));
+    const catalogs = await Promise.all([...rootScopes].map(([root, scope]) => discoverAstraInstalledSkills(root, scope, installedSkillManifestCache, input.forceReload === true)));
     const installed = { skills: catalogs.flatMap((catalog) => catalog.skills), errors: catalogs.flatMap((catalog) => catalog.errors) };
     const providerSkills: CodexSkillMetadata[] = [];
     const providerErrors: Array<Record<string, unknown>> = [];
@@ -152,7 +143,7 @@ export function createAstraSkillService(options: { skillsRoot: string; manager: 
     for (const skill of installed.skills) byPath.set(resolve(skill.path), skill);
     // App Server 元数据补充 repo/system/admin scope；Provider 的 enabled 标志不能限制 Astra 的显式 Skill 选择。
     for (const skill of providerSkills) byPath.set(resolve(skill.path), skill);
-    const descriptors = await Promise.all([...byPath.values()].map((skill) => toDescriptor(skill, skillsRoot, cwd)));
+    const descriptors = await Promise.all([...byPath.values()].map((skill) => toDescriptor(skill, rootScopes, cwd)));
     descriptors.sort((left, right) => scopeRank(left.scope) - scopeRank(right.scope) || left.name.localeCompare(right.name));
     return { cwd, skills: descriptors, errors: [...installed.errors, ...providerErrors], refreshedAt: now().toISOString() };
   }
@@ -202,11 +193,16 @@ export function createAstraSkillService(options: { skillsRoot: string; manager: 
     const catalog = await list({ cwd: input.cwd, forceReload: true, startProvider: true });
     const skill = catalog.skills.find((candidate) => candidate.id === requireSkillId(input.skillId));
     if (!skill) throw new CodexSkillServiceError('ASTRA_CODEX_SKILL_NOT_FOUND', '没有找到要移除的 Skill。', 404);
-    if (!skill.removable) throw new CodexSkillServiceError('ASTRA_CODEX_SKILL_REMOVE_FORBIDDEN', '只能移除通过 Astra 用户 Skill 目录安装的 Skill。', 409);
+    if (!skill.removable) throw new CodexSkillServiceError('ASTRA_CODEX_SKILL_REMOVE_FORBIDDEN', '只能移除用户技能目录或项目技能目录中的 Skill。', 409);
     const directory = skillDirectory(skill.path);
-    const root = await realpath(skillsRoot);
-    if (dirname(directory) !== root || basename(directory) === '.system') {
-      throw new CodexSkillServiceError('ASTRA_CODEX_SKILL_REMOVE_FORBIDDEN', 'Skill 路径不属于可移除的用户 Skill 目录。', 409);
+    const roots = await collectSkillRoots(skillsRoot, catalog.cwd);
+    const rootScope = roots.get(dirname(directory));
+    if (rootScope !== 'user' && rootScope !== 'repo') {
+      throw new CodexSkillServiceError('ASTRA_CODEX_SKILL_REMOVE_FORBIDDEN', 'Skill 路径不属于可移除的用户或项目技能目录。', 409);
+    }
+    const directoryRealpath = await realpath(directory).catch(() => directory);
+    if (dirname(directoryRealpath) !== dirname(directory) || basename(directory) === '.system') {
+      throw new CodexSkillServiceError('ASTRA_CODEX_SKILL_REMOVE_FORBIDDEN', 'Skill 路径不属于可移除目录。', 409);
     }
     await rm(directory, { recursive: true, force: false });
     await list({ cwd: catalog.cwd, forceReload: true, startProvider: true });
@@ -375,19 +371,49 @@ async function discoverAstraInstalledSkills(
   return { skills, errors };
 }
 
-async function toDescriptor(skill: CodexSkillMetadata, skillsRoot: string, cwd: string): Promise<AstraSkillDescriptor> {
-  const canonicalPath = await realpath(skill.path).catch(() => resolve(skill.path));
-  const root = await realpath(skillsRoot).catch(() => resolve(skillsRoot));
-  const directory = skillDirectory(canonicalPath);
-  const removable = dirname(directory) === root && basename(directory) !== '.system';
+/** 收集用户级和项目级 Skill 目录；用户主目录下的全局目录不会被标成项目 Skill。 */
+async function collectSkillRoots(skillsRoot: string, cwd: string): Promise<Map<string, CodexSkillScope>> {
+  const roots = new Map<string, CodexSkillScope>();
+  const home = await canonicalPath(homedir());
+  const addRoot = async (path: string, scope: CodexSkillScope): Promise<void> => {
+    const key = await canonicalPath(path);
+    if (!roots.has(key)) roots.set(key, scope);
+  };
+  await addRoot(skillsRoot, 'user');
+  await addRoot(join(skillsRoot, '.system'), 'system');
+  await addRoot(join(home, '.agents', 'skills'), 'user');
+  await addRoot(join(home, '.codex', 'skills'), 'user');
+  let directory = await canonicalPath(cwd);
+  for (let depth = 0; depth < 64; depth += 1) {
+    if (directory !== home) {
+      await addRoot(join(directory, '.agents', 'skills'), 'repo');
+      await addRoot(join(directory, '.codex', 'skills'), 'repo');
+    }
+    const parent = dirname(directory);
+    if (directory === home || parent === directory || (await pathExists(join(directory, '.git')).catch(() => false))) break;
+    directory = parent;
+  }
+  return roots;
+}
+
+async function canonicalPath(path: string): Promise<string> {
+  return realpath(path).catch(() => resolve(path));
+}
+
+async function toDescriptor(skill: CodexSkillMetadata, rootScopes: Map<string, CodexSkillScope>, cwd: string): Promise<AstraSkillDescriptor> {
+  const descriptorPath = await canonicalPath(skill.path);
+  const directory = skillDirectory(descriptorPath);
+  const locatedScope = rootScopes.get(dirname(directory));
+  const scope = locatedScope === 'system' || locatedScope === 'user' || locatedScope === 'repo' ? locatedScope : skill.scope;
+  const removable = (locatedScope === 'user' || locatedScope === 'repo') && basename(directory) !== '.system';
   return {
-    id: skillId(skill, canonicalPath, cwd),
+    id: skillId({ ...skill, scope }, descriptorPath, cwd),
     name: skill.name,
     description: skill.description,
     ...(skill.shortDescription ? { shortDescription: skill.shortDescription } : {}),
     invocation: `$${skill.name}`,
-    path: canonicalPath,
-    scope: skill.scope,
+    path: descriptorPath,
+    scope,
     removable,
     ...(skill.interface ? { interface: skill.interface } : {}),
     ...(skill.dependencies ? { dependencies: skill.dependencies } : {}),

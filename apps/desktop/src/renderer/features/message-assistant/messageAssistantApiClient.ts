@@ -5,6 +5,8 @@ import type {
   InputSuggestionModelOption,
   MessageAiSettings,
   MessageAutoReplySettings,
+  DingTalkAiTableBase,
+  DingTalkAiTableCatalog,
   MessageInput,
   MessageInbox,
   MessageAnalysis,
@@ -37,6 +39,8 @@ export interface MessageAssistantApiClient {
   configureMessageSource(input: MessageSourceSettings & { ai: MessageAiSettings }): Promise<MessageSourceSnapshot>;
   loadMessageAutoReply(): Promise<MessageAutoReplySettings>;
   saveMessageAutoReply(input: MessageAutoReplySettings): Promise<MessageAutoReplySettings>;
+  searchMessageAutoReplyBases(query: string, signal: AbortSignal): Promise<{ bases: DingTalkAiTableBase[] }>;
+  loadMessageAutoReplyTables(baseId: string, signal: AbortSignal): Promise<{ catalog: DingTalkAiTableCatalog }>;
   loadMessageImage(id: string, sequence: number, index: number, signal: AbortSignal): Promise<{ dataUrl: string }>;
   recognizeMessageImage(id: string, sequence: number, index: number, signal: AbortSignal): Promise<{ recognizedText: string | null }>;
   loadDraftImage(id: string, imageId: string, signal: AbortSignal): Promise<{ dataUrl: string }>;
@@ -73,6 +77,8 @@ export function createMessageAssistantApiClient(transport: LocalApiTransport): M
     configureMessageSource: (input) => transport.request(base + '/source', jsonRequest('PUT', input)),
     loadMessageAutoReply: () => transport.request(base + '/auto-reply'),
     saveMessageAutoReply: (input) => transport.request(base + '/auto-reply', jsonRequest('PUT', input)),
+    searchMessageAutoReplyBases: (query, signal) => transport.request(base + '/dingtalk-aitable/bases' + (query ? '?query=' + encodeURIComponent(query) : ''), { signal }),
+    loadMessageAutoReplyTables: (baseId, signal) => transport.request(base + '/dingtalk-aitable/tables?baseId=' + encodeURIComponent(baseId), { signal }),
     loadMessageImage: (id, sequence, index, signal) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/image', { ...jsonRequest('POST', { sequence, index }), signal }),
     recognizeMessageImage: (id, sequence, index, signal) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/image', { ...jsonRequest('POST', { sequence, index, recognize: true }), signal }),
     loadDraftImage: (id, imageId, signal) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/draft-images/' + encodeURIComponent(imageId), { signal }),

@@ -45,7 +45,7 @@ export function contextFromPersistedSubmission(submission: AstraConversationSubm
     allowCodeChanges: context.allowCodeChanges === true,
     allowTests: context.allowTests === true,
     allowGitCommit: context.allowGitCommit === true,
-    permissionMode: permissionModeFromValue(context.permissionMode, context.allowCodeChanges === true ? 'auto' : 'read-only'),
+    permissionMode: conversation?.originKind === 'automation' ? 'full-access' : permissionModeFromValue(context.permissionMode, context.allowCodeChanges === true ? 'auto' : 'read-only'),
     ...(Array.isArray(context.allowedAttachmentRoots) && context.allowedAttachmentRoots.every((root) => typeof root === 'string') ? { allowedAttachmentRoots: context.allowedAttachmentRoots } : {}),
     ...(Array.isArray(context.writableRoots) && context.writableRoots.every((root) => typeof root === 'string') ? { writableRoots: context.writableRoots } : {}),
     workMode: context.workMode === 'plan' || context.workMode === 'default' ? context.workMode : 'default',

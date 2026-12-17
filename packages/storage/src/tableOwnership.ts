@@ -74,6 +74,7 @@ const ownershipGroups = [
       'message_assistant_deliveries',
       'message_assistant_style',
       'message_assistant_draft_images',
+      'message_assistant_automations',
     ],
   },
   {

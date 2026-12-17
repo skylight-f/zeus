@@ -1,0 +1,350 @@
+import { useState } from 'react';
+import type { MessageAutoReplyRule, MessageRuleAction, MessageTableRecordAction, MessageTableRuleAction } from '@astra/shared';
+import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus';
+import { Button } from '../../ui/Button.js';
+import { FormDialog } from '../../ui/FormDialog.js';
+import { TableRecordConfig } from './TableRecordConfig.js';
+import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
+
+type TableClient = Pick<MessageAssistantApiClient, 'searchMessageAutoReplyBases' | 'loadMessageAutoReplyTables'> | null;
+type RuleField = 'keywords' | 'intent';
+
+function cleanedKeywords(rule: MessageAutoReplyRule) {
+  return rule.keywords.map((keyword) => keyword.trim()).filter(Boolean);
+}
+
+/** 与共享校验保持一致：拒绝嵌套量词等容易拖慢匹配的表达式，并限制模式长度。 */
+function validRegex(pattern: string) {
+  if (!pattern.trim() || pattern.length > 200) return false;
+  if (/\([^()]*[+*{][^()]*\)\s*[+*{]/.test(pattern)) return false;
+  try {
+    new RegExp(pattern, 'iu');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function keywordError(rule: MessageAutoReplyRule, zh: boolean) {
+  if (rule.match === 'ai') return '';
+  const keywords = cleanedKeywords(rule);
+  if (!keywords.length) return zh ? '至少填写一个关键词' : 'Enter at least one keyword';
+  if (keywords.length > 50) return zh ? '最多填写 50 个关键词' : 'Use at most 50 keywords';
+  if (keywords.some((keyword) => keyword.length > 200)) return zh ? '单个关键词不能超过 200 字' : 'Each keyword must be under 200 characters';
+  if (rule.match === 'regex' && keywords.some((keyword) => !validRegex(keyword))) {
+    return zh ? '正则表达式需有效、不超过 200 字且不含嵌套量词' : 'Use valid regex under 200 characters without nested quantifiers';
+  }
+  return '';
+}
+
+function intentError(rule: MessageAutoReplyRule, zh: boolean) {
+  if (rule.match !== 'ai') return '';
+  const intent = (rule.intent ?? '').trim();
+  if (!intent) return zh ? '请填写意图描述' : 'Describe the intent';
+  if (intent.length > 1000) return zh ? '意图描述不能超过 1000 字' : 'Intent description must be under 1000 characters';
+  return '';
+}
+
+function tableError(rule: MessageAutoReplyRule, action: MessageTableRuleAction, zh: boolean) {
+  if (!action.baseId || !action.tableId) return zh ? '请选择目标钉钉表格和数据表' : 'Choose a target DingTalk table';
+  if (action.fields.length === 0) return zh ? '至少配置一个写入字段' : 'Configure at least one field';
+  if (action.fields.some((field) => field.source === 'ai') && rule.match !== 'ai') return zh ? '使用 AI 提取字段时，匹配方式需选择「AI 分析意图」' : 'AI-extracted fields require AI intent analysis';
+  if (action.fields.some((field) => field.source === 'ai' && !field.instruction?.trim())) return zh ? 'AI 提取字段需填写提取说明' : 'Describe how to extract each AI field';
+  if (action.fields.some((field) => field.source === 'fixed' && !field.value?.trim())) return zh ? '固定值字段需填写内容' : 'Enter a value for each fixed field';
+  return '';
+}
+
+export function automationRuleErrors(rule: MessageAutoReplyRule, zh: boolean) {
+  const keyword = rule.match === 'ai' ? '' : keywordError(rule, zh);
+  const intent = intentError(rule, zh);
+  const actions = (rule.actions ?? []).map((action) => ({
+    id: action.id,
+    error: action.type === 'reply' ? (action.reply.trim() ? '' : zh ? '请填写回复内容' : 'Enter a reply') : tableError(rule, action, zh),
+  }));
+  const actionsMissing = actions.length === 0 ? (zh ? '请至少添加一个执行动作' : 'Add at least one action') : '';
+  return { keyword, intent, actions, actionsMissing, invalid: Boolean(keyword || intent || actionsMissing || actions.some((action) => action.error)) };
+}
+
+function cloneRule(rule: MessageAutoReplyRule): MessageAutoReplyRule {
+  return {
+    ...rule,
+    keywords: [...rule.keywords],
+    actions: (rule.actions ?? []).map((action) => (action.type === 'reply' ? { ...action } : { ...action, fields: action.fields.map((field) => ({ ...field })) })),
+  };
+}
+
+export function AutomationRuleEditor({
+  zh,
+  client,
+  model,
+  initial,
+  isNew,
+  onCancel,
+  onSave,
+}: {
+  zh: boolean;
+  client: TableClient;
+  model: string;
+  initial: MessageAutoReplyRule;
+  isNew?: boolean;
+  onCancel(): void;
+  onSave(rule: MessageAutoReplyRule): void;
+}) {
+  const [rule, setRule] = useState<MessageAutoReplyRule>(() => cloneRule(initial));
+  const [actionMenuOpen, setActionMenuOpen] = useState(false);
+  const [pendingTablePicker, setPendingTablePicker] = useState<string | null>(null);
+  const [touched, setTouched] = useState<Partial<Record<RuleField, boolean>>>({});
+  const [touchedActions, setTouchedActions] = useState<Record<string, boolean>>({});
+
+  const matches = zh
+    ? [
+        { value: 'contains', label: '包含关键词' },
+        { value: 'equals', label: '完全匹配' },
+        { value: 'regex', label: '正则表达式' },
+        { value: 'ai', label: 'AI 分析意图' },
+      ]
+    : [
+        { value: 'contains', label: 'Contains' },
+        { value: 'equals', label: 'Exact match' },
+        { value: 'regex', label: 'Regex' },
+        { value: 'ai', label: 'AI intent analysis' },
+      ];
+  const scopes = zh
+    ? [
+        { value: 'all', label: '全部会话' },
+        { value: 'direct', label: '仅私聊' },
+        { value: 'mention', label: '仅群聊 @ 我' },
+      ]
+    : [
+        { value: 'all', label: 'All conversations' },
+        { value: 'direct', label: 'Direct only' },
+        { value: 'mention', label: 'Group mentions only' },
+      ];
+  const actionOptions = zh
+    ? [
+        { value: 'reply' as const, label: '自动回复', description: '命中后自动向对方发送一条文本回复' },
+        { value: 'table' as const, label: '写入钉钉 AI 表格', description: '命中后按字段映射向指定表格插入一条记录' },
+      ]
+    : [
+        { value: 'reply' as const, label: 'Auto reply', description: 'Send a text reply to the sender automatically' },
+        { value: 'table' as const, label: 'Write to DingTalk AI table', description: 'Insert a record into the configured table with field mappings' },
+      ];
+
+  function touch(field: RuleField) {
+    setTouched((old) => (old[field] ? old : { ...old, [field]: true }));
+  }
+  function touchAction(id: string) {
+    setTouchedActions((old) => (old[id] ? old : { ...old, [id]: true }));
+  }
+  function updateRule(update: Partial<MessageAutoReplyRule>) {
+    setRule((current) => ({ ...current, ...update }));
+  }
+  function updateAction(id: string, update: Partial<MessageRuleAction>, forceAiMatch = false) {
+    setRule((current) => {
+      const actions = current.actions.map((action) => (action.id === id ? ({ ...action, ...update } as MessageRuleAction) : action));
+      return { ...current, actions, ...(forceAiMatch && current.match !== 'ai' ? { match: 'ai' as const } : {}) };
+    });
+  }
+  function updateTable(id: string, tableRecord: MessageTableRecordAction) {
+    updateAction(
+      id,
+      tableRecord,
+      tableRecord.fields.some((field) => field.source === 'ai'),
+    );
+  }
+  function addAction(kind: 'reply' | 'table') {
+    const id = crypto.randomUUID();
+    const action: MessageRuleAction = kind === 'reply' ? { id, type: 'reply', reply: '' } : { id, type: 'table-record', baseId: '', baseName: '', tableId: '', tableName: '', fields: [] };
+    setRule((current) => ({ ...current, actions: [...current.actions, action] }));
+    if (kind === 'table') setPendingTablePicker(id);
+    else touchAction(id);
+    setActionMenuOpen(false);
+  }
+  function removeAction(id: string) {
+    setRule((current) => ({ ...current, actions: current.actions.filter((action) => action.id !== id) }));
+    setPendingTablePicker((current) => (current === id ? null : current));
+  }
+
+  const keywords = cleanedKeywords(rule);
+  const isAi = rule.match === 'ai';
+  const errors = automationRuleErrors(rule, zh);
+  const actionErrors = new Map(errors.actions.map((item) => [item.id, item.error]));
+  const headingName = rule.name.trim() || (isAi ? (rule.intent ?? '').replace(/\s+/g, ' ').trim().slice(0, 24) : keywords[0]) || '';
+
+  return (
+    <FormDialog
+      className="ma-dialog ma-rule-editor"
+      title={isNew ? (zh ? '新建自动化' : 'New automation') : zh ? `编辑自动化${headingName ? ' · ' + headingName : ''}` : `Edit automation${headingName ? ' · ' + headingName : ''}`}
+      description={zh ? '配置触发条件和执行动作；确定后更新列表，最后点击「保存偏好」生效。' : 'Configure the trigger and actions. OK updates the list; save preferences to apply.'}
+      zh={zh}
+      busy={false}
+      submitLabel={zh ? '确定' : 'OK'}
+      submitDisabled={errors.invalid}
+      onClose={onCancel}
+      onSubmit={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (errors.invalid) return;
+        onSave(rule);
+      }}
+    >
+      <div className="ma-auto-rule-body ma-rule-editor-body">
+        <div className="ma-auto-rule-grid">
+          <label className="ma-rule-field">
+            <span>{zh ? '匹配方式' : 'Match'}</span>
+            <select
+              value={rule.match}
+              onChange={(event) => {
+                const match = event.target.value as MessageAutoReplyRule['match'];
+                updateRule({ match });
+                if (match === 'regex' && keywords.length) touch('keywords');
+              }}
+            >
+              {matches.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!isAi && keywords.length > 1 && (
+            <label className="ma-rule-field">
+              <span>{zh ? '关键词组合' : 'Keyword match'}</span>
+              <select value={rule.mode} onChange={(event) => updateRule({ mode: event.target.value as MessageAutoReplyRule['mode'] })}>
+                <option value="any">{zh ? '任一命中' : 'Any match'}</option>
+                <option value="all">{zh ? '全部命中' : 'All match'}</option>
+              </select>
+            </label>
+          )}
+          <label className="ma-rule-field">
+            <span>{zh ? '作用范围' : 'Scope'}</span>
+            <select value={rule.scope} onChange={(event) => updateRule({ scope: event.target.value as MessageAutoReplyRule['scope'] })}>
+              {scopes.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="ma-rule-field">
+            <span>{zh ? '名称（可选）' : 'Name (optional)'}</span>
+            <input type="text" maxLength={100} value={rule.name} placeholder={zh ? '便于在自动化列表中识别它' : 'Shown in the automation list'} onChange={(event) => updateRule({ name: event.target.value })} />
+          </label>
+        </div>
+        {isAi ? (
+          <label className="ma-rule-field">
+            <span>{zh ? '意图描述' : 'Intent description'}</span>
+            <textarea
+              rows={2}
+              maxLength={1000}
+              value={rule.intent ?? ''}
+              aria-invalid={touched.intent && errors.intent ? true : undefined}
+              placeholder={zh ? '用自然语言描述要识别的意图，例如：对方想索要测试环境链接或访问地址' : 'Describe the intent in natural language, e.g. the sender is asking for the test environment link or URL.'}
+              onChange={(event) => {
+                updateRule({ intent: event.target.value });
+                touch('intent');
+              }}
+              onBlur={() => touch('intent')}
+            />
+            {touched.intent && errors.intent && <small className="ma-rule-field-error">{errors.intent}</small>}
+            <small className="ma-rule-field-hint">{zh ? 'AI 会分析来信意图是否匹配，命中后再依次执行下面添加的动作。' : 'AI analyzes the incoming intent before running the added actions.'}</small>
+          </label>
+        ) : (
+          <label className="ma-rule-field">
+            <span>{rule.match === 'regex' ? (zh ? '正则表达式（每行一个）' : 'Regex patterns (one per line)') : zh ? '关键词（每行一个）' : 'Keywords (one per line)'}</span>
+            <textarea
+              rows={2}
+              maxLength={10000}
+              value={rule.keywords.join('\n')}
+              aria-invalid={touched.keywords && errors.keyword ? true : undefined}
+              placeholder={
+                rule.match === 'regex' ? (zh ? '例如：^测试.*$' : 'For example: ^test.*$') : rule.match === 'equals' ? (zh ? '每行一个完整的消息文本' : 'One exact message per line') : zh ? '例如：测试环境' : 'For example: test environment'
+              }
+              onChange={(event) => {
+                updateRule({ keywords: event.target.value.split('\n') });
+                touch('keywords');
+              }}
+              onBlur={() => touch('keywords')}
+            />
+            {touched.keywords && errors.keyword && <small className="ma-rule-field-error">{errors.keyword}</small>}
+          </label>
+        )}
+        <div className="ma-rule-actions-builder">
+          <div>
+            <span className="ma-rule-field-title">{zh ? '执行动作' : 'Actions'}</span>
+            <small className="ma-rule-field-hint">{zh ? '可添加多个执行动作，按列表顺序依次执行；点击「添加执行动作」选择动作类型。' : 'Multiple actions can be added and run in order. Click “Add action” to choose a type.'}</small>
+          </div>
+          {rule.actions.map((action) =>
+            action.type === 'reply' ? (
+              <div className="ma-rule-action-card" key={action.id}>
+                <div className="ma-rule-action-head">
+                  <span>{zh ? '自动回复' : 'Auto reply'}</span>
+                  <Button type="button" size="compact" onClick={() => removeAction(action.id)}>
+                    {zh ? '移除' : 'Remove'}
+                  </Button>
+                </div>
+                <label className="ma-rule-field">
+                  <textarea
+                    rows={3}
+                    maxLength={4000}
+                    value={action.reply}
+                    aria-invalid={touchedActions[action.id] && actionErrors.get(action.id) ? true : undefined}
+                    placeholder={zh ? '命中后直接发送给对方的内容，可用 {sender} 代表发送人姓名' : 'Sent automatically. {sender} is replaced with the sender name.'}
+                    onChange={(event) => updateAction(action.id, { reply: event.target.value })}
+                    onBlur={() => touchAction(action.id)}
+                  />
+                  {touchedActions[action.id] && actionErrors.get(action.id) && <small className="ma-rule-field-error">{actionErrors.get(action.id)}</small>}
+                </label>
+              </div>
+            ) : (
+              <div className="ma-rule-action-card" key={action.id}>
+                <div className="ma-rule-action-head">
+                  <span>{zh ? '写入钉钉 AI 表格' : 'Write to DingTalk AI table'}</span>
+                  <Button type="button" size="compact" onClick={() => removeAction(action.id)}>
+                    {zh ? '移除' : 'Remove'}
+                  </Button>
+                </div>
+                <TableRecordConfig
+                  zh={zh}
+                  client={client}
+                  value={action}
+                  autoOpen={pendingTablePicker === action.id}
+                  onAutoOpen={() => setPendingTablePicker((current) => (current === action.id ? null : current))}
+                  onChange={(tableRecord) => updateTable(action.id, tableRecord)}
+                />
+                {actionErrors.get(action.id) && <small className="ma-rule-field-error">{actionErrors.get(action.id)}</small>}
+                <small className="ma-rule-field-hint">
+                  {zh
+                    ? '命中后按字段映射插入一条记录；写入使用幂等 token，结果未知时不会自动重发，可在时间线查看写入状态。'
+                    : 'Inserts one record using the field mappings. Ambiguous writes are never replayed automatically; check status in the timeline.'}
+                </small>
+              </div>
+            ),
+          )}
+          <div className="ma-action-add">
+            <Button type="button" size="compact" className="ma-add-rule" aria-expanded={actionMenuOpen} onClick={() => setActionMenuOpen((open) => !open)}>
+              <PlusIcon aria-hidden="true" />
+              {zh ? '添加执行动作' : 'Add action'}
+            </Button>
+            {actionMenuOpen && (
+              <div className="ma-action-menu" role="menu" aria-label={zh ? '选择执行动作类型' : 'Choose action type'}>
+                {actionOptions.map((option) => (
+                  <button type="button" role="menuitem" className="ma-action-option" key={option.value} onClick={() => addAction(option.value)}>
+                    <strong>{option.label}</strong>
+                    <small>{option.description}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {rule.actions.length === 0 && <p className="ma-rule-action-empty">{zh ? '请点击「添加执行动作」主动选择并添加至少一个执行动作；可添加多个。' : 'Click “Add action” to add one or more actions.'}</p>}
+        </div>
+        {isAi && !model.trim() && (
+          <div className="ma-auto-model-warning" role="status">
+            <span>{zh ? 'AI 意图匹配和 AI 字段提取需要先在「分析与回复」选择全局默认模型。' : 'AI intent matching and field extraction need a default model in “Replies”.'}</span>
+          </div>
+        )}
+      </div>
+    </FormDialog>
+  );
+}

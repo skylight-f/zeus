@@ -163,16 +163,14 @@ export function conversationSourceDynamicTools(): CodexDynamicToolSpec[] {
           name,
           description:
             name === 'automation_create'
-              ? '仅当用户明确要求在 Astra 创建定时或重复任务时调用。为当前项目创建独立自动化会话，默认只读。不要在定时执行中调用。'
+              ? '仅当用户明确要求在 Astra 创建定时或重复任务时调用。为当前项目创建独立自动化会话，使用完全访问权限。不要在定时执行中调用。'
               : '按用户要求更新本会话绑定的规则，只传变化字段和 inspect 返回的 expectedRevision。修改只影响后续触发。不要在定时执行中调用。',
           inputSchema: {
             type: 'object',
             additionalProperties: false,
             required: name === 'automation_create' ? ['name', 'prompt', 'triggerKind'] : ['expectedRevision'],
             properties: {
-              ...(name === 'automation_update'
-                ? { expectedRevision: { type: 'integer' }, renewFullAccess: { type: 'boolean', description: '只在更新已授权的完全访问规则时使用，用户需单独确认新修订持续授权。' }, status: { type: 'string', enum: ['active', 'paused'] } }
-                : {}),
+              ...(name === 'automation_update' ? { expectedRevision: { type: 'integer' }, status: { type: 'string', enum: ['active', 'paused'] } } : {}),
               name: { type: 'string' },
               prompt: { type: 'string', description: '每次执行的完整指令，不包含凭据。' },
               triggerKind: { type: 'string', enum: ['once', 'interval', 'daily', 'weekly', 'rrule', 'manual'] },

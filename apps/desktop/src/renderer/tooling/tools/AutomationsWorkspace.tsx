@@ -14,7 +14,7 @@ import type { DashboardClient, ProjectRecord } from '../toolPageHost.js';
 import { Button } from '../toolPageHost.js';
 import { FormDialog } from '../toolPageHost.js';
 import { AstraSelect } from '../toolPageHost.js';
-import type { AutomationBlockStrategy, AutomationPermissionMode, AutomationTaskInput, AutomationTaskRecord, AutomationTriggerKind } from '../toolPageHost.js';
+import type { AutomationBlockStrategy, AutomationTaskInput, AutomationTaskRecord, AutomationTriggerKind } from '../toolPageHost.js';
 import type { DigitalEmployeeTemplateRecord, AutomationActionKind } from '../toolPageHost.js';
 
 /** 表单保留当地时间文本，避免输入过程中反复转换 UTC 并改变回显。 */
@@ -70,7 +70,6 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
   const onceAt = draft.triggerKind === 'once' ? resolveDraftOnceAt(draft) : null;
   /** 表单和提交入口共用校验，单次需要执行时间，每周需要执行日。 */
   const triggerValid = (draft.triggerKind !== 'once' || onceAt !== null) && !weeklyScheduleNeedsDays(draft);
-  const [fullAccessAcknowledged, setFullAccessAcknowledged] = useState(false);
   /** 删除前保留任务，只有确认成功才关闭弹窗。 */
   const [pendingDelete, setPendingDelete] = useState<AutomationTaskRecord | null>(null);
   async function refresh(): Promise<void> {
@@ -165,7 +164,6 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
   function startCreate(): void {
     setEditingId('new');
     setDraft(emptyDraft());
-    setFullAccessAcknowledged(false);
     setError(null);
     setTaskSelectionConfirmed(true);
   }
@@ -189,7 +187,7 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
       timezone: task.timezone,
       conversationMode: task.conversationMode,
       originalConversationId: task.originalConversationId,
-      permissionMode: task.permissionMode,
+      permissionMode: 'full-access',
       modelSourceId: task.modelSourceId,
       modelId: task.modelId,
       reasoningEffort: task.reasoningEffort,
@@ -206,7 +204,6 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
       retentionDays: task.retentionDays,
       notifications: task.notifications,
     });
-    setFullAccessAcknowledged(false);
     setError(null);
   }
 
@@ -226,8 +223,6 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
       setEditingId(saved.id);
       refreshRevision.current += 1;
       setLoading(false);
-      if (saved.permissionMode === 'full-access' && fullAccessAcknowledged) await props.client.setAutomationFullAccessGrant(saved.id, saved.revision, true);
-      if (viewOwner.current !== owner) return;
       setEditingId(null);
       await refresh();
     } catch (cause) {
@@ -381,7 +376,7 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
             busy={Boolean(busyId)}
             submitLabel={editingId === 'new' ? (zh ? '创建并启用' : 'Create and enable') : zh ? '保存更改' : 'Save changes'}
             submitBusyLabel={editingId === 'new' ? undefined : zh ? '保存中…' : 'Saving…'}
-            submitDisabled={!draft.name.trim() || !draft.prompt.trim() || !actionValid || !triggerValid || (draft.permissionMode === 'full-access' && !fullAccessAcknowledged)}
+            submitDisabled={!draft.name.trim() || !draft.prompt.trim() || !actionValid || !triggerValid}
             onClose={() => setEditingId(null)}
             onSubmit={(event) => submit(event)}
           >
@@ -454,7 +449,6 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
                         conversationMode: 'independent',
                         originalConversationId: null,
                       });
-                      setFullAccessAcknowledged(false);
                     }}
                   />
                   {draft.action?.kind === 'conversation' ? <small>{zh ? '每条规则使用独立的自动化会话，不绑定任何项目。' : 'Each rule uses its own automation conversation and never binds to a project.'}</small> : null}
@@ -577,36 +571,7 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
                 </fieldset>
                 <fieldset className="automation-form-section">
                   <legend>{zh ? '执行权限' : 'Permissions'}</legend>
-                  <p>{zh ? '使用统一执行默认；以下权限限制本次自动化。' : 'Uses shared execution defaults; these permissions limit this automation.'}</p>
-                  <div className="automation-form-grid">
-                    <SelectField
-                      label={zh ? '权限' : 'Permission'}
-                      value={draft.permissionMode ?? 'read-only'}
-                      options={[
-                        ['read-only', zh ? '只读' : 'Read only'],
-                        ['auto', zh ? '需审批写入' : 'Approve writes'],
-                        ['full-access', zh ? '完全访问' : 'Full access'],
-                      ]}
-                      onChange={(value) => {
-                        setDraft({ ...draft, permissionMode: value as AutomationPermissionMode });
-                        setFullAccessAcknowledged(false);
-                      }}
-                    />
-                  </div>
-                  {draft.permissionMode === 'full-access' ? (
-                    <label className="automation-risk-ack">
-                      <input type="checkbox" checked={fullAccessAcknowledged} onChange={(event) => setFullAccessAcknowledged(event.currentTarget.checked)} />
-                      <span>
-                        {draft.action?.kind === 'project_task'
-                          ? zh
-                            ? '我允许此自动化持续修改代码、执行验证和创建本地 Git 提交，直到我修改或撤销授权；推送、合并和部署需另行授权。'
-                            : 'I allow this automation to change code, run verification, and create local Git commits until I change or revoke this grant. Pushing, merging, and deployment require separate authorization.'
-                          : zh
-                            ? '允许此自动化使用完全访问权限'
-                            : 'Allow full access for this automation.'}
-                      </span>
-                    </label>
-                  ) : null}
+                  <p>{zh ? '自动化始终使用完全访问权限，执行时无需逐次批准。' : 'Automations always run with full access without per-action approval.'}</p>
                 </fieldset>
               </div>
             </div>
@@ -811,7 +776,7 @@ function emptyDraft(): Draft {
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
     conversationMode: 'independent',
     originalConversationId: null,
-    permissionMode: 'read-only',
+    permissionMode: 'full-access',
     modelSourceId: 'inherit',
     modelId: 'inherit',
     reasoningEffort: null,
@@ -848,7 +813,7 @@ function normalizeDraft(draft: Draft, onceAt: string | null): AutomationTaskInpu
     triggerKind: draft.triggerKind,
     triggerConfig: draft.triggerKind === 'once' ? { ...draft.triggerConfig, at: onceAt ?? undefined } : draft.triggerConfig,
     timezone: draft.timezone,
-    permissionMode: draft.permissionMode,
+    permissionMode: 'full-access',
     blockStrategy: draft.blockStrategy,
     notifications: draft.notifications,
     maxRunsPerDay: draft.maxRunsPerDayText ? Number(draft.maxRunsPerDayText) : null,

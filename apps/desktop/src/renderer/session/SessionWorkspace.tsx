@@ -437,6 +437,8 @@ export interface ConnectedSessionWorkspaceProps {
   client: SessionControllerClient;
   conversation: NativeConversationChoice;
   task: SessionWorkspaceTask | null;
+  /** 当前会话所属的需求，传递给顶栏展示需求归属。 */
+  requirementTask?: SessionWorkspaceTask | null;
   owner: SessionConversationOwner;
   projectPath?: string;
   terminalClient?: SessionTerminalClient;
@@ -1078,6 +1080,7 @@ export function ConnectedSessionWorkspace(props: ConnectedSessionWorkspaceProps)
       stateController={displayedState === state ? controller : undefined}
       conversation={displayedConversation}
       task={props.task}
+      requirementTask={props.requirementTask}
       owner={props.owner}
       gitContext={props.gitContext}
       projectPath={props.projectPath}
@@ -1938,6 +1941,8 @@ export interface SessionWorkspaceProps {
   stateController?: SessionController;
   conversation: NativeConversationChoice | null;
   task: SessionWorkspaceTask | null;
+  /** 当前会话所属的需求；有值时顶栏显示需求归属与需求状态。 */
+  requirementTask?: SessionWorkspaceTask | null;
   owner?: SessionConversationOwner;
   projectPath?: string;
   terminalClient?: SessionTerminalClient;
@@ -2139,21 +2144,32 @@ export interface SessionHeaderSnapshot {
   title: string;
   contextLabel: string | null;
   taskId: string | null;
+  requirementTitle: string | null;
   taskManagementStatus: SessionWorkspaceTask['managementStatus'] | null;
   taskManagementStatusOptions: SessionWorkspaceTask['managementStatusOptions'];
 }
 
-export function createSessionHeaderSnapshot(conversation: NativeConversationChoice | null, task: SessionWorkspaceTask | null, owner?: SessionConversationOwner, language: 'zh-CN' | 'en-US' = 'zh-CN'): SessionHeaderSnapshot | null {
+export function createSessionHeaderSnapshot(
+  conversation: NativeConversationChoice | null,
+  task: SessionWorkspaceTask | null,
+  owner?: SessionConversationOwner,
+  language: 'zh-CN' | 'en-US' = 'zh-CN',
+  requirementTask?: SessionWorkspaceTask | null,
+): SessionHeaderSnapshot | null {
   if (!conversation) return null;
-  const taskId = task?.id ?? (owner?.kind === 'task' ? owner.taskId : conversation.taskId);
-  const taskTitle = task?.title ?? (owner?.kind === 'task' ? owner.taskTitle : null);
+  /** 需求会话以需求作为归属与状态来源，会话标题保留线程自己的名字。 */
+  const headerTask = requirementTask ?? task;
+  const taskId = headerTask?.id ?? (owner?.kind === 'task' ? owner.taskId : conversation.taskId);
+  const taskTitle = headerTask?.title ?? (owner?.kind === 'task' ? owner.taskTitle : null);
+  const requirementTitle = requirementTask?.title ?? null;
   return {
     conversationId: conversation.id,
-    title: conversationDisplayTitle(conversation.title, taskTitle, language),
+    title: requirementTask ? conversation.title.trim() || requirementTask.title : conversationDisplayTitle(conversation.title, taskTitle, language),
     contextLabel: owner?.projectName ?? conversation.summary ?? conversation.projectId,
     taskId,
-    taskManagementStatus: task?.managementStatus ?? null,
-    taskManagementStatusOptions: task?.managementStatusOptions,
+    requirementTitle,
+    taskManagementStatus: headerTask?.managementStatus ?? null,
+    taskManagementStatusOptions: headerTask?.managementStatusOptions,
   };
 }
 
@@ -2287,7 +2303,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
   const resolvedBrowserTargetWidth = resolveBrowserTargetWidth(browserLayoutWidth, browserPaneShare, contextFullWidth);
   /** 环境卡随会话分栏归还空间。原生网页退出后才切换环境卡的位置，避免中途挤压网页。 */
   const conversationColumnWidth = Math.max(0, browserLayoutWidth - (contextOpen || browserPresent ? resolvedBrowserTargetWidth : 0));
-  const currentHeader = useMemo(() => createSessionHeaderSnapshot(props.conversation, props.task, owner, props.language), [owner, props.conversation, props.task, props.language]);
+  const currentHeader = useMemo(() => createSessionHeaderSnapshot(props.conversation, props.task, owner, props.language, props.requirementTask), [owner, props.conversation, props.task, props.language, props.requirementTask]);
   const displayedHeader = currentHeader;
   // 本地缓存只支撑会话重挂载的首帧；没有待确认用户修改时，后续以服务端快照为权威。
   const [composerRuntimeSettings, setComposerRuntimeSettings] = useState<ComposerRuntimeSettings | null>(
@@ -3354,13 +3370,41 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
           {!props.embeddedInTask ? (
             <div key={navigationId} className="session-thread-title-copy" data-conversation-transition="true" inert={contextCoversConversation && contextToolbarPresent}>
               <span className="session-thread-title-row">
-                {displayedHeader.taskId && actions.onOpenTaskDetail ? (
+                {displayedHeader.requirementTitle ? (
+                  <>
+                    {displayedHeader.taskId && actions.onOpenTaskDetail ? (
+                      <Button
+                        unstyled
+                        type="button"
+                        className="session-thread-task-title session-thread-requirement-chip"
+                        data-icon-tooltip={displayedHeader.requirementTitle}
+                        aria-label={props.language === 'zh-CN' ? `打开需求详情：${displayedHeader.requirementTitle}` : `Open requirement: ${displayedHeader.requirementTitle}`}
+                        onClick={() => {
+                          if (displayedHeader.taskId) return actions.onOpenTaskDetail?.(displayedHeader.taskId);
+                        }}
+                      >
+                        <span className="session-thread-requirement-kind">{props.language === 'zh-CN' ? '需求' : 'Requirement'}</span>
+                        <span className="session-thread-requirement-name">{displayedHeader.requirementTitle}</span>
+                      </Button>
+                    ) : (
+                      <span className="session-thread-requirement-chip">
+                        <span className="session-thread-requirement-kind">{props.language === 'zh-CN' ? '需求' : 'Requirement'}</span>
+                        <span className="session-thread-requirement-name">{displayedHeader.requirementTitle}</span>
+                      </span>
+                    )}
+                    {displayedHeader.title && displayedHeader.title !== displayedHeader.requirementTitle ? (
+                      <strong className="session-thread-session-title" data-icon-tooltip={displayedHeader.title}>
+                        {displayedHeader.title}
+                      </strong>
+                    ) : null}
+                  </>
+                ) : displayedHeader.taskId && actions.onOpenTaskDetail ? (
                   <Button
                     unstyled
                     type="button"
                     className="session-thread-task-title"
                     data-icon-tooltip={displayedHeader.title}
-                    aria-label={props.language === 'zh-CN' ? `打开任务详情：${displayedHeader.title}` : `Open task details: ${displayedHeader.title}`}
+                    aria-label={props.language === 'zh-CN' ? `打开详情：${displayedHeader.title}` : `Open details: ${displayedHeader.title}`}
                     onClick={() => {
                       if (displayedHeader.taskId) return actions.onOpenTaskDetail?.(displayedHeader.taskId);
                     }}
@@ -3374,7 +3418,15 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
                 {displayedHeader.taskId && displayedHeader.taskManagementStatus && displayedHeader.taskManagementStatusOptions?.length && actions.onTaskManagementStatusChange ? (
                   <TaskManagementStatusSelect
                     size="compact"
-                    ariaLabel={props.language === 'zh-CN' ? `修改任务状态：${displayedHeader.title}` : `Change task status: ${displayedHeader.title}`}
+                    ariaLabel={
+                      displayedHeader.requirementTitle
+                        ? props.language === 'zh-CN'
+                          ? `修改需求状态：${displayedHeader.requirementTitle}`
+                          : `Change requirement status: ${displayedHeader.requirementTitle}`
+                        : props.language === 'zh-CN'
+                          ? `修改任务状态：${displayedHeader.title}`
+                          : `Change task status: ${displayedHeader.title}`
+                    }
                     value={displayedHeader.taskManagementStatus.id}
                     options={displayedHeader.taskManagementStatusOptions.map((status) => ({
                       value: status.id,
@@ -3394,8 +3446,24 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
                     className="task-status-chip task-status-custom session-thread-task-status"
                     style={{ '--task-status-tone': displayedHeader.taskManagementStatus.color } as CSSProperties}
                     role="status"
-                    aria-label={props.language === 'zh-CN' ? `任务状态：${displayedHeader.taskManagementStatus.label}` : `Task status: ${displayedHeader.taskManagementStatus.label}`}
-                    data-icon-tooltip={props.language === 'zh-CN' ? `任务状态：${displayedHeader.taskManagementStatus.label}` : `Task status: ${displayedHeader.taskManagementStatus.label}`}
+                    aria-label={
+                      displayedHeader.requirementTitle
+                        ? props.language === 'zh-CN'
+                          ? `需求状态：${displayedHeader.taskManagementStatus.label}`
+                          : `Requirement status: ${displayedHeader.taskManagementStatus.label}`
+                        : props.language === 'zh-CN'
+                          ? `任务状态：${displayedHeader.taskManagementStatus.label}`
+                          : `Task status: ${displayedHeader.taskManagementStatus.label}`
+                    }
+                    data-icon-tooltip={
+                      displayedHeader.requirementTitle
+                        ? props.language === 'zh-CN'
+                          ? `需求状态：${displayedHeader.taskManagementStatus.label}`
+                          : `Requirement status: ${displayedHeader.taskManagementStatus.label}`
+                        : props.language === 'zh-CN'
+                          ? `任务状态：${displayedHeader.taskManagementStatus.label}`
+                          : `Task status: ${displayedHeader.taskManagementStatus.label}`
+                    }
                   >
                     <strong>{displayedHeader.taskManagementStatus.label}</strong>
                   </span>

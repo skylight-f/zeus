@@ -354,6 +354,8 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     const restored = lastActiveId && projects?.length && !isManagedWorkspaceId(lastActiveId) ? projects.find((project) => project.id === lastActiveId) : undefined;
     return restored ?? projects?.[0];
   });
+  /** 自动化会话项目不进入业务项目目录，但已打开的标签切换后仍需保留其项目记录。 */
+  const [automationWorkspaceProject, setAutomationWorkspaceProject] = useState<ProjectRecord | undefined>(() => props.snapshot?.projects.find((project) => project.id === automationWorkspaceId));
   /** 启动恢复只执行一次；目录或设置晚于首屏到达时仍按上次活跃项目回填。 */
   const [projectRestored, setProjectRestored] = useState(Boolean(props.snapshot?.projects.length && !props.initialReadFailures?.settings));
   const [waitingForSettings, setWaitingForSettings] = useState(Boolean(props.initialReadFailures?.settings));
@@ -529,6 +531,24 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
   const appShellSettingsRef = useRef(appShellSettings);
   const codeWorkspacePreferenceTimerRef = useRef<number | null>(null);
   appShellSettingsRef.current = appShellSettings;
+  useEffect(() => {
+    if (projectDetail?.id === automationWorkspaceId) setAutomationWorkspaceProject(projectDetail);
+  }, [projectDetail]);
+  useEffect(() => {
+    if (!(appShellSettings.openProjectSlotIds ?? []).includes(automationWorkspaceId)) return;
+    if (automationWorkspaceProject || projectDetail?.id === automationWorkspaceId) return;
+    const loadProject = props.onLoadProject ?? (props.commandClient ? (projectId: string) => props.commandClient!.loadProject(projectId) : undefined);
+    if (!loadProject) return;
+    let cancelled = false;
+    void loadProject(automationWorkspaceId)
+      .then((project) => {
+        if (!cancelled && project?.id === automationWorkspaceId) setAutomationWorkspaceProject(project);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [appShellSettings.openProjectSlotIds, automationWorkspaceProject, projectDetail?.id, props.onLoadProject, props.commandClient]);
   useEffect(() => {
     if (projectRestored || waitingForSettings) return;
     const projects = snapshot.projects;
@@ -825,9 +845,11 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
   /** 项目工作区与侧栏共用冻结的小时顺序，手动置顶即时生效。 */
   const orderedProjects = useMemo(() => {
     const ordered = orderProjects(visibleProjects, appShellSettings.pinnedProjectIds);
-    // 自动化只在打开专属会话时进入导航，不加入业务项目目录。
-    return projectDetail?.id === automationWorkspaceId && !ordered.some((project) => project.id === automationWorkspaceId) ? [...ordered, projectDetail] : ordered;
-  }, [visibleProjects, appShellSettings.pinnedProjectIds, projectDetail]);
+    const automationProject = projectDetail?.id === automationWorkspaceId ? projectDetail : automationWorkspaceProject;
+    const automationTabOpen = projectDetail?.id === automationWorkspaceId || (appShellSettings.openProjectSlotIds ?? []).includes(automationWorkspaceId);
+    // 自动化只在打开专属会话或保留其顶部槽位时进入导航，不加入业务项目目录。
+    return automationProject && automationTabOpen && !ordered.some((project) => project.id === automationWorkspaceId) ? [...ordered, automationProject] : ordered;
+  }, [visibleProjects, appShellSettings.pinnedProjectIds, appShellSettings.openProjectSlotIds, projectDetail, automationWorkspaceProject]);
   const firstProject = orderedProjects[0];
   const firstProjectId = firstProject?.id;
   const runtime = runtimeStatus ?? {
@@ -1309,6 +1331,9 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
               taskCode: task.taskCode?.trim() || task.id,
               taskTitle: task.title,
               managementStatus: resolveTaskManagementStatus(task),
+              taskType: task.taskType,
+              parentTaskId: task.parentTaskId ?? null,
+              updatedAt: task.updatedAt,
               canComplete: !terminalTaskIds.has(task.id),
               conversations: conversationTreeHiddenTaskIds.has(task.id) ? [] : [...(projectedTaskConversationChoices[task.id] ?? [])].filter((conversation) => !conversation.archived).sort(compareConversationWorkStartedDesc),
             })),
@@ -1555,6 +1580,18 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
       resolveTaskManagementStatus(effectiveNativeSessionTaskRecord) === nativeSessionTaskStatusConfig.roles.cancelledStatusId),
   );
   const nativeSessionTask: SessionWorkspaceTask | null = effectiveNativeSessionTaskRecord ? createSessionWorkspaceTask(effectiveNativeSessionTaskRecord, appShellSettings, appShellSettings.appLanguage) : null;
+  /** 当前会话归属的需求：需求本身或任务链上的父需求，供顶栏展示需求身份和状态。 */
+  const nativeSessionRequirementRecord = (() => {
+    let current = effectiveNativeSessionTaskRecord;
+    const seen = new Set<string>();
+    while (current && !seen.has(current.id)) {
+      if (current.taskType === 'requirement') return current;
+      seen.add(current.id);
+      current = current.parentTaskId ? snapshot.tasks.find((task) => task.id === current!.parentTaskId) : undefined;
+    }
+    return undefined;
+  })();
+  const nativeSessionRequirement: SessionWorkspaceTask | null = nativeSessionRequirementRecord ? createSessionWorkspaceTask(nativeSessionRequirementRecord, appShellSettings, appShellSettings.appLanguage) : null;
   const nativeSessionProject = selectedProject;
   const nativeSessionOwner: SessionConversationOwner | undefined = nativeSessionTask
     ? {
@@ -1706,6 +1743,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     nativeSessionChoiceTaskState,
     nativeSessionChoices,
     nativeSessionOwner,
+    nativeSessionRequirement,
     nativeSessionTask,
     nativeSessionTaskReadOnly,
     newConversationFocusRequest,

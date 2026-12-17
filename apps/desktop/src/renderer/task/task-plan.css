@@ -490,7 +490,8 @@
   padding-inline: 9px;
 }
 
-.task-plan-item-cell[data-nested] {
+.task-plan-item-cell[data-nested],
+.task-plan .task-plan-list .tl-table .tl-table-tbody > tr.task-plan-group-item .task-plan-item-cell {
   padding-inline-start: 24px;
 }
 
@@ -843,4 +844,81 @@
   position-area: none;
   inset: auto 16px 16px auto;
   margin: 0;
+}
+
+/* 需求详情里的会话区：需求是计划项，会话是其下的执行片段。 */
+.task-plan-conversations {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--plan-line);
+}
+
+.task-plan-conversations > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--astra-product-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.task-plan-conversation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-block-size: 180px;
+  overflow: auto;
+}
+
+.task-plan-conversation-list li {
+  min-inline-size: 0;
+}
+
+.task-plan-conversation-item.tl-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: 4px 6px;
+  border-radius: 6px;
+  text-align: start;
+  color: var(--astra-product-text);
+}
+
+.task-plan-conversation-item.tl-btn:hover {
+  background: var(--plan-hover);
+}
+
+.task-plan-conversation-item > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-plan-conversation-item > small {
+  flex: none;
+  color: var(--astra-product-muted);
+  font-size: 11px;
+}
+
+.task-plan-conversation-empty {
+  margin: 0;
+  color: var(--astra-product-subtle);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.task-plan-conversation-count {
+  flex: none;
+  margin-inline-start: 4px;
+  color: var(--astra-product-muted);
+  font-size: 11px;
+  white-space: nowrap;
 }

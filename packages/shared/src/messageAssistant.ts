@@ -113,6 +113,8 @@ export interface MessageThread extends MessageEntry, MessageEdits {
   analysis: MessageAnalysis | null;
   /** 当前会话中仍标为需处理的消息数量；多条消息可各自有状态。 */
   todoCount: number;
+  /** 自动执行记录最后更新时间，用于前台刷新时间线中的执行状态。 */
+  automationUpdatedAt: number;
   latestTodoIntent: string | null;
   analysisState?: MessageAnalysisState;
   id: string;
@@ -130,6 +132,8 @@ export interface MessageInbox extends MessageSourceSnapshot {
 export interface MessageHistory {
   entries: MessageEntry[];
   more: boolean;
+  /** 该会话关联的自动执行记录，按来信序号对应展示。 */
+  automations?: MessageAutomationRecord[];
 }
 
 export interface MessageAnalysis {
@@ -175,6 +179,35 @@ export const defaultMessageAiSettings: MessageAiSettings = {
 export type MessageAnalysisState = 'waiting' | 'working' | 'failed' | 'idle';
 
 export type MessageAutoReplyMatch = 'contains' | 'equals' | 'regex' | 'ai';
+export type MessageTableFieldSource = 'ai' | 'fixed' | 'sender' | 'today' | 'now' | 'message';
+export interface MessageTableFieldMapping {
+  fieldId: string;
+  fieldName: string;
+  /** DWS 字段类型，用于校验提取值并生成对应的写入格式。 */
+  type: string;
+  source: MessageTableFieldSource;
+  /** source=ai 时给模型的提取说明。 */
+  instruction?: string;
+  /** source=fixed 时的固定内容。 */
+  value?: string;
+}
+export interface MessageTableRecordAction {
+  baseId: string;
+  baseName: string;
+  tableId: string;
+  tableName: string;
+  fields: MessageTableFieldMapping[];
+}
+export interface MessageReplyRuleAction {
+  id: string;
+  type: 'reply';
+  reply: string;
+}
+export interface MessageTableRuleAction extends MessageTableRecordAction {
+  id: string;
+  type: 'table-record';
+}
+export type MessageRuleAction = MessageReplyRuleAction | MessageTableRuleAction;
 export interface MessageAutoReplyRule {
   id: string;
   enabled: boolean;
@@ -188,7 +221,8 @@ export interface MessageAutoReplyRule {
   scope: 'all' | 'direct' | 'mention';
   /** 可选：限定发送人身份白名单。 */
   contacts?: string[];
-  reply: string;
+  /** 命中后按顺序执行的执行动作，可配置多个。 */
+  actions: MessageRuleAction[];
 }
 export interface MessageAutoReplySettings {
   enabled: boolean;
@@ -196,6 +230,49 @@ export interface MessageAutoReplySettings {
   cooldownSeconds: number;
   respectQuiet: boolean;
   dryRun: boolean;
+}
+export interface DingTalkAiTableBase {
+  baseId: string;
+  baseName: string;
+  url?: string;
+}
+export interface DingTalkAiTableField {
+  fieldId: string;
+  fieldName: string;
+  type: string;
+  description?: string;
+  writable: boolean;
+}
+export interface DingTalkAiTableInfo {
+  tableId: string;
+  tableName: string;
+  fields: DingTalkAiTableField[];
+}
+export interface DingTalkAiTableCatalog {
+  baseId: string;
+  baseName: string;
+  tables: DingTalkAiTableInfo[];
+}
+
+export type MessageAutomationAction = 'reply' | 'table_record';
+export type MessageAutomationStatus = 'planned' | 'pending' | 'succeeded' | 'failed' | 'unknown' | 'skipped' | 'dry_run';
+export interface MessageAutomationRecord {
+  id: string;
+  threadId: string;
+  sequence: number;
+  ruleId: string;
+  ruleName: string;
+  action: MessageAutomationAction;
+  status: MessageAutomationStatus;
+  requestId: string;
+  baseId: string;
+  tableId: string;
+  tableName: string;
+  payload: string;
+  result: string;
+  error: string;
+  createdAt: number;
+  updatedAt: number;
 }
 export const defaultMessageAutoReplySettings: MessageAutoReplySettings = {
   enabled: false,
@@ -206,6 +283,14 @@ export const defaultMessageAutoReplySettings: MessageAutoReplySettings = {
 };
 
 const textField = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max;
+const readOnlyTableFields = new Set(['filterup', 'lookup', 'creator', 'lastmodifier', 'createdtime', 'lastmodifiedtime', 'unidirectionallink', 'bidirectionallink', 'attachment']);
+const writableTableFields = new Set(['text', 'number', 'singleselect', 'multiselect', 'date', 'checkbox', 'url', 'richtext', 'telephone', 'email', 'barcode', 'idcard']);
+
+export function isWritableMessageTableField(field: { type: string; fieldId?: string }) {
+  const type = field.type.trim().toLowerCase();
+  if (readOnlyTableFields.has(type)) return false;
+  return writableTableFields.has(type);
+}
 
 /** 拒绝嵌套量词等容易拖慢匹配的表达式，并限制模式长度。 */
 function validAutoReplyRegex(pattern: string) {
@@ -219,10 +304,57 @@ function validAutoReplyRegex(pattern: string) {
   }
 }
 
+const tableFieldSources = ['ai', 'fixed', 'sender', 'today', 'now', 'message'] as const;
+
+function validTableFieldMapping(value: unknown): value is MessageTableFieldMapping {
+  if (!value || typeof value !== 'object') return false;
+  const field = value as Partial<MessageTableFieldMapping>;
+  if (!textField(field.fieldId, 128) || !field.fieldId.trim()) return false;
+  if (!textField(field.fieldName, 200) || !field.fieldName.trim()) return false;
+  if (!textField(field.type, 64)) return false;
+  if (!isWritableMessageTableField({ type: field.type, fieldId: field.fieldId })) return false;
+  if (!tableFieldSources.includes(field.source as MessageTableFieldSource)) return false;
+  if (field.instruction !== undefined && !textField(field.instruction, 500)) return false;
+  if (field.source === 'ai' && !field.instruction?.trim()) return false;
+  if (field.value !== undefined && !textField(field.value, 2000)) return false;
+  if (field.source === 'fixed' && !field.value?.trim()) return false;
+  return true;
+}
+
+function validTableRecordAction(value: unknown): value is MessageTableRecordAction {
+  if (!value || typeof value !== 'object') return false;
+  const action = value as Partial<MessageTableRecordAction>;
+  return (
+    textField(action.baseId, 128) &&
+    !!action.baseId.trim() &&
+    textField(action.baseName, 200) &&
+    textField(action.tableId, 128) &&
+    !!action.tableId.trim() &&
+    textField(action.tableName, 200) &&
+    Array.isArray(action.fields) &&
+    action.fields.length >= 1 &&
+    action.fields.length <= 64 &&
+    action.fields.every(validTableFieldMapping) &&
+    new Set(action.fields.map((field) => field.fieldId)).size === action.fields.length
+  );
+}
+
+function validRuleAction(value: unknown): value is MessageRuleAction {
+  if (!value || typeof value !== 'object') return false;
+  const action = value as Partial<MessageRuleAction>;
+  if (!textField(action.id, 160) || !action.id.trim()) return false;
+  if (action.type === 'reply') return textField(action.reply, 4000) && !!action.reply.trim();
+  if (action.type === 'table-record') return validTableRecordAction(action);
+  return false;
+}
+
 export function validMessageAutoReplyRule(value: unknown): value is MessageAutoReplyRule {
   if (!value || typeof value !== 'object') return false;
   const rule = value as Partial<MessageAutoReplyRule>;
   const ai = String(rule.match) === 'ai';
+  const actions = Array.isArray(rule.actions) ? rule.actions : [];
+  const actionsValid = actions.length > 0 && actions.length <= 30 && actions.every(validRuleAction) && new Set(actions.map((action) => action.id)).size === actions.length;
+  const tableNeedsAi = actions.some((action) => action && typeof action === 'object' && action.type === 'table-record' && Array.isArray(action.fields) && action.fields.some((field) => field && field.source === 'ai'));
   return (
     textField(rule.id, 128) &&
     !!rule.id &&
@@ -235,8 +367,8 @@ export function validMessageAutoReplyRule(value: unknown): value is MessageAutoR
     ['any', 'all'].includes(String(rule.mode)) &&
     ['all', 'direct', 'mention'].includes(String(rule.scope)) &&
     (rule.contacts === undefined || (Array.isArray(rule.contacts) && rule.contacts.length <= 100 && rule.contacts.every((contact) => textField(contact, 512) && !!contact.trim()))) &&
-    textField(rule.reply, 4000) &&
-    !!rule.reply.trim() &&
+    actionsValid &&
+    (!tableNeedsAi || ai) &&
     (ai ? textField(rule.intent, 1000) && !!rule.intent.trim() : rule.keywords.length >= 1 && rule.keywords.every((keyword) => !!keyword.trim()) && (rule.match !== 'regex' || rule.keywords.every(validAutoReplyRegex)))
   );
 }
@@ -258,9 +390,26 @@ export function validMessageAutoReplySettings(value: unknown): value is MessageA
   );
 }
 
+/** 旧版单回复/单表格字段升级为动作列表，保留原规则可读性。 */
+function upgradeRuleActions(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const raw = value as Record<string, unknown>;
+  if (Array.isArray(raw.actions)) return raw;
+  const { reply, tableRecord, ...rest } = raw;
+  const actions: MessageRuleAction[] = [];
+  if (typeof reply === 'string' && reply.trim()) actions.push({ id: 'legacy-reply', type: 'reply', reply });
+  if (tableRecord && typeof tableRecord === 'object' && !Array.isArray(tableRecord)) actions.push({ id: 'legacy-table', type: 'table-record', ...(tableRecord as MessageTableRecordAction) });
+  return { ...rest, actions };
+}
+
 export function normalizeMessageAutoReplySettings(value: unknown): MessageAutoReplySettings {
   if (value && typeof value === 'object') {
-    const candidate = { ...defaultMessageAutoReplySettings, ...(value as Partial<MessageAutoReplySettings>) };
+    const input = value as Partial<MessageAutoReplySettings>;
+    const candidate = {
+      ...defaultMessageAutoReplySettings,
+      ...input,
+      rules: Array.isArray(input.rules) ? input.rules.map(upgradeRuleActions) : [],
+    };
     if (validMessageAutoReplySettings(candidate)) return candidate;
   }
   return { ...defaultMessageAutoReplySettings, rules: [] };

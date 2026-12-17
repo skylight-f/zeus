@@ -16,7 +16,8 @@ import {
   type MessageAutoReplySettings,
   type MessageDraftImage,
 } from '@astra/shared';
-import { createMessageAnalysis, matchMessageIntent, validAi, type MessageGenerationOptions } from './messageAssistantAnalysis.js';
+import { createMessageAnalysis, matchMessageIntent, matchMessageTableIntent, validAi, type MessageGenerationOptions } from './messageAssistantAnalysis.js';
+import { createDingTalkAiTableRecord, listDingTalkAiTableBases, readDingTalkAiTableCatalog, reconcileDingTalkAiTableRecord } from './dingTalkAiTable.js';
 import { createCodexTextPool } from './gitCommitCodexGeneration.js';
 import { recoverDingTalkMessages } from './dingTalkMessageRecovery.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
@@ -141,10 +142,23 @@ export function registerMessageAssistantRoutes(
     settings: () => autoReplySettings,
     ai: () => ai,
     matchIntent: (prefs, rule, entries, signal) => matchMessageIntent(prefs, rule, entries, { pool: intentPool, codexOptions: options.codexOptions, codeBuddy: options.codeBuddy, modelConnections: options.modelConnections }, signal),
+    matchTableIntent: (prefs, rule, entries, sender, signal) =>
+      matchMessageTableIntent(prefs, rule, entries, sender, { pool: intentPool, codexOptions: options.codexOptions, codeBuddy: options.codeBuddy, modelConnections: options.modelConnections }, signal),
+    writeTable: async (input) => {
+      const cli = findDingTalkCli();
+      if (!cli) return { status: 'failed', error: '未找到钉钉 DWS CLI' };
+      return createDingTalkAiTableRecord({ cli, profile: input.profile, baseId: input.baseId, tableId: input.tableId, cells: input.cells, clientToken: input.clientToken }, input.fields);
+    },
+    reconcileTable: async (input) => {
+      const cli = findDingTalkCli();
+      if (!cli) return { status: 'failed' as const, error: '未找到钉钉 DWS CLI' };
+      return reconcileDingTalkAiTableRecord({ cli, profile: input.profile, baseId: input.baseId, tableId: input.tableId, clientToken: input.clientToken });
+    },
     cancel: analysis.cancel,
     changed,
     send: (profile, id, sequence, requestId, body) => replies.autoSend(profile, id, sequence, requestId, body),
   });
+  void autoReply.reconcilePending().catch(() => {});
   const groupNames = new Map<string, string>();
   const resolvingGroups = new Set<string>();
   function applyGroupName(profile: string, conversationId: string, name: string) {
@@ -197,7 +211,7 @@ export function registerMessageAssistantRoutes(
             });
           return;
         }
-        analysis.schedule(id);
+        // 自己发出的消息只更新时间线，不分析是否需要处理。
         changed();
       }
     },
@@ -250,7 +264,7 @@ export function registerMessageAssistantRoutes(
           const id = store.append(scope.profile, message.input, { ...message, origin: 'dingtalk' });
           if (id) {
             count++;
-            if (!manual && message.createdAt >= enabledAt) fresh.add(id);
+            if (!manual && !message.outgoing && message.createdAt >= enabledAt) fresh.add(id);
             if (manual) backfilled.add(id);
           }
         }
@@ -303,6 +317,28 @@ export function registerMessageAssistantRoutes(
 
   server.get(api + '/status', async () => status());
   server.get(api + '/auto-reply', async () => autoReplySettings);
+  server.get<{ Querystring: { query?: string } }>(api + '/dingtalk-aitable/bases', async (req, reply) => {
+    const query = (req.query.query ?? '').trim();
+    if (!active() || !config.settings.profile || query.length > 80) return unavailable(reply);
+    const cli = findDingTalkCli();
+    if (!cli) return unavailable(reply);
+    try {
+      return { bases: await listDingTalkAiTableBases(cli, config.settings.profile, query, AbortSignal.timeout(15000)) };
+    } catch {
+      return unavailable(reply);
+    }
+  });
+  server.get<{ Querystring: { baseId?: string } }>(api + '/dingtalk-aitable/tables', async (req, reply) => {
+    const baseId = (req.query.baseId ?? '').trim();
+    if (!active() || !config.settings.profile || !baseId || baseId.length > 128) return unavailable(reply);
+    const cli = findDingTalkCli();
+    if (!cli) return unavailable(reply);
+    try {
+      return { catalog: await readDingTalkAiTableCatalog(cli, config.settings.profile, baseId, AbortSignal.timeout(15000)) };
+    } catch {
+      return unavailable(reply);
+    }
+  });
   server.put<{ Body: MessageAutoReplySettings }>(api + '/auto-reply', async (req, reply) => {
     if (!active()) return unavailable(reply);
     if (!validMessageAutoReplySettings(req.body)) return reply.code(400).send({ message: '请检查自动回复规则。' });

@@ -29,10 +29,15 @@ export function createAutomationSessions(options: Options) {
     const existing = conversations.getRecordById(conversationId);
     if (existing && (existing.originKind !== 'automation' || existing.projectId !== projectId)) throw new Error('ASTRA_AUTOMATION_SESSION_CONFLICT: 自动化会话归属不一致。');
     if (!existing) {
-      conversations.create({ id: conversationId, projectId, title: task.name, originKind: 'automation', listingScope: 'automation_inbox', transportKind: 'codex_native', permissionMode: 'read-only' });
-    } else if (existing.title !== task.name) {
-      conversations.updateTitle(conversationId, task.name);
-      db.afterCommit(() => options.publish('conversation.title.changed', { conversationId, title: task.name }));
+      conversations.create({ id: conversationId, projectId, title: task.name, originKind: 'automation', listingScope: 'automation_inbox', transportKind: 'codex_native', permissionMode: 'full-access' });
+    } else {
+      if (existing.permissionMode !== 'full-access') conversations.updatePermissionMode(conversationId, 'full-access');
+      const nextTurnSettings = conversations.getNextTurnSettings(conversationId);
+      if (nextTurnSettings && nextTurnSettings.permissionMode !== 'full-access') conversations.updateNextTurnSettings(conversationId, { ...nextTurnSettings, permissionMode: 'full-access' });
+      if (existing.title !== task.name) {
+        conversations.updateTitle(conversationId, task.name);
+        db.afterCommit(() => options.publish('conversation.title.changed', { conversationId, title: task.name }));
+      }
     }
     return { projectId, conversationId, archived: existing?.archived ?? false };
   }
@@ -90,16 +95,13 @@ export function createAutomationSessions(options: Options) {
       let saved: AutomationTaskRecord;
       if (create) {
         if (!changes.name || !changes.prompt || !changes.triggerKind) throw new Error('请提供名称、完整指令和触发方式。');
-        saved = tasks.create({ ...changes, name: changes.name, prompt: changes.prompt, projectIds: [], permissionMode: 'read-only', action: { kind: 'conversation', employeeId: null } });
+        saved = tasks.create({ ...changes, name: changes.name, prompt: changes.prompt, projectIds: [], permissionMode: 'full-access', action: { kind: 'conversation', employeeId: null } });
       } else {
         if (!bound || bound.migrationIssue) throw new Error('请打开目标自动化的专属会话，旧规则需先在自动化页核对。');
         if (args.expectedRevision !== bound.revision) throw new Error('配置已更改，请重新读取后核对。');
         if (args.status !== undefined && args.status !== 'active' && args.status !== 'paused') throw new Error('无效的自动化状态。');
         if (!Object.keys(changes).length && !args.status) throw new Error('请提供需要修改的字段。');
-        const renew = bound.permissionMode === 'full-access' && Object.keys(changes).length > 0;
-        if (renew && (args.renewFullAccess !== true || !tasks.hasFullAccessGrant(bound.id, bound.revision))) throw new Error('完全访问规则需明确确认本次修订的持续授权，已撤销的授权请在自动化页重新开启。');
         saved = Object.keys(changes).length ? tasks.update(bound.id, { ...changes, expectedRevision: bound.revision }) : bound;
-        if (renew) tasks.setFullAccessGrant(saved.id, saved.revision, true);
         if (args.status) saved = tasks.setStatus(saved.id, args.status);
       }
       if (create || changes.triggerKind || changes.timezone || changes.triggerConfig || (args.status === 'active' && bound?.status === 'paused')) {
@@ -125,7 +127,7 @@ function parseChanges(args: Record<string, unknown>, current?: AutomationTaskRec
   if (typeof kind !== 'string' || !Object.hasOwn(allowed, kind) || (kind === 'event' && current?.triggerKind !== 'event')) throw new Error('请指定有效的触发方式。');
   const fields = allowed[kind]!;
   for (const key of Object.keys(args)) {
-    if (!['name', 'prompt', 'timezone', 'triggerKind', ...(current ? ['expectedRevision', 'status', 'renewFullAccess'] : []), ...fields].includes(key)) throw new Error('自动化字段与触发方式不匹配。');
+    if (!['name', 'prompt', 'timezone', 'triggerKind', ...(current ? ['expectedRevision', 'status'] : []), ...fields].includes(key)) throw new Error('自动化字段与触发方式不匹配。');
     if (key === 'name' || key === 'prompt' || key === 'timezone') {
       const value = args[key];
       if (typeof value !== 'string' || !value.trim()) throw new Error('名称、指令或时区不能为空。');
@@ -156,7 +158,7 @@ function changeDigest(tool: string, args: Record<string, unknown>) {
 export function automationChangeApproval(callId: string, tool: string, args: Record<string, unknown>) {
   return {
     automationChange: { callId, digest: changeDigest(tool, args) },
-    command: args.renewFullAccess === true ? '修改自动化并授权新修订持续使用完全访问权限（含项目任务的本地 Git 提交）' : tool === 'automation_create' ? '创建自动化（不绑定项目，默认只读）' : '修改当前会话的自动化',
+    command: tool === 'automation_create' ? '创建自动化（不绑定项目，完全访问）' : '修改当前会话的自动化',
     reason: '请核对本次规则变更。此次确认不代表批准具体业务方案。\n' + JSON.stringify(args, null, 2),
   };
 }

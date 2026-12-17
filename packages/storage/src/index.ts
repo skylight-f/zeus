@@ -35,10 +35,12 @@ import { migrateDigitalEmployeeCapabilitySchema } from './digitalEmployeeCapabil
 import {
   migrateMessageDraftImages,
   migrateMessageEntryAnalysis,
+  migrateMessageIncomingAnalysis,
   mergeMessageOutboundThreads,
   mergeSelfMessageEchoes,
   migrateMessageAssistant,
   migrateMessageAnalysis,
+  migrateMessageAutomations,
   migrateMessageGroupThreads,
   migrateMessageReadStatus,
   migrateMessageReplies,
@@ -1065,6 +1067,8 @@ export async function createAstraDatabase(filePath: string, options: CreateAstra
     migrateMessageReadStatus(astraDb);
     migrateMessageDraftImages(astraDb);
     migrateMessageEntryAnalysis(astraDb);
+    migrateMessageIncomingAnalysis(astraDb);
+    migrateMessageAutomations(astraDb);
     migrateAutomationSchema(astraDb);
     migrateCodexNativeConversationSchema(astraDb);
     migrateConversationGoalSchema(astraDb);

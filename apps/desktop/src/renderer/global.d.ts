@@ -327,6 +327,7 @@ declare global {
       chooseProjectDirectory: () => Promise<string | null>;
       chooseKnowledgeDirectory: () => Promise<string | null>;
       revealProjectInFinder: (projectPath: string) => Promise<{ revealed: true; path: string }>;
+      openLocalDirectory: (directoryPath: string) => Promise<{ opened: true; path: string }>;
       chooseConversationResources: () => Promise<ConversationInputResourceBridge[]>;
       authorizeConversationFiles: (
         files: File[],

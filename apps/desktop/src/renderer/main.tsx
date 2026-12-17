@@ -144,6 +144,14 @@ async function renderWithClient(
               return changed({ projects: [await client.projects.updateProject(projectId, request)], removedProjectIds: mergedProjectId ? [mergedProjectId] : [] });
             }}
             onRevealProjectInFinder={(projectPath) => revealProjectInFinderInMain({ astra: window.astra, projectPath })}
+            onOpenLocalDirectory={async (path) => {
+              try {
+                await window.astra?.openLocalDirectory?.(path);
+                return { opened: true, path };
+              } catch (error) {
+                return { opened: false, error: error instanceof Error ? error.message : String(error) };
+              }
+            }}
             onDeleteProject={async (projectId) => {
               await client.projects.deleteProject(projectId);
               return changed({ removedProjectIds: [projectId] });

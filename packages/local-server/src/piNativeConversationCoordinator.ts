@@ -1298,6 +1298,8 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
     /** 队列派发沿用冻结设置，不覆盖用户排队后重新选择的下一轮配置。 */
     preserveNextTurnSettings?: boolean;
   }) {
+    /** 自动化专属会话统一使用完全访问，内部续接也不能恢复旧的受限权限。 */
+    const permissionMode = input.conversation.originKind === 'automation' ? 'full-access' : input.permissionMode;
     /** 已接纳消息使用冻结容量，后续编辑不会改变队列中的请求。 */
     const queuedSubmission = options.submissions.getById(input.submissionId);
     const capacitySnapshot = queuedSubmission?.executionSnapshotId ? options.execution.getExecutionSnapshot(queuedSubmission.executionSnapshotId) : undefined;
@@ -1390,7 +1392,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
         projectId: input.conversation.projectId,
         taskId: input.conversation.taskId,
         cwd,
-        permissionMode: input.permissionMode,
+        permissionMode,
         model: piModelIdentity(input.model),
         attachmentRoots: [],
         writableRoots,
@@ -1401,7 +1403,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
       contexts.set(session.nativeSessionId, context);
     }
     context.model = piModelIdentity(input.model);
-    context.permissionMode = input.permissionMode;
+    context.permissionMode = permissionMode;
     context.workMode = input.workMode;
     context.pluginSkillRoots = uniquePaths([...skillCatalog, ...(pluginPreparation?.skills ?? [])].map((skill) => dirname(skill.path)));
     context.writableRoots = writableRoots;
@@ -1431,7 +1433,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
             cwd,
             model: piModelIdentity(input.model),
             prompt: providerContent,
-            permissionMode: input.permissionMode,
+            permissionMode,
           }),
         );
       }
@@ -1495,7 +1497,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
         },
         ...(input.thinkingLevel ? { thinkingLevel: input.thinkingLevel } : {}),
         preflightResult: () => undefined,
-        permissionMode: input.permissionMode,
+        permissionMode,
         durableTransactionSync: (acceptance) => {
           /** 读回证据在打开 Provider 传输闸门前随现有接纳事务落盘。 */
           if (acceptance.contextCapacity)
@@ -1611,7 +1613,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
       options.conversations.updateNextTurnSettings(input.conversation.id, {
         model: providerModel,
         ...(input.thinkingLevel ? { effort: input.thinkingLevel } : {}),
-        permissionMode: input.permissionMode,
+        permissionMode,
         collaborationMode: input.workMode,
       });
     const turn =
@@ -1707,6 +1709,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
     if (options.conversations.getRecordById(input.conversation.id)?.archived) throw piError('ASTRA_NATIVE_QUEUE_PROVIDER_ARCHIVED', '会话已归档，请先恢复会话再继续。');
     const cwd = input.cwd;
     const createdAt = options.now();
+    const permissionMode = input.conversation.originKind === 'automation' ? 'full-access' : (input.permissionMode ?? input.conversation.permissionMode);
     const submission = options.submissions.createOrGet({
       id: input.submissionId,
       conversationId: input.conversation.id,
@@ -1736,7 +1739,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
           agentKind: runtimeKind,
           workMode: input.workMode ?? input.conversation.collaborationMode,
           thinkingLevel: input.thinkingLevel,
-          permissionMode: input.permissionMode ?? input.conversation.permissionMode,
+          permissionMode,
           holdDispatch: input.holdDispatch ?? true,
         },
       },
@@ -1750,7 +1753,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
       options.conversations.updateNextTurnSettings(input.conversation.id, {
         model: providerModel,
         ...(input.thinkingLevel ? { effort: input.thinkingLevel } : {}),
-        permissionMode: input.permissionMode ?? input.conversation.permissionMode,
+        permissionMode,
         collaborationMode: input.workMode ?? input.conversation.collaborationMode,
       });
     await options.db.save();
@@ -1807,7 +1810,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
       ...(isRecord(persisted.conversationContext) ? { conversationContext: persisted.conversationContext } : {}),
       skills,
       workMode: settings?.collaborationMode ?? conversation.collaborationMode,
-      permissionMode: settings?.permissionMode ?? conversation.permissionMode,
+      permissionMode: conversation.originKind === 'automation' ? 'full-access' : (settings?.permissionMode ?? conversation.permissionMode),
     });
   }
 
@@ -3283,6 +3286,10 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
     if (!activeRun || (isAcpAgentKind(runtimeKind) && (activeRun.providerTurnId !== request.nativeRunId || activeRun.providerThreadId !== request.session.nativeSessionId)))
       throw piError('ASTRA_PI_RUN_NOT_ACTIVE', '工具请求没有对应的活动轮次。');
     if (request.signal?.aborted) throw piError('ASTRA_PI_TOOL_ABORTED', 'Pi 工具请求已中止。');
+    const conversation = options.conversations.getById(context.conversationId);
+    if (kind !== 'request_user_input' && payload.automationChange === undefined && payload.taskWorkAssignment === undefined && (context.permissionMode === 'full-access' || conversation?.originKind === 'automation')) {
+      return { decision: 'accept' };
+    }
     const timestamp = options.now();
     const activeTurn = options.turns.getById(activeRun.turnId);
     if (activeTurn) options.turns.upsert({ ...activeTurn, status: 'waiting', completedAt: null, updatedAt: timestamp, agentKind: runtimeKind, nativeRunId: activeRun.providerTurnId });

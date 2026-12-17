@@ -1320,62 +1320,49 @@
   display: grid;
   gap: 8px;
 }
-.ma-directory-path {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-  min-height: 24px;
-  padding-inline: 2px;
-  color: var(--ma-muted);
-  font-size: 12px;
-}
-.ma-directory-crumb {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-}
-.ma-directory-crumb button {
-  appearance: none;
-  border: none;
-  background: transparent;
-  padding: 2px 5px;
-  border-radius: 5px;
-  color: var(--ma-muted);
-  font: inherit;
-  cursor: pointer;
-}
-.ma-directory-crumb button:hover {
-  color: var(--astra-accent);
+.ma-directory-tree {
+  max-height: 360px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--ma-line);
+  border-radius: 8px;
   background: var(--ma-soft);
 }
-.ma-directory-crumb strong {
-  max-width: 180px;
+.ma-directory-tree .ma-contact-empty {
+  padding: 6px;
+}
+.ma-directory-tree .tl-tree {
+  background: transparent;
+  font-size: 13px;
+}
+.macos-ai-app .ma-dialog .astra-form-fields .ma-directory-tree .tl-tree svg {
+  block-size: 12px;
+  inline-size: 12px;
+}
+.ma-tree-member {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  vertical-align: middle;
+}
+.ma-tree-member .ma-avatar {
+  width: 22px;
+  height: 22px;
+  font-size: 10.5px;
+}
+.ma-tree-member strong {
+  font-weight: 550;
+}
+.ma-tree-member small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--astra-product-text);
-  font-weight: 600;
+  color: var(--ma-muted);
+  font-size: 11px;
 }
 .ma-directory .ma-contact-list {
   max-height: 240px;
-}
-.ma-directory-heading {
-  padding: 4px 8px 2px;
-  color: var(--ma-muted);
-  font-size: 11.5px;
-  font-weight: 550;
-}
-.ma-directory-mark {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: var(--ma-selected);
-  color: var(--astra-accent);
 }
 .ma-contact-empty .astra-button {
   margin-top: 6px;
@@ -1396,4 +1383,279 @@
   color: var(--ma-muted);
   font-style: italic;
   user-select: text;
+}
+
+/* 自动执行：钉钉 AI 表格目标与字段映射 */
+.ma-dialog .ma-auto-rule-body > .ma-rule-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  color: var(--ma-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ma-table-action {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ma-table-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--ma-line);
+  border-radius: 8px;
+  background: var(--ma-soft);
+  color: var(--astra-product-text);
+}
+.ma-table-target > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ma-table-target-label {
+  color: var(--ma-muted);
+  font-size: 11px;
+}
+.ma-table-target strong {
+  overflow-wrap: anywhere;
+  font-weight: 550;
+}
+.ma-table-target-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ma-table-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--ma-line);
+  border-radius: 8px;
+}
+.ma-table-fields-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ma-muted);
+  font-size: 12px;
+}
+.ma-table-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--ma-line);
+  border-radius: 7px;
+  background: var(--astra-product-canvas);
+}
+.ma-table-field[data-mapped='true'] {
+  border-color: color-mix(in srgb, var(--astra-accent) 35%, var(--ma-line));
+}
+.ma-table-field-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 !important;
+  color: var(--astra-product-text) !important;
+  cursor: pointer;
+}
+.ma-table-field-head > span {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.ma-table-field-head small {
+  color: var(--ma-muted);
+  font-size: 11px;
+}
+.ma-table-field-body {
+  display: grid;
+  gap: 6px;
+  padding-left: 22px;
+}
+.ma-table-field-body > select,
+.ma-table-field-body > input,
+.ma-table-field-body > textarea {
+  width: 100%;
+  box-sizing: border-box;
+  color: var(--astra-product-text) !important;
+  font-size: 12.5px !important;
+}
+.ma-table-field-stale .ma-table-field-head {
+  justify-content: space-between;
+  color: var(--astra-control-danger-text) !important;
+}
+.ma-table-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--ma-line);
+  border-radius: 8px;
+  background: var(--ma-soft);
+}
+.ma-table-search {
+  display: flex;
+  gap: 6px;
+}
+.ma-table-search input {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.ma-table-picker-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--astra-product-text);
+  font-size: 12.5px;
+}
+.ma-table-picker-head strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ma-table-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ma-table-picker-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* 消息时间线中的自动执行结果 */
+.ma-message-automation {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: min(84%, calc(100% - 88px));
+  margin: 2px 0 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--ma-line);
+  border-radius: 7px;
+  background: var(--ma-soft);
+  color: var(--ma-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ma-outgoing .ma-message-automation {
+  align-items: flex-end;
+}
+.ma-message-automation > small {
+  overflow-wrap: anywhere;
+}
+.ma-message-automation strong {
+  color: var(--astra-product-text);
+  font-weight: 550;
+}
+.ma-message-automation[data-status='succeeded'] {
+  border-color: color-mix(in srgb, var(--astra-accent) 40%, var(--ma-line));
+}
+.ma-message-automation[data-status='failed'] > small:first-child,
+.ma-message-automation[data-status='unknown'] > small:first-child,
+.ma-message-automation-error {
+  color: var(--astra-control-danger-text);
+}
+
+.ma-rule-actions-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ma-dialog .ma-rule-field-title {
+  display: block;
+  color: var(--ma-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ma-rule-action-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--ma-line);
+  border-radius: 8px;
+  background: var(--ma-soft);
+}
+.ma-dialog .ma-rule-action-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  color: var(--astra-product-text);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.ma-rule-action-empty {
+  margin: 0;
+  color: var(--ma-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ma-action-add {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.ma-action-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--ma-line);
+  border-radius: 8px;
+  background: var(--astra-product-canvas);
+}
+.ma-action-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--ma-line);
+  border-radius: 7px;
+  background: var(--astra-product-panel);
+  color: var(--astra-product-text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.ma-action-option:hover {
+  border-color: color-mix(in srgb, var(--astra-accent) 45%, var(--ma-line));
+  background: var(--ma-selected);
+}
+.ma-action-option strong {
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.ma-action-option small {
+  color: var(--ma-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+/* 自动化配置弹窗 */
+.ma-dialog .ma-rule-editor-body {
+  padding: 0;
+  border-top: 0;
+  gap: 12px;
+}
+.ma-rule-editor .ma-auto-rule-grid {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
 }

@@ -25,7 +25,18 @@ import type {
   TaskWorkspacesSnapshot,
 } from '../../session/sessionTypes.js';
 import type { CodexSubscriptionConnectionDiagnostic, CodexUsageAnalyticsSnapshot, CodexUsageRange, CodexUsageSummarySnapshot, UsageAnalyticsSnapshot, UsageOverviewSnapshot } from '@astra/shared';
-import type { CodexConfigActivationResult, CodexConfigImportPreview, CodexConfigImportResult, CodexLegacyImportResult, CodexLegacyImportSnapshot, SkillCatalog, SkillInstallResult, SkillInstallSource } from './codexContracts.js';
+import type {
+  CodexConfigActivationResult,
+  CodexConfigImportPreview,
+  CodexConfigImportResult,
+  CodexLegacyImportResult,
+  CodexLegacyImportSnapshot,
+  McpConfigurationCatalog,
+  McpServerRemovalResult,
+  SkillCatalog,
+  SkillInstallResult,
+  SkillInstallSource,
+} from './codexContracts.js';
 import { buildCodexPublicCommandRequest, codexPublicClientCommandTypes, codexPublicClientScopeIds } from './codexPublicCommandClient.js';
 import { buildConversationStartCommandRequest, conversationStartClientCommandTypes } from '../conversations/conversationStartCommandClient.js';
 import { buildWorkspaceGitCommandRequest, workspaceGitClientCommandTypes } from '../git/workspaceGitCommandClient.js';
@@ -219,6 +230,8 @@ export interface CodexApiClient {
   loadSkills: (projectId?: string, forceReload?: boolean) => Promise<SkillCatalog>;
   installSkill: (source: SkillInstallSource, projectId?: string) => Promise<SkillInstallResult>;
   removeSkill: (skillId: string, projectId?: string) => Promise<{ removed: true; skillId: string; name: string }>;
+  loadCodexMcpConfiguration: () => Promise<McpConfigurationCatalog>;
+  removeCodexMcpServer: (input: { source: 'astra' | 'codex'; name: string }) => Promise<McpServerRemovalResult>;
   loadPlugins: (projectId?: string) => Promise<import('./codexContracts.js').PluginDescriptor[]>;
   loadPluginRuntimeStatus: () => Promise<{ available: boolean; dangerouslyBypassHookTrust: boolean }>;
   installPlugin: (input: { scope: import('./codexContracts.js').PluginScope; projectId?: string | null; source: import('./codexContracts.js').PluginInstallSource }) => Promise<import('./codexContracts.js').PluginDescriptor>;
@@ -538,6 +551,8 @@ export function createCodexApiClient(transport: LocalApiTransport): CodexApiClie
       });
       return transport.request<{ removed: true; skillId: string; name: string }>(`/api/skills/${encodeURIComponent(skillId)}`, { method: 'DELETE', body: JSON.stringify(body) });
     },
+    loadCodexMcpConfiguration: () => transport.request<McpConfigurationCatalog>('/api/mcp-configuration'),
+    removeCodexMcpServer: (input) => transport.request<McpServerRemovalResult>(`/api/mcp-servers/${encodeURIComponent(input.source)}/${encodeURIComponent(input.name)}`, { method: 'DELETE' }),
     loadPlugins: async (projectId) => {
       const suffix = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
       const result = await transport.request<{ plugins: import('./codexContracts.js').PluginDescriptor[] }>(`/api/plugins${suffix}`);

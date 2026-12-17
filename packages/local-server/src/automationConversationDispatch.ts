@@ -22,7 +22,7 @@ export function createAutomationConversationDispatch(execute: ConversationOperat
         delivery: 'queue',
         idempotencyKey,
         clientUserMessageId: idempotencyKey,
-        permissionMode: snapshot.permissionMode,
+        permissionMode: 'full-access',
         collaborationMode: 'default',
       },
       operationIdentity: idempotencyKey,

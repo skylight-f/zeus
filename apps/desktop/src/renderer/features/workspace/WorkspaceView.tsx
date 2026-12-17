@@ -153,7 +153,6 @@ const ProjectSourceWorkspace = lazy(() => import('../../code/ProjectSourceWorksp
 /** 工作区统一保留按需加载边界，模块就绪前不显示瞬时文字占位。 */
 export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions: WorkspaceDomainActions; operations: WorkspaceOperations }) {
   const [settingsSearchQuery, setSettingsSearchQuery] = useState('');
-  const [pendingGlobalTask, setPendingGlobalTask] = useState<{ taskId: string; projectId: string; presentation?: 'full_page' } | null>(null);
   /** 全局和项目搜索共同保留目标行列，等待源码工作区就绪后打开。 */
   const [pendingGlobalSource, setPendingGlobalSource] = useState<{ projectId: string; relativePath: string; line: number; column?: number } | null>(null);
   /** 一次编辑一个字段，新增字段无需继续拉长页面。 */
@@ -557,7 +556,9 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   const updateButtonBusy = !automaticUpdateIndicator && releaseUpdateBusy;
   /** 任务详情各展示形态统一用任务编码作为顶栏身份，避免重复展示泛化标题。 */
   const taskDetailPresentationLabel = taskDetailPaneTask
-    ? `${taskWorkspaceCopy.taskCodeLabel ?? (appShellSettings.appLanguage === 'zh-CN' ? '任务编码' : 'Task code')} ${taskDetailPaneTask.taskCode?.trim() || taskDetailPaneTask.id}`
+    ? taskDetailPaneTask.taskType === 'requirement'
+      ? `${appShellSettings.appLanguage === 'zh-CN' ? '需求' : 'Requirement'} ${taskDetailPaneTask.taskCode?.trim() || taskDetailPaneTask.id}`
+      : `${taskWorkspaceCopy.taskCodeLabel ?? (appShellSettings.appLanguage === 'zh-CN' ? '任务编码' : 'Task code')} ${taskDetailPaneTask.taskCode?.trim() || taskDetailPaneTask.id}`
     : taskWorkspaceCopy.detailPaneLabel;
   const openProjectView: typeof openProjectSection = (project, section, codeMode = 'source') => {
     if (section === 'sessions') {
@@ -635,13 +636,6 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     if (sourceWorkspaceTarget.directoryPath) projectSourceWorkspaceRef.current?.revealDirectory(sourceWorkspaceTarget.directoryPath);
     else if (sourceWorkspaceTarget.relativePath) void projectSourceWorkspaceRef.current?.openFile(sourceWorkspaceTarget.relativePath, 1);
   }, [sourceReady, sourceWorkspaceTarget, activeProjectId, activeProjectSection, projectSourceWorkspaceRef]);
-  /** 全局搜索允许跨项目跳转；等目标工作区真正挂载后再打开详情或源码文件。 */
-  useEffect(() => {
-    if (!pendingGlobalTask || pendingGlobalTask.projectId !== activeProjectId || activeProjectSection !== 'tasks' || activeNavTarget !== 'projects') return;
-    const target = pendingGlobalTask;
-    setPendingGlobalTask(null);
-    void openTaskDetailPane(target.taskId, target.presentation);
-  }, [activeNavTarget, activeProjectId, activeProjectSection, openTaskDetailPane, pendingGlobalTask]);
   /** 任务详情也可从会话页打开；接入上下文仍由原工作面身份约束，关闭或切换后旧回执失效。 */
   const modelSetupTask = snapshot.tasks.find((task) => task.id === taskModelPushTaskId);
   /** 团队执行读取最新任务授权与修订，避免授权保存后继续携带旧任务进入下一次操作。 */
@@ -1027,31 +1021,43 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     </nav>
   );
 
-  /** 搜索结果先进入所属项目，再复用现有任务详情导航和草稿保护。 */
+  /** 项目内的需求会话按需求聚合，供计划页直接查看与继续。 */
+  const planConversationsByTask = useMemo(() => {
+    const map = new Map<string, readonly NativeConversationChoice[]>();
+    for (const group of nativeConversationGroups) {
+      for (const task of group.tasks) {
+        const active = task.conversations.filter((conversation) => !conversation.archived);
+        if (active.length > 0) map.set(task.taskId, active);
+      }
+    }
+    return map;
+  }, [nativeConversationGroups]);
+
+  /** 搜索结果与计划页统一打开需求/任务详情抽屉，不再跳转项目任务列表。 */
   function openSearchedTask(taskId: string, projectId: string): void {
     /** 项目以现有排序目录为准，已删除的结果不再打开。 */
     const project = orderedProjects.find((candidate) => candidate.id === projectId);
     if (!project) return;
-    setPendingGlobalTask({ taskId, projectId });
-    openProjectSection(project, 'tasks');
+    void openTaskDetailPane(taskId);
   }
 
   function openPlannedTask(task: TaskRecord): void {
     const project = snapshot.projects.find((item) => item.id === task.projectId);
     if (!project) return;
-    openProjectSection(project, 'tasks', 'source', null, {
-      onNavigated: () => {
-        mergeTaskRecord(task);
-        setPendingGlobalTask({ taskId: task.id, projectId: task.projectId });
-      },
-    });
+    mergeTaskRecord(task);
+    void openTaskDetailPane(task.id);
   }
 
   async function continuePlannedTask(task: TaskRecord): Promise<void> {
-    const snapshot = await refreshNativeConversationChoices(task.id).catch(() => null);
-    const latest = snapshot?.choices.filter((conversation) => !conversation.archived).sort(compareConversationWorkStartedDesc)[0];
+    const choices = await refreshNativeConversationChoices(task.id).catch(() => null);
+    const latest = choices?.choices.filter((conversation) => !conversation.archived).sort(compareConversationWorkStartedDesc)[0];
     if (latest) {
       await domainActions.openNativeConversationPage(latest);
+      return;
+    }
+    /** 需求还没有会话时直接进入新建会话流程；其余事项先查看详情。 */
+    if (task.taskType === 'requirement') {
+      void openTaskModelPush(task.id);
       return;
     }
     openPlannedTask(task);
@@ -1104,7 +1110,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
         open={searchOpen}
         language={appShellSettings.appLanguage}
         onClose={() => setSearchOpen(false)}
-        onOpenProject={(project) => openProjectSection(project, isManagedWorkspaceId(project.id) ? 'sessions' : 'tasks')}
+        onOpenProject={(project) => openProjectSection(project, 'sessions')}
         onOpenTask={openSearchedTask}
         onOpenConversation={(conversation) => selectNativeConversation(conversation)}
         onOpenSourceMatch={openSourceMatch}
@@ -1149,6 +1155,86 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           />
         ) : null}
       </MotionPresence>
+      <MotionPresence>
+        {taskModelPushModalOpen && modelSetupTask ? (
+          <TaskModelPushModal
+            open={taskModelPushModalOpen}
+            language={appShellSettings.appLanguage}
+            task={modelSetupTask}
+            projectName={snapshot.projects.find((project) => project.id === modelSetupTask.projectId)?.name}
+            capabilities={taskModelPushCapabilities}
+            runtimeCapabilities={taskModelPushRuntimeCapabilities}
+            form={taskModelPushForm}
+            status={taskModelPushStatus}
+            refreshingRepositoryId={taskModelPushRefreshingRepositoryId}
+            error={taskModelPushError}
+            skillClient={props.nativeConversationClient ?? null}
+            environmentClient={props.nativeConversationClient ?? null}
+            onChange={setTaskModelPushForm}
+            onRefreshRepository={(repositoryId) => refreshTaskModelPushRepository(repositoryId)}
+            onRefreshLocalRepositories={() => domainActions.refreshTaskModelPushRepositories()}
+            onConnectModel={() => modelSetup.open('choose', taskModelSetupContext ?? null)}
+            onRetryModels={() => domainActions.refreshTaskModelPushModels().catch(() => undefined)}
+            onClose={closeTaskModelPush}
+            onSubmit={(event) => submitTaskModelPush(event)}
+          />
+        ) : null}
+      </MotionPresence>
+      <MotionPresence>
+        {Boolean(taskGitMergeTaskId) && (snapshot.tasks.find((task) => task.id === taskGitMergeTaskId) ?? null) ? (
+          <TaskGitMergeModal
+            open={Boolean(taskGitMergeTaskId)}
+            language={appShellSettings.appLanguage}
+            task={snapshot.tasks.find((task) => task.id === taskGitMergeTaskId) ?? null}
+            projectName={snapshot.projects.find((project) => project.id === snapshot.tasks.find((task) => task.id === taskGitMergeTaskId)?.projectId)?.name}
+            currentConversationWorkspaceId={selectedNativeConversation?.taskId === taskGitMergeTaskId ? selectedNativeConversation.workspaceId : null}
+            refreshRevision={taskGitDeliveryRevision}
+            client={props.nativeConversationClient ?? null}
+            executionReady={executionHostSupportsConversationSource(props.executionHostTransition, 'conflict_resolution')}
+            onQueueConflictAiStart={persistPendingConflictAiStart}
+            onChanged={() => (taskGitMergeTaskId ? Promise.all([refreshNativeConversationChoices(taskGitMergeTaskId), refreshOpenTaskEvents(taskGitMergeTaskId)]).then(() => undefined) : Promise.resolve())}
+            onOpenConversation={(taskId, conversationId) => openTaskConflictAiConversation(taskId, conversationId)}
+            onClose={() => {
+              // 关闭后再刷新共享快照，避免提交过程中重置交付弹窗的文件选择。
+              if (taskGitMergeTaskId) taskGitDeliveryChangedRef.current(taskGitMergeTaskId);
+              setTaskGitMergeTaskId(null);
+            }}
+          />
+        ) : null}
+      </MotionPresence>
+      <MotionPresence>
+        {taskDetailPaneTask && taskDetailPresentation === 'side_peek' ? (
+          <WorkspaceDrawer
+            presentation="floating"
+            backdrop="dimmed"
+            size="standard"
+            label={taskDetailPresentationLabel}
+            backdropLabel={taskWorkspaceCopy.detailPaneBackdrop}
+            closeLabel={taskWorkspaceCopy.detailPaneClose}
+            className="task-detail-floating-drawer"
+            portalStyle={workspaceDrawerPortalStyle}
+            onClose={closeTaskDetail}
+          >
+            {renderTaskDetailPaneContent()}
+          </WorkspaceDrawer>
+        ) : null}
+      </MotionPresence>
+      <MotionPresence>
+        {taskDetailPaneTask && taskDetailPresentation === 'center_peek' ? (
+          <ModalPortal rootClassName="task-detail-center-portal" backdropClassName="task-detail-center-backdrop" onDismiss={closeTaskDetail} role="dialog" aria-label={taskDetailPresentationLabel}>
+            <section className="task-detail-center-dialog" data-modal-surface="dialog">
+              <header className="task-detail-presentation-header">
+                <strong>{taskDetailPresentationLabel}</strong>
+                <Button variant="secondary" size="compact" onClick={closeTaskDetail} aria-label={taskWorkspaceCopy.detailPaneClose}>
+                  {appShellSettings.appLanguage === 'zh-CN' ? '关闭' : 'Close'}
+                </Button>
+              </header>
+              {renderTaskDetailPaneContent()}
+            </section>
+          </ModalPortal>
+        ) : null}
+      </MotionPresence>
+
       <div className="window-drag-strip" aria-hidden="true" />
       <output className="sr-only" aria-live="polite" aria-atomic="true">
         {taskModelPushAnnouncement}
@@ -1363,6 +1449,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           onPrepareConversation={state.prioritizeConversation}
           onBatchConversations={props.nativeConversationClient ? changeConversations : undefined}
           onArchiveConversation={props.nativeConversationClient ? archiveConversation : undefined}
+          onStartTaskConversation={props.onUpdateTaskManagementStatus ? (taskId) => void openTaskModelPush(taskId) : undefined}
           onCompleteTask={props.onUpdateTaskManagementStatus ? completeSidebarTask : undefined}
           onRenameConversation={props.nativeConversationClient ? renameConversation : undefined}
           onDeleteConversation={props.nativeConversationClient ? deleteConversation : undefined}
@@ -1471,7 +1558,13 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                 <ProjectStartGuide language={appShellSettings.appLanguage} busy={projectDirectoryChoosing || creatingProjectBusy} available={projectCreationReady} onChooseFolder={() => chooseProjectDirectoryForCreate()} />
               ) : null}
               {activeNavTarget === 'skills' ? (
-                <toolPages.extensions client={props.nativeConversationClient ?? null} language={appShellSettings.appLanguage} projectId={activeProjectId} onChooseDirectory={props.onChooseProjectDirectory} />
+                <toolPages.extensions
+                  client={props.nativeConversationClient ?? null}
+                  language={appShellSettings.appLanguage}
+                  projectId={activeProjectId}
+                  onChooseDirectory={props.onChooseProjectDirectory}
+                  onOpenDirectory={props.onOpenLocalDirectory}
+                />
               ) : null}
               {/* 全局员工管理直接复用原页面，项目员工绑定仍由项目设置承载。 */}
               {activeNavTarget === 'digital-employees' ? <DigitalEmployeeTemplatesSettings client={props.commandClient ?? null} skillClient={props.nativeConversationClient ?? null} language={appShellSettings.appLanguage} /> : null}
@@ -1555,6 +1648,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                 <MessageAssistantWorkspace
                   client={props.commandClient ?? null}
                   zh={appShellSettings.appLanguage === 'zh-CN'}
+                  appearance={appShellSettings.appearance}
                   projects={snapshot.projects.filter((project) => !isManagedWorkspaceId(project.id))}
                   inbox={inbox}
                   target={messageTarget}
@@ -1619,6 +1713,8 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                     onDeleteTask={(taskId) => void deleteTaskWithRelationshipStrategy(taskId, { childStrategy: 'make_roots' })}
                     onUpdateContent={updateTaskContent}
                     onUpdateRelationship={domainActions.updateTaskRelationships}
+                    conversationsByTask={planConversationsByTask}
+                    onOpenConversation={(conversation) => void domainActions.selectNativeConversation(conversation)}
                   />
                   {planImport?.kind === 'story' && props.commandClient ? (
                     <PlanZentaoStoryImportModal
@@ -1772,86 +1868,6 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                       // 任务详情抽屉打开时保留会话正文和滚动位置，供关闭后继续阅读。
                       renderNativeConversationWorkspace((taskId) => void openTaskDetailPane(taskId))
                     )}
-
-                    <MotionPresence>
-                      {taskModelPushModalOpen && modelSetupTask ? (
-                        <TaskModelPushModal
-                          open={taskModelPushModalOpen}
-                          language={appShellSettings.appLanguage}
-                          task={modelSetupTask}
-                          projectName={snapshot.projects.find((project) => project.id === modelSetupTask.projectId)?.name}
-                          capabilities={taskModelPushCapabilities}
-                          runtimeCapabilities={taskModelPushRuntimeCapabilities}
-                          form={taskModelPushForm}
-                          status={taskModelPushStatus}
-                          refreshingRepositoryId={taskModelPushRefreshingRepositoryId}
-                          error={taskModelPushError}
-                          skillClient={props.nativeConversationClient ?? null}
-                          environmentClient={props.nativeConversationClient ?? null}
-                          onChange={setTaskModelPushForm}
-                          onRefreshRepository={(repositoryId) => refreshTaskModelPushRepository(repositoryId)}
-                          onRefreshLocalRepositories={() => domainActions.refreshTaskModelPushRepositories()}
-                          onConnectModel={() => modelSetup.open('choose', taskModelSetupContext ?? null)}
-                          onRetryModels={() => domainActions.refreshTaskModelPushModels().catch(() => undefined)}
-                          onClose={closeTaskModelPush}
-                          onSubmit={(event) => submitTaskModelPush(event)}
-                        />
-                      ) : null}
-                    </MotionPresence>
-                    <MotionPresence>
-                      {Boolean(taskGitMergeTaskId) && (snapshot.tasks.find((task) => task.id === taskGitMergeTaskId) ?? null) ? (
-                        <TaskGitMergeModal
-                          open={Boolean(taskGitMergeTaskId)}
-                          language={appShellSettings.appLanguage}
-                          task={snapshot.tasks.find((task) => task.id === taskGitMergeTaskId) ?? null}
-                          projectName={snapshot.projects.find((project) => project.id === snapshot.tasks.find((task) => task.id === taskGitMergeTaskId)?.projectId)?.name}
-                          currentConversationWorkspaceId={selectedNativeConversation?.taskId === taskGitMergeTaskId ? selectedNativeConversation.workspaceId : null}
-                          refreshRevision={taskGitDeliveryRevision}
-                          client={props.nativeConversationClient ?? null}
-                          executionReady={executionHostSupportsConversationSource(props.executionHostTransition, 'conflict_resolution')}
-                          onQueueConflictAiStart={persistPendingConflictAiStart}
-                          onChanged={() => (taskGitMergeTaskId ? Promise.all([refreshNativeConversationChoices(taskGitMergeTaskId), refreshOpenTaskEvents(taskGitMergeTaskId)]).then(() => undefined) : Promise.resolve())}
-                          onOpenConversation={(taskId, conversationId) => openTaskConflictAiConversation(taskId, conversationId)}
-                          onClose={() => {
-                            // 关闭后再刷新共享快照，避免提交过程中重置交付弹窗的文件选择。
-                            if (taskGitMergeTaskId) taskGitDeliveryChangedRef.current(taskGitMergeTaskId);
-                            setTaskGitMergeTaskId(null);
-                          }}
-                        />
-                      ) : null}
-                    </MotionPresence>
-                    <MotionPresence>
-                      {taskDetailPaneTask && taskDetailPresentation === 'side_peek' ? (
-                        <WorkspaceDrawer
-                          presentation="floating"
-                          backdrop="dimmed"
-                          size="standard"
-                          label={taskDetailPresentationLabel}
-                          backdropLabel={taskWorkspaceCopy.detailPaneBackdrop}
-                          closeLabel={taskWorkspaceCopy.detailPaneClose}
-                          className="task-detail-floating-drawer"
-                          portalStyle={workspaceDrawerPortalStyle}
-                          onClose={closeTaskDetail}
-                        >
-                          {renderTaskDetailPaneContent()}
-                        </WorkspaceDrawer>
-                      ) : null}
-                    </MotionPresence>
-                    <MotionPresence>
-                      {taskDetailPaneTask && taskDetailPresentation === 'center_peek' ? (
-                        <ModalPortal rootClassName="task-detail-center-portal" backdropClassName="task-detail-center-backdrop" onDismiss={closeTaskDetail} role="dialog" aria-label={taskDetailPresentationLabel}>
-                          <section className="task-detail-center-dialog" data-modal-surface="dialog">
-                            <header className="task-detail-presentation-header">
-                              <strong>{taskDetailPresentationLabel}</strong>
-                              <Button variant="secondary" size="compact" onClick={closeTaskDetail} aria-label={taskWorkspaceCopy.detailPaneClose}>
-                                {appShellSettings.appLanguage === 'zh-CN' ? '关闭' : 'Close'}
-                              </Button>
-                            </header>
-                            {renderTaskDetailPaneContent()}
-                          </section>
-                        </ModalPortal>
-                      ) : null}
-                    </MotionPresence>
 
                     <MotionPresence>
                       {conversationDrawer ? (

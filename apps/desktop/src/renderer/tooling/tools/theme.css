@@ -121,8 +121,9 @@
 
 .macos-ai-app.astra-shell.project-navigation-rail-shell > .ai-workspace > .project-tools-layout > .project-main-content > .workspace-view.extensions-workspace {
   box-sizing: border-box;
-  overflow-x: hidden;
-  overflow-y: auto;
-  /* 页头与卡片顶边之间留出与同类页面一致的内边距，避免标题贴住分隔线。 */
-  padding: 28px clamp(20px, 4vw, 48px) 40px !important;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  /* 页头固定；内边距由头部区和局部滚动内容区分别承担。 */
+  padding: 0 !important;
 }

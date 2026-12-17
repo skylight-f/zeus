@@ -106,8 +106,8 @@ export type ProjectWorkspaceEntry = Readonly<{
   section: ProjectWorkspaceSection;
   codeMode: ProjectCodeWorkspaceMode | undefined;
 }>;
-/** 左侧任务入口沿用原有快捷键和项目导航。 */
-export const PROJECT_WORKSPACE_ENTRIES = [{ id: 'tasks', shortcutKey: '1', section: 'tasks', codeMode: undefined }] as const satisfies readonly ProjectWorkspaceEntry[];
+/** 项目侧栏只保留会话入口；事项与需求统一在计划页管理中。 */
+export const PROJECT_WORKSPACE_ENTRIES: readonly ProjectWorkspaceEntry[] = [];
 export type ProjectDetailPanel = 'diff' | 'edit' | 'config' | 'archive' | undefined;
 export type ConversationDrawer = 'runtime' | 'context' | 'changes' | 'templates' | undefined;
 
@@ -320,6 +320,8 @@ export type NativeConversationAppClient = import('../../git/GitDeliveryRunContro
     | 'loadSkills'
     | 'installSkill'
     | 'removeSkill'
+    | 'loadCodexMcpConfiguration'
+    | 'removeCodexMcpServer'
     | 'loadPlugins'
     | 'loadPluginRuntimeStatus'
     | 'installPlugin'
@@ -1475,8 +1477,8 @@ export function inferInitialProjectSection(props: {
 }): ProjectWorkspaceSection {
   if (props.snapshot?.projects[0]?.id === temporaryWorkspaceId) return 'sessions';
   if (typeof window !== 'undefined' && ['#project-code-source', '#project-code'].includes(window.location.hash)) return 'code';
-  if (props.initialMainNavTarget === 'tasks') return 'tasks';
-  if (props.initialMainNavTarget === 'git-diff') return 'tasks';
+  if (props.initialMainNavTarget === 'tasks') return 'sessions';
+  if (props.initialMainNavTarget === 'git-diff') return 'sessions';
   if (props.initialMainNavTarget === 'projects') return 'code';
   if (props.initialMainNavTarget === 'conversations' || props.initialMainNavTarget === 'runtime' || props.initialMainNavTarget === 'dashboard') return 'sessions';
   if (
