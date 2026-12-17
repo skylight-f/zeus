@@ -14,6 +14,8 @@ import {
   type MessageAnalysis,
   type MessageAiSettings,
   type MessageAutoReplySettings,
+  type MessageAutomationAction,
+  type MessageAutomationStatus,
   type MessageDraftImage,
 } from '@astra/shared';
 import { createMessageAnalysis, matchMessageIntent, matchMessageTableIntent, validAi, type MessageGenerationOptions } from './messageAssistantAnalysis.js';
@@ -317,6 +319,22 @@ export function registerMessageAssistantRoutes(
 
   server.get(api + '/status', async () => status());
   server.get(api + '/auto-reply', async () => autoReplySettings);
+  server.get<{ Querystring: { query?: string; status?: string; action?: string; limit?: string } }>(api + '/automation-records', async (req, reply) => {
+    if (!enabled || !config.settings.profile) return unavailable(reply);
+    const query = (req.query.query ?? '').trim();
+    const status = (req.query.status ?? 'all') as string;
+    const action = (req.query.action ?? 'all') as string;
+    const limit = req.query.limit === undefined ? 100 : Number(req.query.limit);
+    const statuses = ['all', 'planned', 'pending', 'succeeded', 'failed', 'unknown', 'skipped', 'dry_run'];
+    const actions = ['all', 'reply', 'table_record'];
+    if (query.length > 200 || !statuses.includes(status) || !actions.includes(action) || !Number.isSafeInteger(limit) || limit < 1 || limit > 200) return invalid(reply);
+    return store.queryAutomations(config.settings.profile, {
+      query,
+      status: status as MessageAutomationStatus | 'all',
+      action: action as MessageAutomationAction | 'all',
+      limit,
+    });
+  });
   server.get<{ Querystring: { query?: string } }>(api + '/dingtalk-aitable/bases', async (req, reply) => {
     const query = (req.query.query ?? '').trim();
     if (!active() || !config.settings.profile || query.length > 80) return unavailable(reply);

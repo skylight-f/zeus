@@ -1,6 +1,20 @@
 import { createHash } from 'node:crypto';
 import { isPlaceholderGroupName } from '@astra/shared';
-import type { MessageAnalysis, MessageAutomationAction, MessageAutomationRecord, MessageAutomationStatus, MessageDraftImage, MessageEdits, MessageEntry, MessageHistory, MessageInput, MessageThread, DingTalkContact } from '@astra/shared';
+import type {
+  MessageAnalysis,
+  MessageAutomationAction,
+  MessageAutomationQueryItem,
+  MessageAutomationQueryResult,
+  MessageAutomationRecord,
+  MessageAutomationStatus,
+  MessageDraftImage,
+  MessageEdits,
+  MessageEntry,
+  MessageHistory,
+  MessageInput,
+  MessageThread,
+  DingTalkContact,
+} from '@astra/shared';
 import type { AstraDatabasePort } from './databasePort.js';
 
 const schema = [
@@ -835,6 +849,41 @@ export class MessageAssistantStore {
         id,
       ],
     );
+  }
+
+  /** 跨会话查询自动化执行记录，按时间倒序返回并支持关键词、状态和动作筛选。 */
+  queryAutomations(profile: string, options: { query?: string; status?: MessageAutomationStatus | 'all'; action?: MessageAutomationAction | 'all'; limit?: number } = {}): MessageAutomationQueryResult {
+    const limit = Math.max(1, Math.min(200, Math.round(options.limit ?? 100)));
+    const where: string[] = ['a.profile=?'];
+    const params: (string | number)[] = [profile];
+    const status = options.status ?? 'all';
+    if (status !== 'all') {
+      where.push('a.status=?');
+      params.push(status);
+    }
+    const action = options.action ?? 'all';
+    if (action !== 'all') {
+      where.push('a.action=?');
+      params.push(action);
+    }
+    const query = (options.query ?? '').trim().toLowerCase();
+    if (query) {
+      where.push(`(instr(lower(e.sender),?)>0 OR instr(lower(e.body),?)>0 OR instr(lower(a.rule_name),?)>0 OR instr(lower(a.table_name),?)>0 OR instr(lower(a.payload),?)>0 OR instr(lower(a.error),?)>0)`);
+      params.push(query, query, query, query, query, query);
+    }
+    const clause = where.join(' AND ');
+    const total = this.db.get<{ n: number }>(`SELECT count(*) AS n FROM message_assistant_automations a JOIN message_assistant_entries e ON e.sequence=a.incoming_sequence WHERE ${clause}`, params)?.n ?? 0;
+    const items = this.db
+      .select<MessageAutomationQueryItem>(
+        `SELECT a.id,a.thread_id AS threadId,a.incoming_sequence AS sequence,a.rule_id AS ruleId,a.rule_name AS ruleName,a.action,a.status,
+         a.request_id AS requestId,a.base_id AS baseId,a.table_id AS tableId,a.table_name AS tableName,a.payload,a.result,a.error,
+         a.created_at AS createdAt,a.updated_at AS updatedAt,coalesce(e.sender,'') AS sender,coalesce(e.body,'') AS messageText
+         FROM message_assistant_automations a JOIN message_assistant_entries e ON e.sequence=a.incoming_sequence
+         WHERE ${clause} ORDER BY a.created_at DESC,a.id DESC LIMIT ?`,
+        [...params, limit],
+      )
+      .map((row) => ({ ...row }));
+    return { items, total, limit };
   }
 
   /** 同一会话冷却只看自动执行，不把用户手动发出的消息算入。 */

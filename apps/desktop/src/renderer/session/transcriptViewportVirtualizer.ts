@@ -5,8 +5,8 @@ export const transcriptViewportRowGapPx = 14;
 export const transcriptViewportOverscanPx = 900;
 export const transcriptViewportMaximumWindowRows = 48;
 export const transcriptViewportMeasurementCacheLimit = 384;
-/** 最近访问的会话测量缓存上限，避免切换会话后重新估高。 */
-export const transcriptViewportConversationCacheLimit = 6;
+/** 最近访问的会话测量缓存上限，与会话热缓存保留数一致，避免轮换后重新估高。 */
+export const transcriptViewportConversationCacheLimit = 12;
 /** 后台窗口可能暂停动画帧，测量投影最多等待 80 毫秒。 */
 const transcriptViewportUpdateFallbackMs = 80;
 

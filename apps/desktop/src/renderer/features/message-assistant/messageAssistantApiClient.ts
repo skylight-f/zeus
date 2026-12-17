@@ -5,6 +5,9 @@ import type {
   InputSuggestionModelOption,
   MessageAiSettings,
   MessageAutoReplySettings,
+  MessageAutomationAction,
+  MessageAutomationQueryResult,
+  MessageAutomationStatus,
   DingTalkAiTableBase,
   DingTalkAiTableCatalog,
   MessageInput,
@@ -39,6 +42,7 @@ export interface MessageAssistantApiClient {
   configureMessageSource(input: MessageSourceSettings & { ai: MessageAiSettings }): Promise<MessageSourceSnapshot>;
   loadMessageAutoReply(): Promise<MessageAutoReplySettings>;
   saveMessageAutoReply(input: MessageAutoReplySettings): Promise<MessageAutoReplySettings>;
+  loadMessageAutomationRecords(input: { query?: string; status?: MessageAutomationStatus | 'all'; action?: MessageAutomationAction | 'all'; limit?: number }, signal?: AbortSignal): Promise<MessageAutomationQueryResult>;
   searchMessageAutoReplyBases(query: string, signal: AbortSignal): Promise<{ bases: DingTalkAiTableBase[] }>;
   loadMessageAutoReplyTables(baseId: string, signal: AbortSignal): Promise<{ catalog: DingTalkAiTableCatalog }>;
   loadMessageImage(id: string, sequence: number, index: number, signal: AbortSignal): Promise<{ dataUrl: string }>;
@@ -77,6 +81,15 @@ export function createMessageAssistantApiClient(transport: LocalApiTransport): M
     configureMessageSource: (input) => transport.request(base + '/source', jsonRequest('PUT', input)),
     loadMessageAutoReply: () => transport.request(base + '/auto-reply'),
     saveMessageAutoReply: (input) => transport.request(base + '/auto-reply', jsonRequest('PUT', input)),
+    loadMessageAutomationRecords: (input, signal) => {
+      const params = new URLSearchParams();
+      if (input.query?.trim()) params.set('query', input.query.trim());
+      if (input.status && input.status !== 'all') params.set('status', input.status);
+      if (input.action && input.action !== 'all') params.set('action', input.action);
+      if (input.limit) params.set('limit', String(input.limit));
+      const query = params.toString();
+      return transport.request(base + '/automation-records' + (query ? '?' + query : ''), { ...(signal ? { signal } : {}) });
+    },
     searchMessageAutoReplyBases: (query, signal) => transport.request(base + '/dingtalk-aitable/bases' + (query ? '?query=' + encodeURIComponent(query) : ''), { signal }),
     loadMessageAutoReplyTables: (baseId, signal) => transport.request(base + '/dingtalk-aitable/tables?baseId=' + encodeURIComponent(baseId), { signal }),
     loadMessageImage: (id, sequence, index, signal) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/image', { ...jsonRequest('POST', { sequence, index }), signal }),

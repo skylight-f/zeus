@@ -15,7 +15,7 @@ import { sourceLabel, defaultPreferences, preferenceKey, replyStyles, type Prefe
 
 export type AccountReader =
   | (Pick<PersonalScheduleApiClient, 'loadPersonalScheduleAccounts' | 'loadDwsCliStatus' | 'installDwsCli' | 'cancelDwsCliInstall' | 'loadDwsCliAuthStatus' | 'startDwsCliAuth' | 'cancelDwsCliAuth'> &
-      Pick<MessageAssistantApiClient, 'loadMessageModels' | 'clearReplyHabits' | 'loadMessageAutoReply' | 'saveMessageAutoReply' | 'searchMessageAutoReplyBases' | 'loadMessageAutoReplyTables'>)
+      Pick<MessageAssistantApiClient, 'loadMessageModels' | 'clearReplyHabits' | 'loadMessageAutoReply' | 'saveMessageAutoReply' | 'searchMessageAutoReplyBases' | 'loadMessageAutoReplyTables' | 'loadMessageAutomationRecords'>)
   | null;
 const sections = ['account', 'filter', 'autoReply', 'reply', 'sources', 'alerts', 'privacy'] as const;
 export type SettingsSection = (typeof sections)[number];

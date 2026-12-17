@@ -27,7 +27,7 @@ import {
 import { createNativeConversationStartEnvelopeManager, createProjectConversationStartEnvelopeManager, preloadCodexConversationCapabilities, type SessionWorkspaceTask } from '../../session/SessionWorkspace.js';
 import { conversationStartClientCommandTypes, forgetConversationStartCommandRequest } from '../conversations/conversationStartCommandClient.js';
 import type { CodexConversationCapabilities, CodexTaskPushCapabilities, NativeConversationChoice, NativeSessionState, SessionConversationOwner, StartTaskModelPushRequest } from '../../session/sessionTypes.js';
-import { buildPersistedSessionViewCache, initialSessionHotCache, refreshSessionHotState, rememberSessionHotState, type SessionHotCache } from '../../session/sessionHotCache.js';
+import { buildPersistedSessionViewCache, initialSessionHotCache, needsSessionHotStateMeasurement, refreshSessionHotState, rememberSessionHotState, type SessionHotCache } from '../../session/sessionHotCache.js';
 import { useConversationPreload } from '../../session/useConversationPreload.js';
 import { isLocalNetworkOffline } from '../../session/conversationSystemMessages.js';
 import { type TaskModelPushForm, type TaskModelPushModalStatus } from '../../task/TaskModelPushModal.js';
@@ -1374,7 +1374,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     for (const conversationId of dirtySessionViewCacheRef.current) {
       /** 空闲边界重新测量最新状态，并在序列化落盘前执行原有体积淘汰。 */
       const current = nativeConversationHotCacheRef.current.get(conversationId);
-      if (current) rememberSessionHotState(nativeConversationHotCacheRef.current, conversationId, current.state, { cachedAt: current.cachedAt });
+      if (current && needsSessionHotStateMeasurement(current)) rememberSessionHotState(nativeConversationHotCacheRef.current, conversationId, current.state, { cachedAt: current.cachedAt });
       const entry = nativeConversationHotCacheRef.current.get(conversationId);
       if (!entry) continue;
       const snapshot = buildPersistedSessionViewCache(new Map([[conversationId, entry]]));

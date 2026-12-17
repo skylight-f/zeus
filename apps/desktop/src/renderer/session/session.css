@@ -5554,14 +5554,9 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   white-space: nowrap;
 }
 
-/* 助手正文与底栏共享内容宽度，普通正文沿用阅读宽度，表格、代码块与展开状态同步拓宽。 */
+/* 助手正文与底栏始终共享整列宽度，表格与代码块沿用同一布局。 */
 .session-codex-parity-v1 .session-thread-item-assistant > :is(.session-markdown, .session-assistant-message-footer) {
-  inline-size: var(--session-assistant-content-width, min(var(--session-markdown-max), 100%));
-}
-
-/* 表格与所有 Markdown 代码块沿用整列布局，消息展开时也将同一宽度传给正文与底栏。 */
-.session-codex-parity-v1 .session-thread-item-assistant:is(.is-message-expanded, :has(> .session-markdown :is(.table-node-wrapper, .session-code-block))) {
-  --session-assistant-content-width: 100%;
+  inline-size: 100%;
 }
 
 /* 助手操作与用量共用一行底栏，宽度不足时按组换行，避免覆盖相邻消息。 */

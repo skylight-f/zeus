@@ -274,6 +274,15 @@ export interface MessageAutomationRecord {
   createdAt: number;
   updatedAt: number;
 }
+export interface MessageAutomationQueryItem extends MessageAutomationRecord {
+  sender: string;
+  messageText: string;
+}
+export interface MessageAutomationQueryResult {
+  items: MessageAutomationQueryItem[];
+  total: number;
+  limit: number;
+}
 export const defaultMessageAutoReplySettings: MessageAutoReplySettings = {
   enabled: false,
   rules: [],

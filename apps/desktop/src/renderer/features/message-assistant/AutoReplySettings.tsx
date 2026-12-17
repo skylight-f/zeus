@@ -7,9 +7,10 @@ import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus';
 import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash';
 import { Button } from '../../ui/Button.js';
 import { AutomationRuleEditor, automationRuleErrors } from './AutomationRuleEditor.js';
+import { AutomationHistoryDialog } from './AutomationHistoryDialog.js';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
 
-type TableClient = Pick<MessageAssistantApiClient, 'searchMessageAutoReplyBases' | 'loadMessageAutoReplyTables'> | null;
+type TableClient = Pick<MessageAssistantApiClient, 'searchMessageAutoReplyBases' | 'loadMessageAutoReplyTables' | 'loadMessageAutomationRecords'> | null;
 
 function cleanedKeywords(rule: MessageAutoReplyRule) {
   return rule.keywords.map((keyword) => keyword.trim()).filter(Boolean);
@@ -59,6 +60,7 @@ export function AutoReplySettings({
 }) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ rule: MessageAutoReplyRule; isNew: boolean } | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const matches = zh
     ? [
         { value: 'contains', label: '包含关键词' },
@@ -167,12 +169,17 @@ export function AutoReplySettings({
               <span className="ma-auto-rules-count">{zh ? `${value.rules.length} 条` : `${value.rules.length} ${value.rules.length === 1 ? 'rule' : 'rules'}`}</span>
             ))}
         </div>
-        {value.rules.length > 0 && (
-          <Button type="button" size="compact" className="ma-add-rule" onClick={addRule}>
-            <PlusIcon aria-hidden="true" />
-            {zh ? '新建自动化' : 'New automation'}
+        <div className="ma-auto-rules-toolbar-actions">
+          <Button type="button" size="compact" onClick={() => setHistoryOpen(true)}>
+            {zh ? '执行记录' : 'History'}
           </Button>
-        )}
+          {value.rules.length > 0 && (
+            <Button type="button" size="compact" className="ma-add-rule" onClick={addRule}>
+              <PlusIcon aria-hidden="true" />
+              {zh ? '新建自动化' : 'New automation'}
+            </Button>
+          )}
+        </div>
       </div>
       <p className="ma-hint ma-auto-rules-hint">
         {zh
@@ -305,6 +312,7 @@ export function AutoReplySettings({
         </div>
       )}
       {editor && <AutomationRuleEditor key={editor.rule.id} zh={zh} client={client} model={model} initial={editor.rule} isNew={editor.isNew} onCancel={() => setEditor(null)} onSave={saveRule} />}
+      {historyOpen && <AutomationHistoryDialog zh={zh} client={client} onClose={() => setHistoryOpen(false)} />}
     </>
   );
 }

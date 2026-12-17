@@ -17,6 +17,7 @@ import {
   type TaskRepository,
   type TaskWorkspaceRepository,
   type AstraConversationRecord,
+  type AstraConversationSubmissionRecord,
   type AstraTaskWorkspaceRecord,
 } from '@astra/storage';
 import { automationAgentContextFromRelation } from './automationAgentDynamicTools.js';
@@ -38,11 +39,22 @@ interface ConversationActivity {
   operationRunningConversationIds: ReadonlySet<string>;
 }
 
+/** 项目目录一次读取的逐会话元数据；非项目入口不带此对象，继续走原有单条查询。 */
+interface ChoiceBatchMetadata {
+  earliestSubmissions: ReadonlyMap<string, AstraConversationSubmissionRecord>;
+  sourceConversationIds: ReadonlyMap<string, string>;
+  activityAt: ReadonlyMap<string, string>;
+  workStartedAt: ReadonlyMap<string, string | null>;
+  conversationsWithMessages: ReadonlySet<string>;
+}
+
 export interface NativeConversationChoiceProjectionContext extends ConversationActivity {
   projectLocalPath: string | null;
   workspaceById: ReadonlyMap<string, AstraTaskWorkspaceRecord>;
   /** 列表批量读取时，未命中的会话没有交付冲突来源。 */
   deliveryConflictOrigins?: ReturnType<ConversationRepository['listDeliveryConflictOriginsByProject']>;
+  /** 项目目录批量读取的逐会话元数据，仅 buildProjectGroups 使用。 */
+  choiceBatch?: ChoiceBatchMetadata;
 }
 
 interface ConversationChoiceQueryPorts {
@@ -52,11 +64,22 @@ interface ConversationChoiceQueryPorts {
   tasks: Pick<TaskRepository, 'getById' | 'listByProject' | 'summariesByIds'>;
   conversations: Pick<
     ConversationRepository,
-    'getById' | 'getDeliveryConflictOrigin' | 'hasMessages' | 'listDeliveryConflictOriginsByProject' | 'listRecordsByProject' | 'listRecordsByTask' | 'listUnarchivedRecords' | 'meaningfulActivityAt' | 'workStartedAt'
+    | 'getById'
+    | 'getDeliveryConflictOrigin'
+    | 'hasMessages'
+    | 'listConversationIdsWithMessagesByProject'
+    | 'listDeliveryConflictOriginsByProject'
+    | 'listMeaningfulActivityByProject'
+    | 'listRecordsByProject'
+    | 'listRecordsByTask'
+    | 'listUnarchivedRecords'
+    | 'listWorkStartedAtByProject'
+    | 'meaningfulActivityAt'
+    | 'workStartedAt'
   >;
   plans: Pick<ConversationPlanActionRepository, 'pendingConversationIds'>;
   requests: Pick<ConversationServerRequestRepository, 'listPendingForDisplay'>;
-  submissions: Pick<ConversationSubmissionRepository, 'listQueueActivity' | 'getEarliestCreatedByConversation' | 'getEarliestOperationIdentityByConversation' | 'getSourceConversationId'>;
+  submissions: Pick<ConversationSubmissionRepository, 'getEarliestCreatedByConversation' | 'getSourceConversationId' | 'listEarliestByProject' | 'listQueueActivity' | 'listSourceConversationIdsByProject'>;
   turns: Pick<ConversationTurnRepository, 'listCurrentActivity' | 'listLatestInterruptedTurns'>;
   subagents?: Pick<ConversationRuntimeRepository, 'getSubagent'>;
   workspaces: Pick<TaskWorkspaceRepository, 'listByProject' | 'getById'>;
@@ -86,6 +109,20 @@ export class ConversationChoiceQueryApplication {
       projectLocalPath: this.ports.projects.getById(projectId)?.localPath ?? null,
       workspaceById: new Map(this.ports.workspaces.listByProject(projectId).map((workspace) => [workspace.id, workspace])),
       ...(batchDeliveryOrigins ? { deliveryConflictOrigins: this.ports.conversations.listDeliveryConflictOriginsByProject(projectId) } : {}),
+    };
+  }
+
+  /** 项目目录一次读取全部逐会话元数据，避免每条会话重复发起单条查询。 */
+  private buildBatchContext(projectId: string): NativeConversationChoiceProjectionContext {
+    return {
+      ...this.buildContext(projectId, true),
+      choiceBatch: {
+        earliestSubmissions: this.ports.submissions.listEarliestByProject(projectId),
+        sourceConversationIds: this.ports.submissions.listSourceConversationIdsByProject(projectId),
+        activityAt: this.ports.conversations.listMeaningfulActivityByProject(projectId),
+        workStartedAt: this.ports.conversations.listWorkStartedAtByProject(projectId),
+        conversationsWithMessages: this.ports.conversations.listConversationIdsWithMessagesByProject(projectId),
+      },
     };
   }
 
@@ -156,15 +193,15 @@ export class ConversationChoiceQueryApplication {
   buildProjectGroups(projectId: string) {
     // 项目侧边栏仍只展示未归档普通会话；任务详情必须同时取得全部归档历史。
     const records = [...this.ports.conversations.listRecordsByProject(projectId), ...this.ports.conversations.listRecordsByProject(projectId, { archived: true })];
-    const context = this.buildContext(projectId, true);
+    const context = this.buildBatchContext(projectId);
     const projectChoices: ReturnType<ConversationChoiceQueryApplication['toChoice']>[] = [];
     const taskChoices = new Map<string, ReturnType<ConversationChoiceQueryApplication['toChoice']>[]>();
     for (const conversation of records) {
       if (conversation.taskId === null) {
-        if (this.isVisibleProjectConversation(conversation)) projectChoices.push(this.toChoice(conversation, context));
+        if (this.isVisibleProjectConversation(conversation, context)) projectChoices.push(this.toChoice(conversation, context));
         continue;
       }
-      if (!this.isMeaningfulTaskHistoryItem(conversation)) continue;
+      if (!this.isMeaningfulTaskHistoryItem(conversation, context)) continue;
       const choices = taskChoices.get(conversation.taskId) ?? [];
       choices.push(this.toChoice(conversation, context));
       taskChoices.set(conversation.taskId, choices);
@@ -276,30 +313,42 @@ export class ConversationChoiceQueryApplication {
     return this.ports.snapshots.searchContent(ids, query);
   }
 
-  private isVisibleProjectConversation(conversation: AstraConversationRecord): boolean {
-    return !conversation.archived && this.isProjectHistoryItem(conversation);
+  /** 有批量目录时优先用已读取的最早提交，单条入口仍走原仓储查询。 */
+  private earliestSubmission(conversation: Pick<AstraConversationRecord, 'id'>, context?: NativeConversationChoiceProjectionContext): AstraConversationSubmissionRecord | undefined {
+    const batch = context?.choiceBatch;
+    if (batch) return batch.earliestSubmissions.get(conversation.id);
+    return this.ports.submissions.getEarliestCreatedByConversation(conversation.id);
   }
 
-  private isProjectHistoryItem(conversation: AstraConversationRecord): boolean {
-    return conversation.taskId !== null || !this.isEphemeral(conversation);
+  private hasMessages(conversation: Pick<AstraConversationRecord, 'id'>, context?: NativeConversationChoiceProjectionContext): boolean {
+    const batch = context?.choiceBatch;
+    if (batch) return batch.conversationsWithMessages.has(conversation.id);
+    return this.ports.conversations.hasMessages(conversation.id);
+  }
+
+  private isVisibleProjectConversation(conversation: AstraConversationRecord, context?: NativeConversationChoiceProjectionContext): boolean {
+    return !conversation.archived && this.isProjectHistoryItem(conversation, context);
+  }
+
+  private isProjectHistoryItem(conversation: AstraConversationRecord, context?: NativeConversationChoiceProjectionContext): boolean {
+    return conversation.taskId !== null || !this.isEphemeral(conversation, context);
   }
 
   /**
    * 用户主动归档的会话必须始终保留恢复入口，即使它在首次外发前取消了提交。
    * 只有未归档、Provider 从未绑定且首次提交已被取消/删除的原生壳才不进入任务历史。
    */
-  private isMeaningfulTaskHistoryItem(conversation: AstraConversationRecord): boolean {
+  private isMeaningfulTaskHistoryItem(conversation: AstraConversationRecord, context?: NativeConversationChoiceProjectionContext): boolean {
     if (conversation.archived) return true;
     if (conversation.transportKind !== 'codex_native' || conversation.providerThreadId?.trim()) return true;
-    const firstSubmission = this.ports.submissions.getEarliestCreatedByConversation(conversation.id);
-    const hasMessages = this.ports.conversations.hasMessages(conversation.id);
-    return hasMessages || Boolean(firstSubmission && firstSubmission.status !== 'cancelled' && firstSubmission.status !== 'deleted');
+    const firstSubmission = this.earliestSubmission(conversation, context);
+    return this.hasMessages(conversation, context) || Boolean(firstSubmission && firstSubmission.status !== 'cancelled' && firstSubmission.status !== 'deleted');
   }
 
-  private isEphemeral(conversation: Pick<AstraConversationRecord, 'id'>): boolean {
-    const firstSubmission = this.ports.submissions.getEarliestCreatedByConversation(conversation.id);
-    const context = firstSubmission ? parseJsonObject(firstSubmission.inputJson).context : undefined;
-    return isRecord(context) && context.ephemeral === true;
+  private isEphemeral(conversation: Pick<AstraConversationRecord, 'id'>, context?: NativeConversationChoiceProjectionContext): boolean {
+    const firstSubmission = this.earliestSubmission(conversation, context);
+    const submissionContext = firstSubmission ? parseJsonObject(firstSubmission.inputJson).context : undefined;
+    return isRecord(submissionContext) && submissionContext.ephemeral === true;
   }
 
   private toTaskSnapshot(taskId: string, projectId: string, choices: ReturnType<ConversationChoiceQueryApplication['toChoice']>[]) {
@@ -308,8 +357,9 @@ export class ConversationChoiceQueryApplication {
   }
 
   toSummary(conversation: AstraConversationRecord, context: NativeConversationChoiceProjectionContext = this.buildContext(conversation.projectId)) {
+    const batch = context.choiceBatch;
     const pendingRequestKind = context.pendingRequestKindByConversationId.get(conversation.id) ?? null;
-    const firstSubmission = this.ports.submissions.getEarliestCreatedByConversation(conversation.id);
+    const firstSubmission = this.earliestSubmission(conversation, context);
     const execution = firstSubmission ? parseJsonObject(firstSubmission.inputJson).context : undefined;
     const projectPath = context.projectLocalPath;
     const workspace = conversation.workspaceId ? (context.workspaceById.get(conversation.workspaceId) ?? this.ports.workspaces.getById(conversation.workspaceId)) : undefined;
@@ -329,11 +379,11 @@ export class ConversationChoiceQueryApplication {
     const deliveryOrigin = context.deliveryConflictOrigins ? context.deliveryConflictOrigins.get(conversation.id) : this.ports.conversations.getDeliveryConflictOrigin(conversation.id);
     return {
       id: conversation.id,
-      sourceConversationId: this.ports.submissions.getSourceConversationId(conversation.id),
+      sourceConversationId: batch ? (batch.sourceConversationIds.get(conversation.id) ?? null) : this.ports.submissions.getSourceConversationId(conversation.id),
       workspaceMode,
       executionPath,
       /** 列表与创建回执共用持久创建身份，使提前到达的真实会话归入同一次推送。 */
-      creationOperationIdentity: this.ports.submissions.getEarliestOperationIdentityByConversation(conversation.id),
+      creationOperationIdentity: firstSubmission?.idempotencyKey ?? null,
       projectId: conversation.projectId,
       taskId: conversation.taskId ?? deliveryOrigin?.taskId ?? null,
       /** 交付按钮和快捷键返回原运行，不从冲突隔离目录另建交付。 */
@@ -374,9 +424,9 @@ export class ConversationChoiceQueryApplication {
       nativeSession: { id: conversation.nativeSessionId ?? conversation.providerThreadId, path: conversation.nativeSessionPath ?? conversation.providerThreadPath },
       createdAt: conversation.createdAt,
       updatedAt: conversation.updatedAt,
-      activityAt: this.ports.conversations.meaningfulActivityAt(conversation.id),
+      activityAt: batch?.activityAt.get(conversation.id) ?? this.ports.conversations.meaningfulActivityAt(conversation.id),
       /** 项目与会话导航共用发起时间，后台状态和历史补齐不推进排序。 */
-      workStartedAt: this.ports.conversations.workStartedAt(conversation.id),
+      workStartedAt: batch ? (batch.workStartedAt.get(conversation.id) ?? null) : this.ports.conversations.workStartedAt(conversation.id),
       archived: conversation.archived,
     };
   }

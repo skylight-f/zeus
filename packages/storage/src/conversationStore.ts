@@ -795,6 +795,51 @@ export class ConversationRepository {
     return row.work_started_at;
   }
 
+  /** 项目目录批量读取发起时间；查询表达式与单条读取共用，避免目录投影出现两套口径。 */
+  listWorkStartedAtByProject(projectId: string): Map<string, string | null> {
+    const rows = this.db.select<{ id: string; work_started_at: string | null }>(`SELECT c.id AS id, ${conversationWorkStartedAtSql} AS work_started_at FROM conversations c WHERE c.project_id = ?`, [projectId]);
+    return new Map(rows.map((row) => [row.id, row.work_started_at]));
+  }
+
+  /** 项目目录批量读取真实活动时间；每条会话的子查询与单条读取逐字一致。 */
+  listMeaningfulActivityByProject(projectId: string): Map<string, string> {
+    const rows = this.db.select<{
+      id: string;
+      created_at: string;
+      message_at: string | null;
+      turn_at: string | null;
+      submission_at: string | null;
+      request_at: string | null;
+      plan_at: string | null;
+    }>(
+      `SELECT c.id AS id, c.created_at,
+              (SELECT MAX(m.created_at) FROM conversation_messages m WHERE m.conversation_id = c.id) AS message_at,
+              (SELECT MAX(COALESCE(t.completed_at, t.started_at, t.created_at)) FROM conversation_turns t WHERE t.conversation_id = c.id) AS turn_at,
+              (SELECT MAX(CASE WHEN s.status IN ('cancelled', 'deleted') THEN s.created_at ELSE COALESCE(s.resolved_at, s.accepted_at, s.dispatched_at, s.created_at) END)
+                 FROM conversation_submissions s WHERE s.conversation_id = c.id) AS submission_at,
+              (SELECT MAX(COALESCE(r.resolved_at, r.created_at)) FROM conversation_server_requests r WHERE r.conversation_id = c.id) AS request_at,
+              (SELECT MAX(COALESCE(p.resolved_at, p.created_at)) FROM conversation_plan_actions p WHERE p.conversation_id = c.id) AS plan_at
+         FROM conversations c
+        WHERE c.project_id = ?`,
+      [projectId],
+    );
+    return new Map(rows.map((row) => [row.id, latestIso(row.message_at, row.turn_at, row.submission_at, row.request_at, row.plan_at, row.created_at)]));
+  }
+
+  /** 项目目录批量判断会话是否有消息；单条读取仍保留原语义。 */
+  listConversationIdsWithMessagesByProject(projectId: string): ReadonlySet<string> {
+    return new Set(
+      this.db
+        .select<{ conversation_id: string }>(
+          `SELECT DISTINCT m.conversation_id FROM conversation_messages m
+             JOIN conversations c ON c.id = m.conversation_id
+            WHERE c.project_id = ?`,
+          [projectId],
+        )
+        .map((row) => row.conversation_id),
+    );
+  }
+
   /**
    * 会话列表时间只描述用户能理解的真实活动，不使用会被打开、水合、统计或归档维护推进的 conversations.updated_at。
    * 这里刻意不读取旧 item 投影的更新时间：历史回填会重写该投影，且它没有按会话时间查询的索引。
@@ -2635,6 +2680,23 @@ export class ConversationSubmissionRepository {
     return row ? mapConversationSubmissionRow(row) : undefined;
   }
 
+  /** 项目目录批量读取每条会话的最早提交；排序口径与单条读取一致。 */
+  listEarliestByProject(projectId: string): Map<string, AstraConversationSubmissionRecord> {
+    const rows = this.db.select<DbConversationSubmissionRow>(
+      `SELECT submission.* FROM conversation_submissions submission
+         JOIN conversations c ON c.id = submission.conversation_id
+        WHERE c.project_id = ?
+        ORDER BY submission.created_at, submission.id`,
+      [projectId],
+    );
+    const earliest = new Map<string, AstraConversationSubmissionRecord>();
+    for (const row of rows) {
+      const submission = mapConversationSubmissionRow(row);
+      if (!earliest.has(submission.conversationId)) earliest.set(submission.conversationId, submission);
+    }
+    return earliest;
+  }
+
   /** 来源关系保存在首次带来源的提交中，已有侧栏可在下一次引用时补齐关系。 */
   getSourceContextSubmission(conversationId: string): AstraConversationSubmissionRecord | undefined {
     const row = this.db.get<DbConversationSubmissionRow>(
@@ -2657,6 +2719,23 @@ export class ConversationSubmissionRepository {
         [conversationId],
       )?.source_id ?? null
     );
+  }
+
+  /** 项目目录批量读取来源身份；归属核验与单条读取共用同一套 join 条件。 */
+  listSourceConversationIdsByProject(projectId: string): Map<string, string> {
+    const rows = this.db.select<{ conversation_id: string; source_id: string }>(
+      `SELECT submission.conversation_id AS conversation_id, source.id AS source_id
+         FROM conversation_submissions submission
+         JOIN conversations owner ON owner.id = submission.conversation_id
+         JOIN conversations source ON source.id = json_extract(submission.input_json, '$.conversationContext.sourceConversation.id')
+        WHERE owner.project_id = ? AND source.id <> owner.id
+          AND source.project_id = owner.project_id AND source.task_id IS owner.task_id
+        ORDER BY submission.created_at, submission.id`,
+      [projectId],
+    );
+    const result = new Map<string, string>();
+    for (const row of rows) if (!result.has(row.conversation_id)) result.set(row.conversation_id, row.source_id);
+    return result;
   }
 
   /** 只读取最早提交的创建操作身份，避免会话列表加载提示词和附件正文。 */

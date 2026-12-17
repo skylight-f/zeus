@@ -11,7 +11,7 @@ import { ClockIcon as Clock } from '@phosphor-icons/react/dist/csr/Clock';
 import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import { TerminalWindowIcon as TerminalWindow } from '@phosphor-icons/react/dist/csr/TerminalWindow';
 import { PaperclipIcon as Paperclip } from '@phosphor-icons/react/dist/csr/Paperclip';
-import { MessageCheckIcon, MessageCopyIcon, MessageCostIcon, MessageEditIcon, MessageExpandIcon, MessageRemoteDeviceIcon, MessageThumbIcon, MessageTokenIcon } from './SessionMessageIcons.js';
+import { MessageCheckIcon, MessageCopyIcon, MessageCostIcon, MessageEditIcon, MessageRemoteDeviceIcon, MessageTokenIcon } from './SessionMessageIcons.js';
 import { isAssistantDeliverableItem, type NativeConversationAttachment, type NativeSessionItemBuffer } from './sessionTypes.js';
 import {
   formatAstraDateTime,
@@ -70,10 +70,6 @@ const copy = {
     sendEdit: '发送编辑内容',
     addAttachments: '添加图片或文件',
     editAttachments: (count: number) => `${count} 个附件`,
-    good: '好的回答',
-    bad: '不好的回答',
-    expandMessage: '展开消息',
-    collapseMessage: '收起消息',
     image: '生成的图片',
     conversationImage: '会话图片',
     attachments: '附件',
@@ -120,10 +116,6 @@ const copy = {
     sendEdit: 'Send edited message',
     addAttachments: 'Add images or files',
     editAttachments: (count: number) => `${count} attachment${count === 1 ? '' : 's'}`,
-    good: 'Good response',
-    bad: 'Bad response',
-    expandMessage: 'Expand message',
-    collapseMessage: 'Collapse message',
     image: 'Generated image',
     conversationImage: 'Conversation image',
     attachments: 'Attachments',
@@ -473,8 +465,6 @@ const RecoveredRequestUserInputItem = memo(function RecoveredRequestUserInputIte
 export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemViewProps) {
   const labels = copy[props.language];
   const [expanded, setExpanded] = useReadingState(`user-message:${props.item.key}`, false);
-  const [messageExpanded, setMessageExpanded] = useReadingState(`message-width:${props.item.key}`, false);
-  const [feedback, setFeedback] = useState<'good' | 'bad' | null>(null);
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState('');
   /** 编辑态独立的图片与附件草稿，取消时不污染原消息。 */
@@ -909,28 +899,7 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
     <footer className="session-thread-item-actions" data-message-actions={role}>
       {role === 'user' && messageTimestamp && timestampSource ? <MessageTimestamp dateTime={timestampSource} value={messageTimestamp} /> : null}
       {visibleText && subagentInput?.contentState !== 'unavailable' ? <CopyIconButton label={labels.copy} copiedLabel={labels.copied} text={itemText} /> : null}
-      {role === 'assistant' ? (
-        <>
-          <MessageIconButton
-            label={feedback === 'good' ? (props.language === 'zh-CN' ? '取消好评' : 'Remove positive feedback') : labels.good}
-            pressed={feedback === 'good'}
-            onClick={() => setFeedback((current) => (current === 'good' ? null : 'good'))}
-          >
-            <MessageThumbIcon direction="up" selected={feedback === 'good'} />
-          </MessageIconButton>
-          <MessageIconButton
-            label={feedback === 'bad' ? (props.language === 'zh-CN' ? '取消差评' : 'Remove negative feedback') : labels.bad}
-            pressed={feedback === 'bad'}
-            onClick={() => setFeedback((current) => (current === 'bad' ? null : 'bad'))}
-          >
-            <MessageThumbIcon direction="down" selected={feedback === 'bad'} />
-          </MessageIconButton>
-          <MessageIconButton label={messageExpanded ? labels.collapseMessage : labels.expandMessage} expanded={messageExpanded} onClick={() => setMessageExpanded((current) => !current)}>
-            <MessageExpandIcon collapsed={messageExpanded} />
-          </MessageIconButton>
-          {messageTimestamp && timestampSource ? <MessageTimestamp dateTime={timestampSource} value={messageTimestamp} /> : null}
-        </>
-      ) : null}
+      {role === 'assistant' && messageTimestamp && timestampSource ? <MessageTimestamp dateTime={timestampSource} value={messageTimestamp} /> : null}
       {canEdit ? (
         <MessageIconButton
           label={labels.edit}
@@ -951,7 +920,7 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
   return (
     <article
       ref={articleRef}
-      className={`session-thread-item session-thread-item-${role}${props.isLatest ? ' is-latest' : ''}${props.animateEntrance ? ' is-entering' : ''}${messageExpanded ? ' is-message-expanded' : ''}${hasActions ? ' has-message-actions' : ''}${showQueuedFooter ? ' has-queued-footer' : ''}${editing ? ' is-editing' : ''}`}
+      className={`session-thread-item session-thread-item-${role}${props.isLatest ? ' is-latest' : ''}${props.animateEntrance ? ' is-entering' : ''}${hasActions ? ' has-message-actions' : ''}${showQueuedFooter ? ' has-queued-footer' : ''}${editing ? ' is-editing' : ''}`}
       data-item-status={props.item.status}
       data-item-phase={props.item.phase}
       data-item-type={props.item.type}

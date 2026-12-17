@@ -20,6 +20,8 @@ export interface SessionHotCacheEntry {
   state: NativeSessionState;
   estimatedBytes: number;
   cachedAt: number;
+  /** 最近一次体积估算对应的状态引用；流式替换后失效，空闲边界才重新测量。 */
+  measuredState?: NativeSessionState;
 }
 
 export type SessionHotCache = Map<string, SessionHotCacheEntry>;
@@ -58,7 +60,7 @@ export function rememberSessionHotState(cache: SessionHotCache, conversationId: 
     return false;
   }
   // 后台刷新和延迟持久化不改变访问顺序；前台访问由 refreshSessionHotState 更新最近使用身份。
-  cache.set(conversationId, { state, estimatedBytes, cachedAt: options.cachedAt ?? Date.now() });
+  cache.set(conversationId, { state, estimatedBytes, cachedAt: options.cachedAt ?? Date.now(), measuredState: state });
 
   const ordinaryLimit = options.ordinaryLimit ?? ordinarySessionHotCacheLimit;
   let ordinaryCount = 0;
@@ -87,8 +89,13 @@ export function refreshSessionHotState(cache: SessionHotCache, conversationId: s
   /** 已有估算用于流式期间的临时预算；零值表示尚未在稳定边界测量。 */
   const previous = cache.get(conversationId);
   cache.delete(conversationId);
-  cache.set(conversationId, { state, estimatedBytes: previous?.estimatedBytes ?? 0, cachedAt: Date.now() });
+  cache.set(conversationId, { state, estimatedBytes: previous?.estimatedBytes ?? 0, cachedAt: Date.now(), measuredState: previous?.measuredState });
   return true;
+}
+
+/** 状态引用变化后才需要在空闲边界重新序列化；重复持久化同一状态直接复用估算值。 */
+export function needsSessionHotStateMeasurement(entry: SessionHotCacheEntry): boolean {
+  return entry.measuredState !== entry.state;
 }
 
 /** 仅在稳定边界估算进程内状态的 UTF-16 上界。 */
