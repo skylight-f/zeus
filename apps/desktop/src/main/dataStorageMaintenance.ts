@@ -4,6 +4,7 @@ import { closeSync, constants as fsConstants, existsSync, lstatSync, mkdirSync, 
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { AstraDataLayout } from '@astra/local-server/astra-data-layout';
+import { compareSemverLike } from '@astra/local-server/release-core';
 
 /**
  * 数据根的存储分析与清理。候选仅来自当前数据根内明确的子目录；
@@ -92,6 +93,7 @@ const cleanupPolicyVersion = 'astra-data-storage-cleanup-v1';
 const analysisCacheTtlMs = 60_000;
 const freeSpaceReserveBytes = 512 * 1024 * 1024;
 const skillSnapshotPattern = /^[a-f0-9]{64}$/u;
+const updateVersionPattern = /^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/u;
 const categoryKeys: DataStorageCategoryKey[] = ['updateDownloads', 'skillSnapshots', 'artifacts', 'providers', 'database', 'localData', 'electron', 'commandLedger', 'other'];
 
 let cachedAnalysis: { root: string; expiresAt: number; value: DataStorageUsage } | null = null;
@@ -254,18 +256,43 @@ function updateDownloadEntries(layout: AstraDataLayout): Array<{ path: string; n
       const path = join(downloads, entry.name);
       return { path, name: entry.name, modifiedAt: Number(lstatSync(path, { bigint: true }).mtimeMs), facts: scanPath(path) };
     })
-    .sort((left, right) => right.modifiedAt - left.modifiedAt || left.name.localeCompare(right.name));
+    .sort((left, right) => {
+      const leftVersion = updateVersionPattern.test(left.name);
+      const rightVersion = updateVersionPattern.test(right.name);
+      if (leftVersion && rightVersion) {
+        const diff = compareSemverLike(right.name, left.name);
+        if (diff !== 0) return diff;
+      } else if (leftVersion !== rightVersion) {
+        return leftVersion ? -1 : 1;
+      }
+      return right.modifiedAt - left.modifiedAt || left.name.localeCompare(right.name);
+    });
 }
 
-function readUpdateDownloadCandidates(layout: AstraDataLayout, entries: ReturnType<typeof updateDownloadEntries>): CleanupCandidate[] {
-  return entries.slice(1).map((item) => ({
-    path: item.path,
-    relativePath: relative(layout.root, item.path),
-    kind: 'updateDownload' as const,
-    bytes: item.facts.bytes,
-    files: item.facts.files,
-    reason: '历史更新包，启动不会重新读取',
-  }));
+/** 只保留最新的更新包；指定当前版本时，低于当前版本的更新包全部视为待清理，而不是只按修改时间保留一份。 */
+function partitionUpdateDownloads(layout: AstraDataLayout, entries: ReturnType<typeof updateDownloadEntries>, currentVersion?: string): { kept: string | null; candidates: CleanupCandidate[] } {
+  const normalizedCurrent = currentVersion?.trim();
+  const versioned = entries.filter((entry) => updateVersionPattern.test(entry.name));
+  const newest = versioned[0] ?? null;
+  const keepNewest = newest !== null && (!normalizedCurrent || compareSemverLike(newest.name, normalizedCurrent) >= 0);
+  const kept = keepNewest ? newest!.name : null;
+  const candidates = entries.filter((entry) => {
+    const versionedEntry = updateVersionPattern.test(entry.name);
+    if (versionedEntry) return kept === null || entry.path !== newest!.path;
+    // 无法识别版本号的目录不参与自动清理；无当前版本信息时沿用只保留最新一项的保守规则。
+    return !normalizedCurrent && entry.path !== entries[0]?.path;
+  });
+  return {
+    kept,
+    candidates: candidates.map((item) => ({
+      path: item.path,
+      relativePath: relative(layout.root, item.path),
+      kind: 'updateDownload' as const,
+      bytes: item.facts.bytes,
+      files: item.facts.files,
+      reason: normalizedCurrent && updateVersionPattern.test(item.name) && compareSemverLike(item.name, normalizedCurrent) < 0 ? '低于当前版本的更新包，更新后不再需要' : '非最新版本的更新包，启动不会重新读取',
+    })),
+  };
 }
 
 function readSkillSnapshotCandidates(layout: AstraDataLayout): {
@@ -309,19 +336,59 @@ function tokenFor(root: string, candidates: readonly CleanupCandidate[]): string
 }
 
 /** 生成可审阅的清理候选；不修改任何文件。 */
-export function planDataStorageCleanup(layout: AstraDataLayout): CleanupPlan {
+export function planDataStorageCleanup(layout: AstraDataLayout, currentVersion?: string): CleanupPlan {
   requireDirectory(layout.root);
-  const updates = updateDownloadEntries(layout);
+  const updates = partitionUpdateDownloads(layout, updateDownloadEntries(layout), currentVersion);
   const snapshots = readSkillSnapshotCandidates(layout);
-  const candidates = [...readUpdateDownloadCandidates(layout, updates), ...snapshots.candidates].sort((left, right) => left.path.localeCompare(right.path));
+  const candidates = [...updates.candidates, ...snapshots.candidates].sort((left, right) => left.path.localeCompare(right.path));
   return {
     root: layout.root,
     candidates,
     reclaimableBytes: candidates.reduce((sum, candidate) => sum + candidate.bytes, 0),
     confirmationToken: tokenFor(layout.root, candidates),
-    kept: { updateDownload: updates[0]?.name ?? null, skillSnapshots: snapshots.kept, referencedSkillSnapshots: snapshots.referenced },
+    kept: { updateDownload: updates.kept, skillSnapshots: snapshots.kept, referencedSkillSnapshots: snapshots.referenced },
     generatedAt: new Date().toISOString(),
   };
+}
+
+function removeCleanupCandidates(layout: AstraDataLayout, candidates: readonly CleanupCandidate[]): Promise<CleanupResult> {
+  const completedAt = new Date().toISOString();
+  const auditDirectory = join(layout.backupsDirectory, 'data-cleanup', completedAt.replaceAll(':', '-'));
+  return withMaintenanceLease(layout.root, async () => {
+    assertCandidatesNotOpen(candidates);
+    for (const candidate of candidates) assertInsideRoot(layout.root, candidate.path);
+    mkdirSync(auditDirectory, { recursive: true, mode: 0o700 });
+    let freedBytes = 0;
+    let removed = 0;
+    const failures: CleanupFailure[] = [];
+    for (const candidate of candidates) {
+      const staged = join(auditDirectory, candidate.kind, basename(candidate.path));
+      try {
+        mkdirSync(dirname(staged), { recursive: true, mode: 0o700 });
+        renameSync(candidate.path, staged);
+        rmSync(staged, { recursive: true, force: true });
+        freedBytes += candidate.bytes;
+        removed += 1;
+      } catch (error) {
+        failures.push({ path: candidate.path, message: error instanceof Error ? error.message : String(error) });
+      }
+    }
+    clearDataStorageAnalysisCache(layout.root);
+    const auditPath = join(auditDirectory, 'cleanup-audit.json');
+    writeFileSync(
+      auditPath,
+      `${JSON.stringify({ format: cleanupPolicyVersion, completedAt, root: layout.root, freedBytes, removed, failures, candidates: candidates.map((candidate) => ({ path: candidate.path, kind: candidate.kind, bytes: candidate.bytes, files: candidate.files })) }, null, 2)}\n`,
+      { mode: 0o600 },
+    );
+    return { freedBytes, removed, failures, auditPath, completedAt };
+  });
+}
+
+/** 更新后自动清理低于当前版本（或非最新版本）的更新包缓存；只扫描更新包目录，失败不阻塞启动。 */
+export async function cleanupObsoleteUpdateDownloads(layout: AstraDataLayout, currentVersion: string): Promise<CleanupResult | null> {
+  const { candidates } = partitionUpdateDownloads(layout, updateDownloadEntries(layout), currentVersion);
+  if (candidates.length === 0) return null;
+  return removeCleanupCandidates(layout, candidates);
 }
 
 /** 同一数据根一次只允许一个清理任务。 */
@@ -374,44 +441,15 @@ function assertCandidatesNotOpen(candidates: readonly CleanupCandidate[]): void 
 }
 
 /** 逐项先改名到隔离目录再删除，失败项保留在隔离目录以便回滚。 */
-export async function applyDataStorageCleanup(layout: AstraDataLayout, token: string, expected?: readonly string[]): Promise<CleanupResult> {
+export async function applyDataStorageCleanup(layout: AstraDataLayout, token: string, expected?: readonly string[], currentVersion?: string): Promise<CleanupResult> {
   requireDirectory(layout.root);
-  const plan = planDataStorageCleanup(layout);
+  const plan = planDataStorageCleanup(layout, currentVersion);
   if (!plan.candidates.length) throw new Error('没有可清理的项目；请重新分析。');
   if (token !== plan.confirmationToken) throw new Error('清理确认与当前候选不一致，请重新分析后再执行。');
   const requested = expected ? new Set(expected) : null;
   const candidates = requested ? plan.candidates.filter((candidate) => requested.has(candidate.path)) : plan.candidates;
   if (!candidates.length) throw new Error('清理目标不在当前候选中，请重新分析。');
-  const completedAt = new Date().toISOString();
-  const auditDirectory = join(layout.backupsDirectory, 'data-cleanup', completedAt.replaceAll(':', '-'));
-  return withMaintenanceLease(layout.root, async () => {
-    assertCandidatesNotOpen(candidates);
-    for (const candidate of candidates) assertInsideRoot(layout.root, candidate.path);
-    mkdirSync(auditDirectory, { recursive: true, mode: 0o700 });
-    let freedBytes = 0;
-    let removed = 0;
-    const failures: CleanupFailure[] = [];
-    for (const candidate of candidates) {
-      const staged = join(auditDirectory, candidate.kind, basename(candidate.path));
-      try {
-        mkdirSync(dirname(staged), { recursive: true, mode: 0o700 });
-        renameSync(candidate.path, staged);
-        rmSync(staged, { recursive: true, force: true });
-        freedBytes += candidate.bytes;
-        removed += 1;
-      } catch (error) {
-        failures.push({ path: candidate.path, message: error instanceof Error ? error.message : String(error) });
-      }
-    }
-    clearDataStorageAnalysisCache(layout.root);
-    const auditPath = join(auditDirectory, 'cleanup-audit.json');
-    writeFileSync(
-      auditPath,
-      `${JSON.stringify({ format: cleanupPolicyVersion, completedAt, root: layout.root, freedBytes, removed, failures, candidates: candidates.map((candidate) => ({ path: candidate.path, kind: candidate.kind, bytes: candidate.bytes, files: candidate.files })) }, null, 2)}\n`,
-      { mode: 0o600 },
-    );
-    return { freedBytes, removed, failures, auditPath, completedAt };
-  });
+  return removeCleanupCandidates(layout, candidates);
 }
 
 const compactionMarkerName = 'database-compaction-requested.json';

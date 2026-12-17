@@ -37,6 +37,7 @@ export interface ImConnectionSnapshot {
   projectName: string;
   agentPreset: ImAgentPresetRef;
   agentPresetName: string;
+  modelRef: string | null;
   remoteApprovalEnabled: boolean;
   state: ImConnectionState;
   bot: { idMasked: string; username: string; displayName: string };
@@ -74,6 +75,7 @@ export interface UpdateTelegramImConnectionInput {
   expectedRevision: number;
   projectId?: string;
   agentPreset?: ImAgentPresetRef;
+  modelRef?: string | null;
   remoteApprovalEnabled?: boolean;
 }
 
@@ -87,6 +89,7 @@ export interface ImWechatLoginSessionSnapshot {
 }
 
 export interface CreateWechatImConnectionInput {
+  modelRef?: string | null;
   projectId: string;
   agentPreset: ImAgentPresetRef;
 }

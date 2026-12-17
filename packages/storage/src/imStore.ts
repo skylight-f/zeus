@@ -371,12 +371,38 @@ export class ImRepository {
     return row ? mapConnection(row) : undefined;
   }
 
-  createConnection(input: { id?: string; channelId?: ImConnectionChannelId; projectId: string; agentPreset: ImAgentPresetRef; botId: string; botUsername: string; botDisplayName: string; now: string }): ImConnectionRecord {
+  createConnection(input: {
+    id?: string;
+    channelId?: ImConnectionChannelId;
+    projectId: string;
+    agentPreset: ImAgentPresetRef;
+    modelRef?: string | null;
+    modelAgentKind?: string | null;
+    botId: string;
+    botUsername: string;
+    botDisplayName: string;
+    now: string;
+  }): ImConnectionRecord {
     const id = input.id ?? `im_connection_${randomId(16)}`;
     this.db.execute(
-      `INSERT INTO im_connections (id, channel_id, project_id, agent_preset_kind, agent_preset_id, state, bot_id, bot_username, bot_display_name, token_validated_at, last_checked_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, 'pending_pairing', ?, ?, ?, ?, ?, ?, ?)`,
-      [id, input.channelId ?? 'telegram', input.projectId, input.agentPreset.kind, input.agentPreset.digitalEmployeeId, input.botId, input.botUsername, input.botDisplayName, input.now, input.now, input.now, input.now],
+      `INSERT INTO im_connections (id, channel_id, project_id, agent_preset_kind, agent_preset_id, model_ref, model_agent_kind, state, bot_id, bot_username, bot_display_name, token_validated_at, last_checked_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending_pairing', ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        input.channelId ?? 'telegram',
+        input.projectId,
+        input.agentPreset.kind,
+        input.agentPreset.digitalEmployeeId,
+        input.modelRef ?? null,
+        input.modelAgentKind ?? null,
+        input.botId,
+        input.botUsername,
+        input.botDisplayName,
+        input.now,
+        input.now,
+        input.now,
+        input.now,
+      ],
     );
     return this.getConnection(id)!;
   }

@@ -18,7 +18,7 @@ import { WarningCircleIcon as WarningCircle } from '@phosphor-icons/react/dist/c
 import { WechatLogoIcon as WechatLogo } from '@phosphor-icons/react/dist/csr/WechatLogo';
 import { Button } from '../../ui/Button.js';
 import QRCode from 'qrcode';
-import type { ImAgentPresetRef, ImConnectionSnapshot, ImProjectSelectionOption, ImTelegramConnectionLogEntry, ImWechatLoginSessionSnapshot } from '../../apiClient.js';
+import type { ImConnectionSnapshot, ImProjectSelectionOption, ImTelegramConnectionLogEntry, ImWechatLoginSessionSnapshot } from '../../apiClient.js';
 import type { AppLanguage } from '../workspace/workspaceCopy.js';
 import type { ImApiClient } from './imApiClient.js';
 
@@ -38,7 +38,7 @@ export interface WechatImSettingsSectionProps {
 export function WechatImSettingsSection(props: WechatImSettingsSectionProps) {
   const zh = props.language === 'zh-CN';
   const [projectId, setProjectId] = useState('');
-  const [presetKey, setPresetKey] = useState('zeus_default');
+  const [modelRef, setModelRef] = useState('');
   const [login, setLogin] = useState<ImWechatLoginSessionSnapshot | null>(null);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState(0);
@@ -56,9 +56,9 @@ export function WechatImSettingsSection(props: WechatImSettingsSectionProps) {
   useEffect(() => {
     if (!connection) return;
     setProjectId(connection.projectId);
-    setPresetKey(agentPresetKey(connection.agentPreset));
+    setModelRef('');
     setLogin(null);
-  }, [connection?.id, connection?.projectId, connection?.agentPreset]);
+  }, [connection?.id, connection?.projectId]);
 
   useEffect(() => {
     if (!props.client) return undefined;
@@ -136,8 +136,6 @@ export function WechatImSettingsSection(props: WechatImSettingsSectionProps) {
     return () => window.clearInterval(timer);
   }, [login]);
 
-  const selectedProject = props.options.find((option) => option.id === projectId) ?? null;
-  const presetOptions = selectedProject?.presets ?? [];
   const logsConnectionId = connection?.id;
   const logsQuery = useMemo(() => new CachedQuery(() => (props.client && logsConnectionId ? props.client.loadWechatImConnectionLogs(logsConnectionId) : Promise.resolve([])), 0), [props.client, logsConnectionId]);
   const logsSnapshot = useSyncExternalStore(logsQuery.subscribe, logsQuery.getSnapshot, logsQuery.getSnapshot);
@@ -164,7 +162,7 @@ export function WechatImSettingsSection(props: WechatImSettingsSectionProps) {
     if (!props.client || !projectId) return;
     return execute(
       'create',
-      () => props.client!.createWechatImConnection({ projectId, agentPreset: parseAgentPresetKey(presetKey) }),
+      () => props.client!.createWechatImConnection({ projectId, agentPreset: { kind: 'zeus_default', digitalEmployeeId: null }, modelRef: modelRef || null }),
       (created) => {
         setLogin(created);
         setQrCodeDataUrl(null);
@@ -184,15 +182,14 @@ export function WechatImSettingsSection(props: WechatImSettingsSectionProps) {
     );
   };
 
-  const updatePreset = (value: string): void | Promise<void> => {
+  const updateModel = (value: string): void | Promise<void> => {
     if (!props.client || !connection) return;
     return execute(
       'update',
-      () => props.client!.updateWechatImConnection(connection.id, { expectedRevision: connection.revision, agentPreset: parseAgentPresetKey(value) }),
+      () => props.client!.updateWechatImConnection(connection.id, { expectedRevision: connection.revision, modelRef: value || null }),
       (updated) => {
         props.onConnectionUpdated(updated);
-        setPresetKey(agentPresetKey(updated.agentPreset));
-        setNotice(zh ? '默认智能体配置已更新，将用于之后新建的对话和任务。' : 'The default agent settings have been updated and will apply to new conversations and tasks.');
+        setNotice(zh ? '模型已切换。' : 'Model updated.');
       },
     );
   };
@@ -205,8 +202,7 @@ export function WechatImSettingsSection(props: WechatImSettingsSectionProps) {
       (updated) => {
         props.onConnectionUpdated(updated);
         setProjectId(updated.projectId);
-        setPresetKey(agentPresetKey(updated.agentPreset));
-        setNotice(zh ? '绑定项目已更新，当前会话绑定已解除，默认智能体配置已重置。' : 'The project has been updated, the current conversation binding was cleared, and agent settings were reset.');
+        setNotice(zh ? '绑定项目已更新，当前会话绑定已解除，模型已重置。' : 'The project has been updated, the current conversation binding was cleared, and the model was reset.');
       },
     );
   };
@@ -310,9 +306,9 @@ export function WechatImSettingsSection(props: WechatImSettingsSectionProps) {
                         value={projectId}
                         onChange={(event) => {
                           setProjectId(event.currentTarget.value);
-                          setPresetKey('zeus_default');
+                          setModelRef('');
                         }}
-                        disabled={busy || !props.options.length}
+                        disabled={busy || (!!login && !loginExpired) || !props.options.length}
                       >
                         {!props.options.length ? <option value="">{zh ? '暂无可绑定项目' : 'No projects available'}</option> : null}
                         {props.options.map((option) => (
@@ -325,15 +321,9 @@ export function WechatImSettingsSection(props: WechatImSettingsSectionProps) {
                     </span>
                   </label>
                   <label className="im-form-field">
-                    <span>{zh ? '智能体配置' : 'Agent settings'}</span>
+                    <span>{zh ? '模型' : 'Model'}</span>
                     <span className="im-select-control">
-                      <select value={presetKey} onChange={(event) => setPresetKey(event.currentTarget.value)} disabled={busy || !presetOptions.length}>
-                        {presetOptions.map((preset) => (
-                          <option key={agentPresetKey(preset.ref)} value={agentPresetKey(preset.ref)}>
-                            {preset.name}
-                          </option>
-                        ))}
-                      </select>
+                      <WechatModelSelect key={projectId} projectId={projectId} client={props.client} zh={zh} value={modelRef} disabled={busy || (!!login && !loginExpired)} onChange={setModelRef} />
                       <CaretDown aria-hidden="true" />
                     </span>
                   </label>
@@ -401,7 +391,7 @@ export function WechatImSettingsSection(props: WechatImSettingsSectionProps) {
           zh={zh}
           connection={connection}
           options={props.options}
-          presetKey={presetKey}
+          client={props.client}
           busy={busy}
           action={action}
           error={error}
@@ -410,7 +400,7 @@ export function WechatImSettingsSection(props: WechatImSettingsSectionProps) {
           logsLoading={logsOpen && logsSnapshot.refreshing}
           logsError={logsOpen && logsSnapshot.error ? errorMessage(logsSnapshot.error, zh ? 'zh-CN' : 'en') : null}
           onProjectChange={updateProject}
-          onPresetChange={updatePreset}
+          onModelChange={updateModel}
           onRemoteApprovalChange={updateRemoteApproval}
           onCheck={checkConnection}
           onRemove={removeConnection}
@@ -442,7 +432,7 @@ function WechatConnectionCard(props: {
   zh: boolean;
   connection: ImConnectionSnapshot;
   options: ImProjectSelectionOption[];
-  presetKey: string;
+  client: ImApiClient | null;
   busy: boolean;
   action: WechatAsyncAction;
   error: string | null;
@@ -451,7 +441,7 @@ function WechatConnectionCard(props: {
   logsLoading: boolean;
   logsError: string | null;
   onProjectChange(value: string): void;
-  onPresetChange(value: string): void;
+  onModelChange(value: string): void;
   onRemoteApprovalChange(enabled: boolean): void;
   onCheck(): void;
   onRemove(): void;
@@ -553,7 +543,7 @@ function WechatConnectionCard(props: {
           <Folder aria-hidden="true" />
           <span className="im-setting-copy">
             <strong>{props.zh ? '绑定项目' : 'Project'}</strong>
-            <small>{props.zh ? '用于新对话和新任务；切换项目会解除当前会话绑定并重置智能体配置。' : 'Applies to new conversations and tasks. Changing the project clears the current conversation binding and resets agent settings.'}</small>
+            <small>{props.zh ? '用于新对话和新任务；切换项目会解除当前会话绑定并重置模型。' : 'Applies to new conversations and tasks. Changing the project clears the current conversation binding and resets the model.'}</small>
           </span>
           <span className="im-select-control">
             <select value={props.connection.projectId} onChange={(event) => props.onProjectChange(event.currentTarget.value)} disabled={props.busy || props.options.length <= 1}>
@@ -574,22 +564,11 @@ function WechatConnectionCard(props: {
         <label className="im-setting-row im-preset-row">
           <SlidersHorizontal aria-hidden="true" />
           <span className="im-setting-copy">
-            <strong>{props.zh ? '智能体配置' : 'Agent settings'}</strong>
-            <small>{props.zh ? '用于新对话和新任务；进行中的对话保持原配置。' : 'Applies to new conversations and tasks. Ongoing conversations keep their settings.'}</small>
+            <strong>{props.zh ? '模型' : 'Model'}</strong>
+            <small>{props.zh ? '用于当前对话的下一条普通消息、新对话和新任务。' : 'Applies to the next regular message, new conversations and new tasks.'}</small>
           </span>
           <span className="im-select-control">
-            <select value={props.presetKey} onChange={(event) => props.onPresetChange(event.currentTarget.value)} disabled={props.busy || !project?.presets.length}>
-              {!project?.presets.some((preset) => agentPresetKey(preset.ref) === props.presetKey) ? (
-                <option value={props.presetKey} disabled>
-                  {props.connection.agentPresetName}
-                </option>
-              ) : null}
-              {project?.presets.map((preset) => (
-                <option key={agentPresetKey(preset.ref)} value={agentPresetKey(preset.ref)}>
-                  {preset.name}
-                </option>
-              ))}
-            </select>
+            <WechatModelSelect key={props.connection.projectId} projectId={props.connection.projectId} client={props.client} zh={props.zh} value={props.connection.modelRef ?? ''} disabled={props.busy} onChange={props.onModelChange} />
             <CaretDown aria-hidden="true" />
           </span>
         </label>
@@ -656,12 +635,58 @@ function WechatConnectionCard(props: {
   );
 }
 
-function agentPresetKey(ref: ImAgentPresetRef): string {
-  return ref.kind === 'zeus_default' ? 'zeus_default' : `digital_employee:${ref.digitalEmployeeId}`;
-}
-
-function parseAgentPresetKey(value: string): ImAgentPresetRef {
-  return value === 'zeus_default' ? { kind: 'zeus_default', digitalEmployeeId: null } : { kind: 'digital_employee', digitalEmployeeId: value.replace(/^digital_employee:/, '') };
+function WechatModelSelect(props: { client: ImApiClient | null; projectId: string; zh: boolean; value: string; disabled: boolean; onChange(value: string): void }) {
+  const { client, projectId, zh, value } = props;
+  const [options, setOptions] = useState<Awaited<ReturnType<ImApiClient['loadWechatModels']>> | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!client || !projectId) return;
+    let active = true;
+    void client.loadWechatModels(projectId).then(
+      (result) => {
+        if (active) setOptions(result);
+      },
+      () => {
+        if (active) setFailed(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [client, projectId]);
+  const models = options?.models ?? [];
+  const current = models.some((model) => model.ref === value);
+  const preferred = models.find((model) => model.ref === options?.preferredModel);
+  return (
+    <select value={value} disabled={props.disabled || !models.length} onChange={(event) => props.onChange(event.currentTarget.value)}>
+      <option value="">
+        {failed
+          ? zh
+            ? '模型加载失败'
+            : 'Could not load models'
+          : !projectId || (options && !models.length)
+            ? zh
+              ? '暂无可用模型'
+              : 'No available models'
+            : !options
+              ? zh
+                ? '正在加载模型…'
+                : 'Loading models…'
+              : (zh ? 'Astra 默认模型' : 'Astra default') + (preferred ? ` · ${preferred.name}` : '')}
+      </option>
+      {value && !current ? (
+        <option value={value} disabled>
+          {value}
+          {options ? (zh ? '（不可用）' : ' (unavailable)') : ''}
+        </option>
+      ) : null}
+      {models.map((model) => (
+        <option key={model.ref} value={model.ref}>
+          {model.name} · {model.sourceName}
+        </option>
+      ))}
+    </select>
+  );
 }
 
 function formatCountdown(seconds: number): string {

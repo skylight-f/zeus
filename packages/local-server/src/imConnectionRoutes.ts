@@ -7,12 +7,14 @@ import { telegramChildOperation, TelegramCommandApplication, telegramCommandHttp
 interface CreateWechatConnectionInput {
   projectId?: unknown;
   agentPreset?: unknown;
+  modelRef?: unknown;
 }
 
 interface UpdateConnectionInput {
   expectedRevision?: unknown;
   projectId?: unknown;
   agentPreset?: unknown;
+  modelRef?: unknown;
   remoteApprovalEnabled?: unknown;
 }
 
@@ -28,18 +30,27 @@ export function registerImConnectionRoutes(options: { server: FastifyInstance; a
   });
   server.get('/api/im/options', async () => wechatService.selectionOptions());
 
+  server.get('/api/im/wechat/models', async (request: FastifyRequest<{ Querystring: { projectId?: unknown } }>, reply) => {
+    try {
+      return await wechatService.modelOptions(requiredIdentity(request.query.projectId, 'projectId'));
+    } catch (error) {
+      return sendError(reply, error, options.redactSensitiveText);
+    }
+  });
+
   server.post('/api/im/wechat/connections', async (request: FastifyRequest<{ Body: TelegramCommandRequest<CreateWechatConnectionInput> }>, reply) => {
     try {
       const parsed = application.parse<CreateWechatConnectionInput>({ value: request.body, commandType: telegramCommandTypes.imWechatConnectionCreate, scopeId: 'im.wechat.connections' });
-      assertOnlyKeys(parsed.input, ['agentPreset', 'projectId']);
+      assertOnlyKeys(parsed.input, ['agentPreset', 'modelRef', 'projectId']);
       const projectId = requiredIdentity(parsed.input.projectId, 'projectId');
+      const modelRef = parsed.input.modelRef == null ? parsed.input.modelRef : requiredIdentity(parsed.input.modelRef, 'modelRef');
       const agentPreset = parseAgentPreset(parsed.input.agentPreset);
       const execution = await application.executeExternal({
         parsed,
         destinationId: 'im-wechat-connection-create',
         resourceId: stableIdentity('im_wechat_login', parsed.operationIdentity),
         children: [telegramChildOperation(parsed.operationIdentity, 'wechat_qrcode_fetch')],
-        invoke: () => wechatService.startLogin({ projectId, agentPreset, operationIdentity: parsed.operationIdentity }),
+        invoke: () => wechatService.startLogin({ projectId, agentPreset, modelRef, operationIdentity: parsed.operationIdentity }),
       });
       return reply.code(201).send(execution.result);
     } catch (error) {
@@ -69,19 +80,26 @@ export function registerImConnectionRoutes(options: { server: FastifyInstance; a
   server.patch('/api/im/wechat/connections/:connectionId', async (request: FastifyRequest<{ Params: ConnectionParams; Body: TelegramCommandRequest<UpdateConnectionInput> }>, reply) => {
     try {
       const parsed = application.parse<UpdateConnectionInput>({ value: request.body, commandType: telegramCommandTypes.imWechatConnectionUpdate, scopeId: `im.connection.${request.params.connectionId}` });
-      assertOnlyKeys(parsed.input, ['agentPreset', 'expectedRevision', 'projectId', 'remoteApprovalEnabled']);
+      assertOnlyKeys(parsed.input, ['agentPreset', 'modelRef', 'expectedRevision', 'projectId', 'remoteApprovalEnabled']);
       const expectedRevision = requiredRevision(parsed.input.expectedRevision);
       const projectId = parsed.input.projectId === undefined ? undefined : requiredIdentity(parsed.input.projectId, 'projectId');
+      const modelRef = parsed.input.modelRef == null ? parsed.input.modelRef : requiredIdentity(parsed.input.modelRef, 'modelRef');
       const agentPreset = parsed.input.agentPreset === undefined ? undefined : parseAgentPreset(parsed.input.agentPreset);
       const remoteApprovalEnabled = parsed.input.remoteApprovalEnabled === undefined ? undefined : requiredBoolean(parsed.input.remoteApprovalEnabled, 'remoteApprovalEnabled');
-      if (!projectId && !agentPreset && remoteApprovalEnabled === undefined) throw routeError('ASTRA_IM_CONNECTION_UPDATE_EMPTY', '没有可更新的连接配置。', 400);
+      if (!projectId && !agentPreset && modelRef === undefined && remoteApprovalEnabled === undefined) throw routeError('ASTRA_IM_CONNECTION_UPDATE_EMPTY', '没有可更新的连接配置。', 400);
       const execution = await application.executeExternal({
         parsed,
         destinationId: 'im-wechat-connection-update',
         resourceId: request.params.connectionId,
         children: [telegramChildOperation(parsed.operationIdentity, 'connection_config_update')],
         invoke: () =>
-          wechatService.update(request.params.connectionId, { expectedRevision, ...(projectId ? { projectId } : {}), ...(agentPreset ? { agentPreset } : {}), ...(remoteApprovalEnabled === undefined ? {} : { remoteApprovalEnabled }) }),
+          wechatService.update(request.params.connectionId, {
+            expectedRevision,
+            modelRef,
+            ...(projectId ? { projectId } : {}),
+            ...(agentPreset ? { agentPreset } : {}),
+            ...(remoteApprovalEnabled === undefined ? {} : { remoteApprovalEnabled }),
+          }),
       });
       return execution.result;
     } catch (error) {

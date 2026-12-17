@@ -10,12 +10,9 @@ export type {
   UpdateTelegramImConnectionInput,
 } from '@astra/shared';
 
-import type { ImAgentPresetRef } from '@astra/shared';
-
 export interface ImProjectSelectionOption {
   id: string;
   name: string;
-  presets: Array<{ ref: ImAgentPresetRef; name: string }>;
 }
 
 export interface SecurityResetResult {

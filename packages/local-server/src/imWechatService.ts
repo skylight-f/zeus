@@ -86,6 +86,8 @@ interface WechatLoginSession {
   expiresAt: number;
   projectId: string;
   agentPreset: ImAgentPresetRef;
+  modelRef: string | null;
+  modelAgentKind: ImModelAgentKind | null;
   operationIdentity: string;
   createdAt: number;
   controller?: AbortController;
@@ -205,29 +207,31 @@ export class ImWechatService {
     };
   }
 
-  selectionOptions(): Array<{ id: string; name: string; presets: Array<{ ref: ImAgentPresetRef; name: string }> }> {
-    return this.options.projects.list().map((project) => ({
-      id: project.id,
-      name: project.name,
-      presets: [
-        { ref: { kind: 'zeus_default', digitalEmployeeId: null }, name: this.text('使用 Astra 默认配置', 'Use Astra defaults') },
-        ...this.options.digitalEmployees
-          .listSelectableByProject(project.id)
-          .filter((employee) => employee.enabled)
-          .map((employee) => ({ ref: { kind: 'digital_employee' as const, digitalEmployeeId: employee.id }, name: employee.name })),
-      ],
-    }));
+  selectionOptions() {
+    return this.options.projects.list().map(({ id, name }) => ({ id, name }));
+  }
+
+  modelOptions(projectId: string) {
+    return this.options.operations.readModelOptions(projectId);
+  }
+
+  private async resolveModel(projectId: string, ref: string | null | undefined) {
+    const { models, preferredModel } = await this.modelOptions(projectId);
+    const model = models.find((item) => item.ref === (ref ?? preferredModel));
+    if (ref && !model) throw imError('ASTRA_IM_MODEL_UNAVAILABLE', '所选模型已不可用，请刷新后重新选择。', 409);
+    return { modelRef: model?.ref ?? null, modelAgentKind: model?.agentKind ?? null };
   }
 
   loginStatus(): { login: ImWechatLoginSessionSnapshot | null } {
     return { login: this.loginSession ? this.toLoginSnapshot(this.loginSession) : null };
   }
 
-  async startLogin(input: { projectId: string; agentPreset: ImAgentPresetRef; operationIdentity: string }): Promise<ImWechatLoginSessionSnapshot> {
+  async startLogin(input: { projectId: string; agentPreset: ImAgentPresetRef; modelRef?: string | null; operationIdentity: string }): Promise<ImWechatLoginSessionSnapshot> {
     if (this.options.repository.getConnectionByChannel('wechat')) throw imError('ASTRA_IM_CONNECTION_EXISTS', '微信已有接入；请先移除现有连接。', 409);
     const project = this.options.projects.getById(input.projectId);
     if (!project) throw imError('ASTRA_IM_PROJECT_NOT_FOUND', '所选 Astra 项目不存在或不可用。', 404);
     const agentPreset = this.bindPreset(project.id, input.agentPreset);
+    const model = await this.resolveModel(project.id, input.modelRef);
     this.cancelLogin();
     let qr: { qrcode: string; qrUrl: string };
     try {
@@ -246,6 +250,7 @@ export class ImWechatService {
       expiresAt: now.getTime() + wechatLoginLifetimeMs,
       projectId: project.id,
       agentPreset,
+      ...model,
       operationIdentity: input.operationIdentity,
       createdAt: now.getTime(),
       controller: new AbortController(),
@@ -350,6 +355,8 @@ export class ImWechatService {
         channelId: 'wechat',
         projectId: session.projectId,
         agentPreset: session.agentPreset,
+        modelRef: session.modelRef,
+        modelAgentKind: session.modelAgentKind,
         botId: status.ilinkBotId,
         botUsername: status.ilinkBotId,
         botDisplayName: this.text('微信机器人', 'WeChat bot'),
@@ -422,20 +429,19 @@ export class ImWechatService {
     }
   }
 
-  async update(
-    connectionId: string,
-    input: { expectedRevision: number; projectId?: string; agentPreset?: ImAgentPresetRef; modelRef?: string | null; modelAgentKind?: ImModelAgentKind | null; remoteApprovalEnabled?: boolean },
-  ): Promise<ImConnectionSnapshot> {
+  async update(connectionId: string, input: { expectedRevision: number; projectId?: string; agentPreset?: ImAgentPresetRef; modelRef?: string | null; remoteApprovalEnabled?: boolean }): Promise<ImConnectionSnapshot> {
     const connection = this.requireConnection(connectionId);
     const projectId = input.projectId ?? connection.projectId;
     const project = this.options.projects.getById(projectId);
     if (!project) throw imError('ASTRA_IM_PROJECT_NOT_FOUND', '所选 Astra 项目不存在或不可用。', 404);
     const projectChanged = projectId !== connection.projectId;
-    const modelChanged = input.modelRef !== undefined || input.modelAgentKind !== undefined;
+    const modelChanged = input.modelRef !== undefined;
+    const model = modelChanged || projectChanged ? await this.resolveModel(projectId, input.modelRef) : undefined;
     const requestedPreset = input.agentPreset ?? (projectChanged ? ({ kind: 'zeus_default', digitalEmployeeId: null } satisfies ImAgentPresetRef) : undefined);
     const agentPreset = requestedPreset ? this.bindPreset(projectId, requestedPreset) : undefined;
     const updated = this.options.repository.updateConnectionConfig(connectionId, {
       ...input,
+      ...model,
       ...(projectId !== connection.projectId ? { projectId } : {}),
       ...(agentPreset ? { agentPreset } : {}),
       now: this.nowIso(),
@@ -768,7 +774,7 @@ export class ImWechatService {
   }
 
   private async switchModel(connection: ImConnectionRecord, endpoint: ImTrustedEndpointRecord, model: ImModelOption | null, operationIdentity: string, restoreDefault: boolean): Promise<void> {
-    await this.update(connection.id, { expectedRevision: connection.revision, modelRef: model?.ref ?? null, modelAgentKind: model?.agentKind ?? null });
+    await this.update(connection.id, { expectedRevision: connection.revision, modelRef: model?.ref ?? null });
     this.pendingTextActions.delete(endpoint.id);
     const label = model ? this.modelLabel(model) : this.text('Astra 默认模型', 'Astra default model');
     await this.sendTracked(
@@ -1722,6 +1728,7 @@ export class ImWechatService {
       projectName: project.name,
       agentPreset: record.agentPreset,
       agentPresetName: presetName,
+      modelRef: record.modelRef,
       remoteApprovalEnabled: record.remoteApprovalEnabled,
       state: record.state,
       bot: { idMasked: maskProviderId(record.botId), username: record.botUsername, displayName: record.botDisplayName },

@@ -13,6 +13,7 @@ import { buildImCommandRequest, imClientCommandTypes } from './imCommandClient.j
 
 export interface ImApiClient {
   loadImSettings: () => Promise<ImSettingsSnapshot>;
+  loadWechatModels: (projectId: string) => Promise<{ preferredModel: string | null; models: Array<{ ref: string; name: string; sourceName: string }> }>;
   loadImOptions: () => Promise<ImProjectSelectionOption[]>;
   createWechatImConnection: (input: CreateWechatImConnectionInput) => Promise<ImWechatLoginSessionSnapshot>;
   loadWechatImLogin: () => Promise<{ login: ImWechatLoginSessionSnapshot | null }>;
@@ -38,6 +39,7 @@ export function createImApiClient(transport: LocalApiTransport): ImApiClient {
 
   return {
     loadImSettings: () => transport.request('/api/im/settings'),
+    loadWechatModels: (projectId) => transport.request(`/api/im/wechat/models?projectId=${encodeURIComponent(projectId)}`),
     loadImOptions: () => transport.request('/api/im/options'),
     createWechatImConnection: (value) =>
       command({ commandType: imClientCommandTypes.imWechatConnectionCreate, scopeId: 'im.wechat.connections', operationPrefix: 'im_wechat_connection_create', value, method: 'POST', path: '/api/im/wechat/connections' }),

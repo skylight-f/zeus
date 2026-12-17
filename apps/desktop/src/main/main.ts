@@ -54,7 +54,7 @@ import { createSystemNotificationBridge, type SystemNotificationBridge } from '.
 import { openLocalLogDirectory } from './localLogDirectory.js';
 import { openExternalHttpsUrl, openThirdPartyTaskExternally } from './externalOpen.js';
 import { readSessionViewCache, writeSessionViewCache } from './sessionViewCache.js';
-import { analyzeDataStorage, applyDataStorageCleanup, getDatabaseCompactionStatus, planDataStorageCleanup, requestDatabaseCompaction } from './dataStorageMaintenance.js';
+import { analyzeDataStorage, applyDataStorageCleanup, cleanupObsoleteUpdateDownloads, getDatabaseCompactionStatus, planDataStorageCleanup, requestDatabaseCompaction } from './dataStorageMaintenance.js';
 import type { ZentaoExtractServices } from './zentaoTaskExtract.js';
 import { extractThirdPartyTaskInfo, openThirdPartyTaskLogin } from './thirdPartyTaskExtract.js';
 import { defaultMainWindowSize, findSavedWindowDisplay, minimumMainWindowSize, type PersistedMainWindowState, readPersistedMainWindowState, type ResolvedMainWindowState, resolveMainWindowState } from './windowState.js';
@@ -3201,7 +3201,7 @@ function setupIpc(): void {
   ipcMain.handle('astra:data-storage:cleanup-plan', (event) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedAstraRendererWindow(requestingWindow)) throw new Error('存储清理计划请求来自不受信任的 Astra 窗口。');
-    return planDataStorageCleanup(activeAstraDataLayout());
+    return planDataStorageCleanup(activeAstraDataLayout(), desktopDisplayVersion());
   });
   ipcMain.handle('astra:data-storage:compaction-status', (event) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
@@ -3216,7 +3216,7 @@ function setupIpc(): void {
       if (typeof input.token !== 'string' || !input.token) throw new Error('清理确认令牌无效，请重新分析。');
       const paths = Array.isArray(input.paths) ? input.paths.filter((path): path is string => typeof path === 'string') : undefined;
       await command.markWriteStarted();
-      return applyDataStorageCleanup(activeAstraDataLayout(), input.token, paths);
+      return applyDataStorageCleanup(activeAstraDataLayout(), input.token, paths, desktopDisplayVersion());
     });
   });
   ipcMain.handle('astra:data-storage:compact-request', async (event, request: MainCommandRequest) => {
@@ -4220,6 +4220,10 @@ async function initializeApplication(): Promise<void> {
       throw dataRootPreparationError;
     }
     const dataLayout = activeAstraDataLayout();
+    if (!readOnlyValidationDescriptor) {
+      // 更新后旧版本缓存不再需要：只保留最新版本，低于当前版本的直接清理。
+      void cleanupObsoleteUpdateDownloads(dataLayout, desktopDisplayVersion()).catch((error: unknown) => console.warn('自动清理旧更新包失败，已保留数据。', error));
+    }
     const userDataPath = dataLayout.root;
     const browserAttachmentRoot = dataLayout.browserComments;
     const conversationAttachmentRoot = dataLayout.conversationAttachments;
