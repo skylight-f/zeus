@@ -1,0 +1,4 @@
+#!/bin/sh
+# 提交前自动格式化暂存区文件，避免未格式化的代码流入提交和发版流程。
+set -e
+node scripts/format-staged.mjs

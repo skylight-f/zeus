@@ -80,14 +80,10 @@ export function createMessageAssistantApiClient(transport: LocalApiTransport): M
     removeDraftImage: (id, profile, imageId) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/draft-images/remove', jsonRequest('POST', { profile, imageId })),
     loadMessageHistory: (id, before) => transport.request(base + '/threads/' + encodeURIComponent(id) + (before ? '?before=' + before : '')),
     searchMessageContacts: (query, profile, signal) => transport.request(base + '/contacts?query=' + encodeURIComponent(query) + '&profile=' + encodeURIComponent(profile), { signal }),
-    listMessageContactFriends: (profile, cursor, signal) =>
-      transport.request(base + '/contacts/friends?profile=' + encodeURIComponent(profile) + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), { signal }),
-    listMessageDepartments: (profile, parentId, signal) =>
-      transport.request(base + '/contacts/departments?profile=' + encodeURIComponent(profile) + '&parent=' + encodeURIComponent(parentId), { signal }),
-    listMessageDepartmentMembers: (profile, deptId, signal) =>
-      transport.request(base + '/contacts/department-members?profile=' + encodeURIComponent(profile) + '&dept=' + encodeURIComponent(deptId), { signal }),
-    resolveMessageContact: (profile, userId, name, signal) =>
-      transport.request(base + '/contacts/resolve?profile=' + encodeURIComponent(profile) + '&userId=' + encodeURIComponent(userId) + '&name=' + encodeURIComponent(name), { signal }),
+    listMessageContactFriends: (profile, cursor, signal) => transport.request(base + '/contacts/friends?profile=' + encodeURIComponent(profile) + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), { signal }),
+    listMessageDepartments: (profile, parentId, signal) => transport.request(base + '/contacts/departments?profile=' + encodeURIComponent(profile) + '&parent=' + encodeURIComponent(parentId), { signal }),
+    listMessageDepartmentMembers: (profile, deptId, signal) => transport.request(base + '/contacts/department-members?profile=' + encodeURIComponent(profile) + '&dept=' + encodeURIComponent(deptId), { signal }),
+    resolveMessageContact: (profile, userId, name, signal) => transport.request(base + '/contacts/resolve?profile=' + encodeURIComponent(profile) + '&userId=' + encodeURIComponent(userId) + '&name=' + encodeURIComponent(name), { signal }),
     resolveMessageRecipient: (id, profile, sequence, signal) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/recipient?profile=' + encodeURIComponent(profile) + '&sequence=' + sequence, { signal }),
     createOutboundThread: (profile, contact, draft) => transport.request(base + '/threads/outbound', jsonRequest('POST', { profile, contact, draft })),
     addInboxMessage: (input) => transport.request(base + '/messages', jsonRequest('POST', input)),

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
     "dev": "pnpm --filter @astra/desktop dev",
     "qa:browser": "pnpm --filter @astra/desktop exec vite --host 127.0.0.1 --port 4179 --strictPort",
     "lint": "eslint .",
