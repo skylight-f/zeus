@@ -966,7 +966,7 @@ export class ImWechatService {
         const latestSequence = this.options.operations.latestConversationOutputSequence({ projectId: connection.projectId, conversationId: conversation.id });
         if (latestSequence) this.options.repository.setDeliveryCursor(connection.id, conversation.id, latestSequence, this.nowIso());
       }
-      this.options.repository.setBinding({ connectionId: connection.id, endpointId: endpoint.id, conversationId: conversation.id, taskId: conversation.taskId, now: this.nowIso() });
+      this.options.repository.setBinding({ connectionId: connection.id, endpointId: endpoint.id, conversationId: conversation.id, taskId: conversation.workItemId, now: this.nowIso() });
       this.pendingTextActions.delete(endpoint.id);
       await this.sendTracked(connection, endpoint.providerChatId, this.text(`已切换到“${conversation.title}”。`, `Switched to “${conversation.title}”.`), `${operationIdentity}:switched`);
       return;
@@ -1143,7 +1143,7 @@ export class ImWechatService {
     this.pendingTextActions.set(endpoint.id, { kind: 'conversation_switch', conversationIds: conversations.map((conversation) => conversation.id), createdAt: Date.now() });
     const lines = conversations.map((conversation, index) => {
       const title = compactConversationTitle(this.options.language?.() ?? 'zh-CN', conversation.title);
-      const kind = conversation.taskId ? this.text('任务', 'Task') : this.text('项目', 'Project');
+      const kind = conversation.workItemId ? this.text('任务', 'Task') : this.text('项目', 'Project');
       return `${index + 1}. ${conversation.id === currentConversationId ? this.text('当前 · ', 'Current · ') : ''}${title} · ${kind}`;
     });
     await this.sendTracked(connection, endpoint.providerChatId, [this.text('选择要继续的对话，回复序号即可：', 'Select a conversation to continue by replying with its number:'), '', ...lines].join('\n'), `${operationIdentity}:list`);
@@ -1153,7 +1153,7 @@ export class ImWechatService {
     const projectName = this.options.projects.getById(connection.projectId)?.name ?? connection.projectId;
     const binding = this.options.repository.getBinding(connection.id, endpoint.id);
     const conversation = binding ? this.options.operations.listConversations(connection.projectId).find((candidate) => candidate.id === binding.conversationId && !candidate.archived) : undefined;
-    const currentTask = conversation?.taskId ? this.options.operations.getTask(conversation.taskId) : undefined;
+    const currentTask = conversation?.workItemId ? this.options.operations.getTask(conversation.workItemId) : undefined;
     return [
       ...(notice ? [`✓ ${notice}`, ''] : []),
       this.text('Astra 已连接', 'Astra connected'),
@@ -1738,7 +1738,7 @@ export class ImWechatService {
     const current = this.options.repository.getBinding(connection.id, endpoint.id);
     const conversation = current ? this.options.operations.listConversations(connection.projectId).find((candidate) => candidate.id === current.conversationId && !candidate.archived) : undefined;
     if (!conversation) throw imError('ASTRA_IM_CONVERSATION_UNAVAILABLE', '当前没有可用的绑定会话。请先推送到新会话，或用 /conversations 选择历史会话。', 409);
-    if (conversation.taskId !== task.id) throw imError('ASTRA_IM_TASK_CONVERSATION_MISMATCH', '当前会话不属于该任务。请使用 /task push 发送到新对话。', 409);
+    if (conversation.workItemId !== task.id) throw imError('ASTRA_IM_TASK_CONVERSATION_MISMATCH', '当前会话不属于该任务。请使用 /task push 发送到新对话。', 409);
     return this.pushTaskToExistingConversation(connection, endpoint, task, conversation.id, operationIdentity, content);
   }
 
@@ -1752,7 +1752,7 @@ export class ImWechatService {
   ): Promise<AstraTaskRecord> {
     const conversation = this.options.operations
       .listConversations(connection.projectId)
-      .find((candidate) => candidate.id === conversationId && candidate.projectId === connection.projectId && candidate.taskId === task.id && !candidate.archived);
+      .find((candidate) => candidate.id === conversationId && candidate.projectId === connection.projectId && candidate.workItemId === task.id && !candidate.archived);
     if (!conversation) throw imError('ASTRA_IM_TASK_CONVERSATION_UNAVAILABLE', '所选会话已不可用或不属于该任务。', 409);
     await this.options.operations.sendConversationMessage({
       projectId: connection.projectId,
@@ -1765,7 +1765,7 @@ export class ImWechatService {
     });
     const latestTaskEvent = this.options.operations.readTaskNotifications({ projectId: connection.projectId, taskId: task.id, afterSequence: 0 }).at(-1);
     this.options.repository.setDeliveryCursor(connection.id, `task:${task.id}`, latestTaskEvent?.sequence ?? 0, this.nowIso());
-    this.options.repository.setBinding({ connectionId: connection.id, endpointId: endpoint.id, conversationId: conversation.id, taskId: conversation.taskId, now: this.nowIso() });
+    this.options.repository.setBinding({ connectionId: connection.id, endpointId: endpoint.id, conversationId: conversation.id, taskId: conversation.workItemId, now: this.nowIso() });
     return this.options.operations.getTask(task.id) ?? task;
   }
 

@@ -244,7 +244,7 @@ async function resolveResponse(input: {
       return dynamicToolResponse(input.event, contentItems, !result.isError);
     }
     if (!input.options.toolBroker) throw dynamicToolError('ASTRA_NATIVE_AUTOMATION_UNAVAILABLE', 'The Astra native automation host is unavailable.');
-    if (!input.tool || (input.namespace !== 'zeus_browser' && input.namespace !== 'zeus_computer' && input.namespace !== 'zeus_work' && input.namespace !== 'zeus_conversation' && input.namespace !== 'zeus_automation')) {
+    if (!input.tool || (input.namespace !== 'zeus_browser' && input.namespace !== 'astra_computer' && input.namespace !== 'zeus_work' && input.namespace !== 'zeus_conversation' && input.namespace !== 'zeus_automation')) {
       throw dynamicToolError('ASTRA_NATIVE_TOOL_UNSUPPORTED', 'The requested dynamic tool is not owned by a Astra native automation namespace.');
     }
     const permissionContext = input.options.pluginContext(input.conversation.id);

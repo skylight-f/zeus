@@ -11,10 +11,14 @@ export function nativeActivityTool(payload: Record<string, unknown>): { kind: 'b
   /** 原生协议使用 namespace/tool，Pi 使用注册后的完整名称。 */
   const name = String(payload.toolName ?? payload.name ?? payload.tool ?? '');
   /** 只识别准确命名空间，插件或正文里的同名词不能冒充原生操作。 */
-  const match = name.match(/^(?:functions\.)?astra_(browser|computer)(?:__|[._])([a-z_]+)$/u);
+  /** ACP MCP 客户端会补 `mcp__<server>__` 或 `mcp_<server>_` 前缀，原生工具名仍按准确身份识别。 */
+  const normalized = name.replace(/^mcp__[A-Za-z0-9_-]+__/u, '').replace(/^mcp_[A-Za-z0-9-]+_(?=(?:functions\.)?(?:astra|zeus)_)/u, '');
+  const match = normalized.match(/^(?:functions\.)?(?:astra|zeus)_(browser|computer)(?:__|[._])([a-z_]+)$/u);
   if (match) return { kind: match[1] as 'browser' | 'computer', method: match[2]! };
-  if (payload.namespace === 'zeus_browser' || payload.namespace === 'zeus_computer') {
-    return { kind: payload.namespace === 'zeus_browser' ? 'browser' : 'computer', method: name };
+  const namespace = String(payload.namespace ?? '');
+  const namespaceMatch = /^(astra|zeus)_(browser|computer)$/u.exec(namespace);
+  if (namespaceMatch) {
+    return { kind: namespaceMatch[2] as 'browser' | 'computer', method: name };
   }
   return null;
 }

@@ -46,6 +46,7 @@ import {
 import type { NativeConversationChoice } from '../../session/sessionTypes.js';
 import { conversationDisplayTitle } from '../../session/conversationDisplayTitle.js';
 import { type AppLanguage } from './workspaceCopy.js';
+import type { AppShellSettings } from '../settings/settingsContracts.js';
 import { Button } from '../../ui/Button.js';
 import { AstraSelect } from '../../AstraSelect.js';
 import { ModalPortal } from '../../ui/ModalPortal.js';
@@ -838,6 +839,7 @@ export function SidebarNav(props: {
   conversationStates: Record<string, ConversationTreeRuntimeState>;
   automaticUpdateIndicator: AutomaticUpdateIndicatorState | null;
   appLanguage: AppLanguage;
+  appearance: AppShellSettings['appearance'];
   canCreateProject: boolean;
   createProjectBusy: boolean;
   onCreateProject: () => void;
@@ -849,13 +851,13 @@ export function SidebarNav(props: {
   onBatchConversations?: (items: readonly NativeConversationChoice[], action: 'archive' | 'delete') => Promise<void>;
   onArchiveConversation?: (conversation: NativeConversationChoice) => Promise<void>;
   /** 在需求分组头直接发起该需求的新会话。 */
-  onStartTaskConversation?: (taskId: string) => void;
+  onStartWorkItemConversation?: (workItemId: string) => void;
   /** 会话行使用既有任务完成流程。 */
   onCompleteTask?: (taskId: string) => Promise<void>;
   /** 只在真实会话客户端就绪时提供重命名能力。 */
   onRenameConversation?: (conversation: NativeConversationChoice, title: string) => Promise<void>;
   /** 调整会话所属需求或移出需求。 */
-  onAssignRequirement?: (conversation: NativeConversationChoice, requirementId: string | null) => Promise<void>;
+  onAssignWorkItem?: (conversation: NativeConversationChoice, workItemId: string | null) => Promise<void>;
   /** 只在真实会话客户端就绪时提供彻底删除能力。 */
   onDeleteConversation?: (conversation: NativeConversationChoice) => Promise<void>;
   onOpenAutomaticUpdate: () => void;
@@ -1192,14 +1194,15 @@ export function SidebarNav(props: {
         conversationStates={props.conversationStates}
         onSelectConversation={props.onSelectConversation}
         onPrepareConversation={props.onPrepareConversation}
-        onStartTaskConversation={props.onStartTaskConversation}
+        onStartWorkItemConversation={props.onStartWorkItemConversation}
         onBatchConversations={props.onBatchConversations}
         onArchiveConversation={props.onArchiveConversation}
         onCompleteTask={props.onCompleteTask}
         onRenameConversation={props.onRenameConversation}
-        onAssignRequirement={props.onAssignRequirement}
+        onAssignWorkItem={props.onAssignWorkItem}
         onDeleteConversation={props.onDeleteConversation}
         language={props.appLanguage}
+        appearance={props.appearance}
         compactProjectLabel
         query={conversationSearchQuery}
         showEmptyState={scopeToCurrentProject}

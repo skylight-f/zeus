@@ -1,5 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { jenkinsSecretAccount, parseJenkinsInstanceBaseUrl, userFacingErrorCause, type JenkinsInstanceRecord, type JenkinsInstanceVerifyResult, type SaveJenkinsInstanceRequest } from '@astra/shared';
+import {
+  jenkinsSecretAccount,
+  parseJenkinsInstanceBaseUrl,
+  userFacingErrorCause,
+  type JenkinsInstanceRecord,
+  type JenkinsInstanceVerifyResult,
+  type JenkinsJobParameterDefinition,
+  type JenkinsJobParameterSchema,
+  type SaveJenkinsInstanceRequest,
+} from '@astra/shared';
 import type { SettingRepository } from '@astra/storage';
 import type { SecretStore } from './securityCore.js';
 
@@ -29,6 +38,8 @@ export interface JenkinsCredentialService {
   verify(id: string): Promise<JenkinsInstanceVerifyResult>;
   /** 仅供内置 Jenkins 命令读取；API Token 通过运行环境注入并在日志中脱敏。 */
   resolveCommandConnection(selector?: string): Promise<JenkinsCommandConnection>;
+  /** 根据 Jenkins 页面链接读取 Job 的构建参数定义与可选值；凭据只在服务端使用。 */
+  inspectJobParameters(jobUrl: string): Promise<JenkinsJobParameterSchema>;
 }
 
 /** Jenkins 实例元数据进 SQLite settings，API Token 只进 SecretStore。 */
@@ -244,7 +255,128 @@ export function createJenkinsCredentialService(options: { settings: SettingRepos
       if (record.account && !token) throw serviceError('ASTRA_JENKINS_CREDENTIALS_MISSING', `Jenkins 实例 ${record.baseUrl} 尚未保存 API Token，请先在 设置 → 第三方接入 中配置。`, 400);
       return { instanceId: record.id, baseUrl: record.baseUrl, account: record.account, token: record.account ? token : '' };
     },
+    async inspectJobParameters(jobUrl) {
+      const parsed = parseJenkinsJobUrl(jobUrl);
+      const record = readStored()
+        .filter((candidate) => {
+          try {
+            const base = new URL(candidate.baseUrl);
+            if (base.origin !== parsed.url.origin) return false;
+            const basePath = base.pathname.replace(/\/+$/u, '');
+            return basePath === '' || parsed.url.pathname === basePath || parsed.url.pathname.startsWith(`${basePath}/`);
+          } catch {
+            return false;
+          }
+        })
+        .sort((left, right) => right.baseUrl.length - left.baseUrl.length)[0];
+      if (!record) throw serviceError('ASTRA_JENKINS_INSTANCE_NOT_FOUND', '未找到与该链接匹配的已保存 Jenkins 实例，请先在 设置 → 第三方接入 中保存该地址的实例。', 404);
+      const token = (await options.secretStore.getSecret(jenkinsSecretAccount(record.id))) ?? '';
+      if (record.account && !token) throw serviceError('ASTRA_JENKINS_CREDENTIALS_MISSING', `Jenkins 实例 ${record.baseUrl} 尚未保存 API Token，请先在 设置 → 第三方接入 中配置。`, 400);
+      const jobPath = parsed.names.map((name) => `job/${encodeURIComponent(name)}`).join('/');
+      const jobBaseUrl = `${record.baseUrl}/${jobPath}`;
+      const headers: Record<string, string> = { Accept: 'application/json' };
+      if (record.account && token) headers.Authorization = `Basic ${Buffer.from(`${record.account}:${token}`, 'utf8').toString('base64')}`;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), jenkinsVerifyTimeoutMs);
+      try {
+        const response = await fetcher(`${jobBaseUrl}/api/json?tree=property[parameterDefinitions[*]]`, { headers, signal: controller.signal });
+        if (response.status === 401 || response.status === 403) throw serviceError('ASTRA_JENKINS_AUTH_FAILED', 'Jenkins 拒绝了访问，请检查该实例的用户名、API Token 和 Job 读取权限。', 403);
+        if (response.status === 404) throw serviceError('ASTRA_JENKINS_JOB_NOT_FOUND', `Jenkins 中未找到 Job「${parsed.names.join('/')}」，请检查链接是否正确。`, 404);
+        if (!response.ok) throw serviceError('ASTRA_JENKINS_JOB_PARAMETERS_FAILED', `读取 Jenkins 构建参数失败，HTTP ${response.status}。`, 502);
+        const payload = (await response.json().catch(() => null)) as unknown;
+        if (!isRecord(payload)) throw serviceError('ASTRA_JENKINS_JOB_PARAMETERS_FAILED', 'Jenkins 返回了无法解析的 Job 信息。', 502);
+        const properties = Array.isArray(payload.property) ? payload.property : [];
+        const definitions = properties.flatMap((property) => (isRecord(property) && Array.isArray(property.parameterDefinitions) ? property.parameterDefinitions : []));
+        const parameters = definitions.map(normalizeJenkinsJobParameter).filter((parameter): parameter is JenkinsJobParameterDefinition => parameter !== null);
+        return { instanceId: record.id, baseUrl: record.baseUrl, jobPath: parsed.names.join('/'), jobUrl: `${jobBaseUrl}/`, parameters } satisfies JenkinsJobParameterSchema;
+      } catch (error) {
+        if (isRecord(error) && typeof error.statusCode === 'number') throw error;
+        if (error instanceof Error && error.name === 'AbortError') throw serviceError('ASTRA_JENKINS_TIMEOUT', '读取 Jenkins 构建参数超时，请检查地址与网络。', 504);
+        throw serviceError('ASTRA_JENKINS_NETWORK_FAILED', '无法连接 Jenkins 实例，请检查地址与网络。', 502);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
     verify,
+  };
+}
+
+function parseJenkinsJobUrl(rawJobUrl: string): { url: URL; names: string[] } {
+  const trimmed = typeof rawJobUrl === 'string' ? rawJobUrl.trim() : '';
+  if (!trimmed) throw serviceError('ASTRA_JENKINS_JOB_URL_REQUIRED', '请粘贴 Jenkins 流水线链接。', 400);
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    throw serviceError('ASTRA_JENKINS_JOB_URL_INVALID', 'Jenkins 链接格式无效。', 400);
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw serviceError('ASTRA_JENKINS_JOB_URL_INVALID', 'Jenkins 链接只支持 http 或 https 地址。', 400);
+  if (url.username || url.password) throw serviceError('ASTRA_JENKINS_JOB_URL_INVALID', 'Jenkins 链接不能包含账号或密码，请使用已保存的 Jenkins 实例凭据。', 400);
+  const names: string[] = [];
+  const segments = url.pathname
+    .split('/')
+    .filter(Boolean)
+    .map((segment) => {
+      try {
+        return decodeURIComponent(segment);
+      } catch {
+        return segment;
+      }
+    });
+  for (let index = 0; index < segments.length; index += 1) {
+    if (segments[index] === 'job' && segments[index + 1]) {
+      names.push(segments[index + 1]!);
+      index += 1;
+    }
+  }
+  if (names.length === 0) throw serviceError('ASTRA_JENKINS_JOB_URL_INVALID', '无法从链接中识别 Jenkins Job 路径，请粘贴 Job 页面或构建页面地址。', 400);
+  return { url, names };
+}
+
+function normalizeJenkinsJobParameter(input: unknown): JenkinsJobParameterDefinition | null {
+  if (!isRecord(input)) return null;
+  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  if (!name) return null;
+  const rawType = typeof input.type === 'string' ? input.type : '';
+  const className = typeof input._class === 'string' ? input._class : '';
+  const typeText = `${rawType} ${className}`.toLowerCase();
+  const description = typeof input.description === 'string' ? input.description.trim() : '';
+  const rawChoices = Array.isArray(input.choices) ? input.choices : [];
+  const choices = rawChoices.map((value) => (typeof value === 'string' ? value : String(value ?? '')));
+  const multiple = typeText.includes('multi');
+  let type: JenkinsJobParameterDefinition['type'];
+  if (choices.length > 0 || typeText.includes('choice')) type = 'choice';
+  else if (typeText.includes('boolean')) type = 'boolean';
+  else if (typeText.includes('password')) type = 'password';
+  else if (typeText.includes('text')) type = 'text';
+  else type = 'string';
+  let rawDefault: unknown;
+  if (isRecord(input.defaultParameterValue)) rawDefault = input.defaultParameterValue.value;
+  if (rawDefault === undefined && input.defaultValue !== undefined) rawDefault = input.defaultValue;
+  if (rawDefault === undefined && input.value !== undefined) rawDefault = input.value;
+  if (type === 'choice' && typeof rawDefault === 'string' && choices.length > 0 && !choices.includes(rawDefault)) rawDefault = undefined;
+  let defaultValue: string | undefined;
+  let defaultValues: string[] | undefined;
+  if (type === 'boolean') {
+    defaultValue = rawDefault === true || rawDefault === 'true' ? 'true' : 'false';
+  } else if (Array.isArray(rawDefault)) {
+    defaultValues = rawDefault.map((value) => String(value ?? ''));
+    defaultValue = defaultValues[0];
+  } else if (rawDefault !== undefined && rawDefault !== null) {
+    defaultValue = String(rawDefault);
+  } else if (type === 'choice' && choices.length > 0) {
+    defaultValue = choices[0];
+  }
+  if (type === 'choice' && choices.length === 0) type = 'string';
+  if (type === 'choice' && multiple && !defaultValues && defaultValue !== undefined) defaultValues = [defaultValue];
+  return {
+    name,
+    type,
+    description,
+    ...(defaultValue !== undefined ? { defaultValue } : {}),
+    ...(defaultValues ? { defaultValues } : {}),
+    choices: type === 'choice' ? choices : [],
+    multiple: type === 'choice' ? multiple : false,
   };
 }
 

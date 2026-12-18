@@ -648,7 +648,9 @@ function WorkBuddyMenuBarCredits(props: {
   const codeBuddyAccounts = accounts.filter((account) => account.source === 'codebuddy');
   const activeCodeBuddyId = codeBuddyAccounts.find((account) => account.active)?.id ?? '';
   const notice = props.error ?? (props.loading && accounts.length === 0 ? text.loading : props.snapshot ? workBuddySnapshotMessage(props.snapshot, language) : text.loading);
-  if (readyAccounts.length === 0) {
+  /** 状态栏只显示当前模型账号；没有当前标记时退回第一个可用账号，避免整块留空。 */
+  const currentAccount = readyAccounts.find((account) => account.active) ?? readyAccounts[0] ?? null;
+  if (!currentAccount) {
     return (
       <div className="menu-bar-usage-workbuddy-list">
         <section className="menu-bar-usage-account-card menu-bar-usage-workbuddy" aria-label={text.workBuddyCredits}>
@@ -661,6 +663,15 @@ function WorkBuddyMenuBarCredits(props: {
       </div>
     );
   }
+  const account = currentAccount;
+  const totalCapacity = account.credits.groups.reduce((sum, group) => sum + Math.max(0, group.total), 0);
+  const remainingCapacity = account.credits.groups.reduce((sum, group) => sum + Math.max(0, group.remain), 0);
+  const remainingPercent = totalCapacity > 0 ? Math.max(0, Math.min(100, (remainingCapacity / totalCapacity) * 100)) : null;
+  const meterText = [account.name, account.credits.planName].filter(Boolean).join(' · ');
+  const checkInSecondary = [
+    ...(account.checkIn.streakDays > 0 ? [zh ? `连续签到 ${account.checkIn.streakDays} 天` : `Streak ${account.checkIn.streakDays} days`] : []),
+    zh ? `自动签到${account.checkIn.active ? (props.snapshot?.autoCheckin ? '已开启' : '未开启') : '不可用'}` : `Auto check-in ${props.snapshot?.autoCheckin ? 'on' : 'off'}`,
+  ].join(' · ');
   return (
     <div className="menu-bar-usage-workbuddy-list">
       {codeBuddyAccounts.length > 1 ? (
@@ -677,9 +688,9 @@ function WorkBuddyMenuBarCredits(props: {
               }}
             >
               {activeCodeBuddyId ? null : <option value="">{text.selectAccount}</option>}
-              {codeBuddyAccounts.map((account) => (
-                <option key={account.id} value={account.id}>
-                  {account.name}
+              {codeBuddyAccounts.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.name}
                 </option>
               ))}
             </select>
@@ -687,47 +698,35 @@ function WorkBuddyMenuBarCredits(props: {
           </span>
         </label>
       ) : null}
-      {readyAccounts.map((account) => {
-        const totalCapacity = account.credits.groups.reduce((sum, group) => sum + Math.max(0, group.total), 0);
-        const remainingCapacity = account.credits.groups.reduce((sum, group) => sum + Math.max(0, group.remain), 0);
-        const remainingPercent = totalCapacity > 0 ? Math.max(0, Math.min(100, (remainingCapacity / totalCapacity) * 100)) : null;
-        const meterText = [account.name, account.credits.planName].filter(Boolean).join(' · ');
-        const checkInSecondary = [
-          ...(account.checkIn.streakDays > 0 ? [zh ? `连续签到 ${account.checkIn.streakDays} 天` : `Streak ${account.checkIn.streakDays} days`] : []),
-          zh ? `自动签到${account.checkIn.active ? (props.snapshot?.autoCheckin ? '已开启' : '未开启') : '不可用'}` : `Auto check-in ${props.snapshot?.autoCheckin ? 'on' : 'off'}`,
-        ].join(' · ');
-        return (
-          <section key={account.id} className="menu-bar-usage-account-card menu-bar-usage-workbuddy" aria-label={`${text.workBuddyCredits} · ${account.name}`}>
-            <div className="menu-bar-usage-account-quota">
-              <div className="menu-bar-usage-quota-heading">
-                <span>{text.workBuddyCredits}</span>
-                <strong>{formatCreditValue(account.credits.total, language)}</strong>
-              </div>
-              {remainingPercent !== null ? (
-                <span className="menu-bar-usage-progress" role="progressbar" aria-label={`${account.name} ${text.availableCredits}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(remainingPercent)}>
-                  <i style={{ inlineSize: `${remainingPercent}%` }} />
-                </span>
-              ) : null}
-              <div className="menu-bar-usage-quota-meta menu-bar-usage-workbuddy-meta">
-                <span>{meterText}</span>
-                {account.checkIn.todayCheckedIn ? (
-                  <small>
-                    {text.workBuddyCheckedIn}
-                    {account.checkIn.todayCredit > 0 ? ` +${formatCreditValue(account.checkIn.todayCredit, language)}` : ''}
-                  </small>
-                ) : account.checkIn.active ? (
-                  <button className="menu-bar-usage-workbuddy-action" type="button" disabled={props.checkingInId !== null} aria-busy={props.checkingInId === account.id || undefined} onClick={() => props.onCheckIn(account.id)}>
-                    {props.checkingInId === account.id ? text.checkingIn : `${text.checkIn}${account.checkIn.dailyCredit > 0 ? ` +${formatCreditValue(account.checkIn.dailyCredit, language)}` : ''}`}
-                  </button>
-                ) : (
-                  <small>{text.workBuddyNotCheckedIn}</small>
-                )}
-              </div>
-              <small className="menu-bar-usage-workbuddy-note">{checkInSecondary}</small>
-            </div>
-          </section>
-        );
-      })}
+      <section className="menu-bar-usage-account-card menu-bar-usage-workbuddy" aria-label={`${text.workBuddyCredits} · ${account.name}`}>
+        <div className="menu-bar-usage-account-quota">
+          <div className="menu-bar-usage-quota-heading">
+            <span>{text.workBuddyCredits}</span>
+            <strong>{formatCreditValue(account.credits.total, language)}</strong>
+          </div>
+          {remainingPercent !== null ? (
+            <span className="menu-bar-usage-progress" role="progressbar" aria-label={`${account.name} ${text.availableCredits}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(remainingPercent)}>
+              <i style={{ inlineSize: `${remainingPercent}%` }} />
+            </span>
+          ) : null}
+          <div className="menu-bar-usage-quota-meta menu-bar-usage-workbuddy-meta">
+            <span>{meterText}</span>
+            {account.checkIn.todayCheckedIn ? (
+              <small>
+                {text.workBuddyCheckedIn}
+                {account.checkIn.todayCredit > 0 ? ` +${formatCreditValue(account.checkIn.todayCredit, language)}` : ''}
+              </small>
+            ) : account.checkIn.active ? (
+              <button className="menu-bar-usage-workbuddy-action" type="button" disabled={props.checkingInId !== null} aria-busy={props.checkingInId === account.id || undefined} onClick={() => props.onCheckIn(account.id)}>
+                {props.checkingInId === account.id ? text.checkingIn : `${text.checkIn}${account.checkIn.dailyCredit > 0 ? ` +${formatCreditValue(account.checkIn.dailyCredit, language)}` : ''}`}
+              </button>
+            ) : (
+              <small>{text.workBuddyNotCheckedIn}</small>
+            )}
+          </div>
+          <small className="menu-bar-usage-workbuddy-note">{checkInSecondary}</small>
+        </div>
+      </section>
       {unavailableCount > 0 ? (
         <small className="menu-bar-usage-data-note">{zh ? `${unavailableCount} 个账号暂不可用，请在设置中查看。` : `${unavailableCount} account${unavailableCount > 1 ? 's' : ''} unavailable; check Settings.`}</small>
       ) : null}

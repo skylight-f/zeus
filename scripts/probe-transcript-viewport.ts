@@ -287,7 +287,7 @@ assertProbe(failedCommand.payload.exitCode === 7, '命令失败退出码必须�
 /** 原生身份和状态经历史转换后仍能驱动真实组件，未知名称不得误分类。 */
 for (const [name, kind] of [
   ['zeus_browser_open', 'browser'],
-  ['zeus_computer__click', 'computer'],
+  ['astra_computer__click', 'computer'],
   ['astra_browser.snapshot', 'browser'],
 ]) {
   assertProbe(nativeActivityTool({ toolName: name })?.kind === kind, '两个 Provider 的原生工具命名必须映射到同一展示类别。');
@@ -296,13 +296,13 @@ assertProbe(nativeActivityTool({ toolName: 'plugin_astra_browser_open' }) === nu
 /** 使用当前原生观察结构中的应用名称，禁止从内部标识猜测产品。 */
 const desktopPresentation = conversationProcessPresentation('tool', {
   itemType: 'dynamicToolCall',
-  payload: { namespace: 'zeus_computer', tool: 'get_window_state', arguments: { pid: 42, window_id: 7 }, contentItems: [{ type: 'inputText', text: JSON.stringify({ application: { name: 'Zeus Test' } }) }], success: true },
+  payload: { namespace: 'astra_computer', tool: 'get_window_state', arguments: { pid: 42, window_id: 7 }, contentItems: [{ type: 'inputText', text: JSON.stringify({ application: { name: 'Zeus Test' } }) }], success: true },
 });
 assertProbe(nativeActivityTitle({ status: 'completed', payload: desktopPresentation.payload }, true)?.includes('Zeus Test') === true, '历史投影必须保留工具身份和真实应用元信息。');
-assertProbe(!nativeActivityTitle({ status: 'completed', payload: { namespace: 'zeus_computer', tool: 'get_window_state', arguments: { pid: 42, window_id: 7 } } }, true)?.includes('window_id'), '缺少真实名称时不得在摘要暴露内部标识。');
+assertProbe(!nativeActivityTitle({ status: 'completed', payload: { namespace: 'astra_computer', tool: 'get_window_state', arguments: { pid: 42, window_id: 7 } } }, true)?.includes('window_id'), '缺少真实名称时不得在摘要暴露内部标识。');
 /** CUA 动作结果未知不能被已完成调用覆盖。 */
 assertProbe(
-  activityOutcome({ status: 'completed', payload: { namespace: 'zeus_computer', tool: 'click', contentItems: [{ type: 'inputText', text: JSON.stringify({ action: { outcome: 'unknown' } }) }] } }) === 'unknown',
+  activityOutcome({ status: 'completed', payload: { namespace: 'astra_computer', tool: 'click', contentItems: [{ type: 'inputText', text: JSON.stringify({ action: { outcome: 'unknown' } }) }] } }) === 'unknown',
   '调用已返回不能覆盖 CUA 未确认结果。',
 );
 assertProbe(activityOutcome({ status: 'completed', payload: { success: false } }) === 'failed' && activityOutcome({ status: 'completed', payload: { status: 'cancelled' } }) === 'cancelled', '结束记录仍保留失败与取消的真实状态。');
@@ -318,7 +318,7 @@ for (const exitCode of [130, 143]) {
 }
 /** 运行错误、强制退出和崩溃仍保留失败提示。 */
 for (const exitCode of [1, 127, 137, 139]) assertProbe(activityOutcome({ type: 'commandExecution', status: 'failed', payload: { exitCode } }) === 'failed', '真实命令错误不能被归为正常终止。');
-assertProbe(activityOutcome({ status: 'completed', payload: { namespace: 'zeus_computer', tool: 'click', v2ContentTruncated: true } }) === 'unknown', 'CUA 结果截断时不能丢失动作状态并误报完成。');
+assertProbe(activityOutcome({ status: 'completed', payload: { namespace: 'astra_computer', tool: 'click', v2ContentTruncated: true } }) === 'unknown', 'CUA 结果截断时不能丢失动作状态并误报完成。');
 /** 两条投影入口共用中断元信息，原始状态、命令和退出码保持原样。 */
 const unfinishedCommandPayload = { status: 'inProgress', command: 'python3 -m http.server 0', aggregatedOutput: '' };
 const interruptedCommandPayload = commandTerminationProjection(unfinishedCommandPayload, 'commandExecution', 'interrupted');
@@ -385,13 +385,13 @@ for (const [result, expected] of [
   [{}, 'unknown'],
 ] as const) {
   assertProbe(
-    activityOutcome({ status: 'completed', payload: { namespace: 'zeus_computer', tool: 'verify_state', success: true, contentItems: [{ type: 'inputText', text: JSON.stringify(result) }] } }) === expected,
+    activityOutcome({ status: 'completed', payload: { namespace: 'astra_computer', tool: 'verify_state', success: true, contentItems: [{ type: 'inputText', text: JSON.stringify(result) }] } }) === expected,
     '桌面验证必须展示真实条件结果，不能只看调用成功',
   );
 }
-assertProbe(activityOutcome({ status: 'in_progress', payload: { namespace: 'zeus_computer', tool: 'verify_state' } }) === 'running', '尚未返回的验证应保持进行中');
+assertProbe(activityOutcome({ status: 'in_progress', payload: { namespace: 'astra_computer', tool: 'verify_state' } }) === 'running', '尚未返回的验证应保持进行中');
 assertProbe(
-  activityOutcome({ status: 'completed', payload: { namespace: 'zeus_computer', tool: 'verify_state', status: 'unknown', output: JSON.stringify({ status: 'satisfied', stable: true }) } }) === 'unknown',
+  activityOutcome({ status: 'completed', payload: { namespace: 'astra_computer', tool: 'verify_state', status: 'unknown', output: JSON.stringify({ status: 'satisfied', stable: true }) } }) === 'unknown',
   '未确认的调用状态不能被单个条件结果覆盖',
 );
 /** 当前动作契约的 effect 与原生控制暂停同时保留，未知状态不得被当成成功。 */
@@ -403,11 +403,11 @@ for (const [effect, expected] of [
   ['refused', 'failed'],
   ['unrecognized', 'unknown'],
 ] as const) {
-  assertProbe(activityOutcome({ status: 'completed', payload: { namespace: 'zeus_computer', tool: 'click', output: JSON.stringify({ action: { effect } }) } }) === expected, '桌面动作必须保留拒绝和未确认效果');
+  assertProbe(activityOutcome({ status: 'completed', payload: { namespace: 'astra_computer', tool: 'click', output: JSON.stringify({ action: { effect } }) } }) === expected, '桌面动作必须保留拒绝和未确认效果');
 }
-assertProbe(activityOutcome({ status: 'completed', payload: { namespace: 'zeus_computer', tool: 'get_window_state', output: JSON.stringify({ astra_control: { paused: true } }) } }) === 'waiting', '用户控制暂停不能显示操作已完成');
+assertProbe(activityOutcome({ status: 'completed', payload: { namespace: 'astra_computer', tool: 'get_window_state', output: JSON.stringify({ astra_control: { paused: true } }) } }) === 'waiting', '用户控制暂停不能显示操作已完成');
 assertProbe(
-  activityOutcome({ status: 'completed', payload: { namespace: 'zeus_computer', tool: 'click', output: JSON.stringify({ effect: 'unverifiable', route: 'accessibility' }) } }) === 'observe',
+  activityOutcome({ status: 'completed', payload: { namespace: 'astra_computer', tool: 'click', output: JSON.stringify({ effect: 'unverifiable', route: 'accessibility' }) } }) === 'observe',
   'SDK 的直接动作结果也必须保留不可确认效果',
 );
 /** 工具展示可单独检查，不依赖后续长历史游标与数据库场景。 */
@@ -520,17 +520,17 @@ assertProbe(
 );
 /** 已确认历史即使更新时间更晚，也必须保持已有相对顺序。 */
 const confirmedHistory = [
-  { ...failedMessage, key: 'history-first', optimistic: false },
+  { ...failedMessage, key: 'history-first', optimistic: false, clientUserMessageId: 'history-first', payload: {}, timelineAt: '2026-09-14T03:59:00Z' },
   { ...newMessage, key: 'history-second', optimistic: false },
 ];
 for (const status of ['paused', 'failed']) {
-  /** 两种发送结果都保留原提交的队列位置。 */
+  /** 失败气泡按原发送时间插入，真正待发的消息仍留在队尾。 */
   const queue = { ...dispatchPendingQueue, submissions: [{ ...dispatchPendingSubmission, id: 'first-submission', clientUserMessageId: 'first', status, pausedReason: status === 'paused' ? 'outcome_unknown' : null }] };
   assertProbe(
     orderTranscriptItemsWithQueue([...confirmedHistory, failedMessage, newMessage], queue)
       .map((item) => item.key)
-      .join(',') === 'history-first,history-second,first,second',
-    '本地回执未到达时，失败消息和后发消息不得倒序。',
+      .join(',') === 'history-first,first,history-second,second',
+    '本地回执未到达时，旧失败消息不得被后续已确认消息推到队尾。',
   );
 }
 assertProbe(orderTranscriptItemsWithQueue([confirmedHistory[1]!, confirmedHistory[0]!], null)[0]!.key === 'history-second', '排序补队列不能再次按时间改排持久历史。');

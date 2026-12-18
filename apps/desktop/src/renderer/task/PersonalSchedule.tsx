@@ -595,7 +595,13 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
       )}
       {dialog && (
         <PersonalScheduleDialog
-          key={dialog.type}
+          key={
+            'item' in dialog
+              ? `${dialog.type}:${dialog.item.id}:${workFor(dialog.item, data)
+                  .map((work) => work.project)
+                  .join(',')}`
+              : dialog.type
+          }
           state={dialog}
           items={items}
           groups={groups}

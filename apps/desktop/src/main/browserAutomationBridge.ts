@@ -151,7 +151,7 @@ export function createReconnectableBrowserAutomationProxy(): ReconnectableBrowse
         });
       } catch (error) {
         /** 浏览器和桌面动作都可能已执行，连接失败只能报告未知结果。 */
-        const code = input.namespace === 'zeus_computer' ? 'ASTRA_COMPUTER_EFFECT_UNKNOWN' : 'ASTRA_BROWSER_EFFECT_UNKNOWN';
+        const code = input.namespace === 'astra_computer' ? 'ASTRA_COMPUTER_EFFECT_UNKNOWN' : 'ASTRA_BROWSER_EFFECT_UNKNOWN';
         throw Object.assign(new Error(`自动化桥连接中断，动作结果未知。请先检查目标，不要自动重放：${error instanceof Error ? error.message : String(error)}`), { code });
       }
       try {
@@ -167,7 +167,7 @@ export function createReconnectableBrowserAutomationProxy(): ReconnectableBrowse
         // 浏览器和桌面动作都可能已执行；失败直接返回，不能在当前或新租约自动重放。
         if (isRecord(error) && typeof error.code === 'string') throw error;
         throw Object.assign(new Error(`自动化桥未返回可确认的结果，请先检查目标，不要自动重放：${error instanceof Error ? error.message : String(error)}`), {
-          code: input.namespace === 'zeus_computer' ? 'ASTRA_COMPUTER_EFFECT_UNKNOWN' : 'ASTRA_BROWSER_EFFECT_UNKNOWN',
+          code: input.namespace === 'astra_computer' ? 'ASTRA_COMPUTER_EFFECT_UNKNOWN' : 'ASTRA_BROWSER_EFFECT_UNKNOWN',
         });
       }
     },

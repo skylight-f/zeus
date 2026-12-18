@@ -970,8 +970,8 @@ export function ConnectedSessionWorkspace(props: ConnectedSessionWorkspaceProps)
       ...input.settings,
       serviceTierSelection: input.settings.serviceTier === undefined ? { type: 'follow' as const } : selectionFromEffectiveServiceTier(input.settings.serviceTier),
     };
-    if (props.conversation.taskId) {
-      if (!props.task || props.task.id !== props.conversation.taskId || !props.client.startNativeConversation) throw new Error('源任务会话创建能力不可用。');
+    if (props.conversation.workItemId) {
+      if (!props.task || props.task.id !== props.conversation.workItemId || !props.client.startNativeConversation) throw new Error('源任务会话创建能力不可用。');
       await startNativeConversationWithDurableAcceptance({
         input: { ...common, mode: 'create', task: props.task },
         envelopeManager: createNativeConversationStartEnvelopeManager({ storage, createId: () => crypto.randomUUID() }),
@@ -1006,7 +1006,7 @@ export function ConnectedSessionWorkspace(props: ConnectedSessionWorkspaceProps)
   return (
     <SessionWorkspace
       renderSideQuestion={
-        !props.sideQuestionDisabled && controllerEnabled && !props.readOnlyGate && (props.conversation.taskId ? props.task && props.client.startNativeConversation : props.client.startProjectConversation)
+        !props.sideQuestionDisabled && controllerEnabled && !props.readOnlyGate && (props.conversation.workItemId ? props.task && props.client.startNativeConversation : props.client.startProjectConversation)
           ? (question, onChange, visible, fullWidth, onFullWidthChange, onClose, toolbarHost) => (
               <SideQuestionWorkspace
                 key={question.id}
@@ -1020,7 +1020,7 @@ export function ConnectedSessionWorkspace(props: ConnectedSessionWorkspaceProps)
                 language={props.language}
                 projectId={props.conversation.projectId}
                 restoreProjectModelPreferences={['project', 'task_development'].includes(conversationRuntimePreferenceKind(props.owner, props.conversation.title))}
-                taskId={props.conversation.taskId ?? undefined}
+                taskId={props.conversation.workItemId ?? undefined}
                 capabilities={capabilities}
                 initialSettings={{
                   contextCapacityTokens: props.conversation.contextCapacityTokens,
@@ -1265,7 +1265,7 @@ export function nativeConversationChoiceFromAcceptance(acceptance: NativeOperati
     /** 使用会话原始创建身份，续接回执不能改用本次续发操作身份。 */
     creationOperationIdentity: nullableStringField(conversation.creationOperationIdentity),
     projectId: stringField(conversation.projectId) ?? task.projectId,
-    taskId: stringField(conversation.taskId) ?? task.id,
+    workItemId: stringField(conversation.workItemId) ?? task.id,
     title: stringField(conversation.title) ?? task.title,
     summary: nullableStringField(conversation.summary),
     status: stringField(conversation.status) ?? 'active',
@@ -1384,7 +1384,7 @@ export function projectConversationChoiceFromAcceptance(acceptance: NativeOperat
     id: conversation.id,
     ...nativeConversationWorkspaceFromAcceptance(conversation),
     projectId: stringField(conversation.projectId) ?? owner.projectId,
-    taskId: nullableStringField(conversation.taskId),
+    workItemId: nullableStringField(conversation.workItemId),
     title: stringField(conversation.title) ?? owner.projectName,
     summary: nullableStringField(conversation.summary),
     status: stringField(conversation.status) ?? 'active',
@@ -2155,8 +2155,8 @@ export function createSessionHeaderSnapshot(
   if (!conversation) return null;
   /** 需求会话以需求作为归属与状态来源，会话标题保留线程自己的名字。 */
   const headerTask = requirementTask ?? task;
-  const taskId = headerTask?.id ?? (owner?.kind === 'task' ? owner.taskId : conversation.taskId);
-  const taskTitle = headerTask?.title ?? (owner?.kind === 'task' ? owner.taskTitle : null);
+  const taskId = headerTask?.id ?? (owner?.kind === 'task' ? owner.workItemId : conversation.workItemId);
+  const taskTitle = headerTask?.title ?? (owner?.kind === 'task' ? owner.workItemTitle : null);
   const requirementTitle = requirementTask?.title ?? null;
   return {
     conversationId: conversation.id,
@@ -2183,7 +2183,8 @@ function LegacyConversationTranscript(props: { label: string; children: ReactNod
 export function SessionWorkspace(props: SessionWorkspaceProps) {
   const copy = labels[props.language];
   const actions = props.actions ?? {};
-  const owner: SessionConversationOwner | undefined = props.owner ?? (props.task ? { kind: 'task', projectId: props.task.projectId, projectName: props.task.projectId, taskId: props.task.id, taskTitle: props.task.title } : undefined);
+  const owner: SessionConversationOwner | undefined =
+    props.owner ?? (props.task ? { kind: 'task', projectId: props.task.projectId, projectName: props.task.projectId, workItemId: props.task.id, workItemTitle: props.task.title } : undefined);
   const composerRef = useRef<ComposerInputHandle | null>(null);
   /** 稳定导航身份让临时会话接管和会话切换都能恢复各自的面板。 */
   const navigationId = props.conversation?.navigationId ?? props.conversation?.id;
@@ -3218,7 +3219,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
         restoreProjectModelPreferences={['project', 'task_development'].includes(conversationRuntimePreferenceKind(owner, props.conversation?.title))}
         onLoadExtensions={actions.onLoadSkills}
         onLoadEmployees={actions.onLoadDigitalEmployees}
-        taskId={props.conversation?.taskId ?? undefined}
+        taskId={props.conversation?.workItemId ?? undefined}
         onOpenComputerSettings={actions.onOpenComputerSettings}
         readOnly={composerReadOnly || interactionAuthorityMissing || props.state.queue?.submissions.some((submission) => submission.pausedReason === 'recovered_unsent')}
         inputBlocked={recoveredInputBlocked}
@@ -3545,7 +3546,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
                         ...(selection.skillId ? { skillReferences: [{ id: selection.skillId }] } : {}),
                       });
                     }
-                    if (!props.task || !props.conversation || !actions.onStartConversation || props.conversation.projectId !== props.task.projectId || props.conversation.taskId !== props.task.id) {
+                    if (!props.task || !props.conversation || !actions.onStartConversation || props.conversation.projectId !== props.task.projectId || props.conversation.workItemId !== props.task.id) {
                       return {
                         state: 'failed',
                         message: props.language === 'zh-CN' ? '此对话没有可用于代码审查的任务工作目录。' : 'This conversation has no task working folder available for code review.',
@@ -4043,7 +4044,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
           projectId={props.conversation.projectId}
           projectName={owner?.projectName ?? props.conversation.projectId}
           conversationId={props.conversation.id}
-          taskId={props.task?.id ?? props.conversation.taskId ?? undefined}
+          taskId={props.task?.id ?? props.conversation.workItemId ?? undefined}
           focusRequest={terminalFocusRequest}
           newRequested={terminalNewRequested}
           onNewHandled={() => setTerminalNewRequested(false)}
@@ -4831,7 +4832,7 @@ export function NewConversationComposer(props: {
 
   /** 新草稿支持停顿补全与主动润色，按项目和任务隔离请求结果。 */
   const suggestion = useInputSuggestion({
-    scopeKey: `new:${props.owner?.kind === 'task' ? props.owner.taskId : (props.owner?.projectId ?? '')}`,
+    scopeKey: `new:${props.owner?.kind === 'task' ? props.owner.workItemId : (props.owner?.projectId ?? '')}`,
     conversationModelRef: inputSuggestionModelRef(selectedModel),
     projectId: props.owner?.projectId,
     draft: content,

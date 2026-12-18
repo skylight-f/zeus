@@ -254,7 +254,7 @@ export function projectTaskModelPushConversationChoices(pending: TaskModelPushPe
   /** 仅在同项目、同任务内合并临时入口、真实会话与同一创建操作的目录结果。 */
   const isPendingChoice = (choice: NativeConversationChoice): boolean =>
     choice.projectId === pending.task.projectId &&
-    choice.taskId === pending.task.id &&
+    choice.workItemId === pending.task.id &&
     (choice.id === pending.navigationId || choice.id === pending.choice.id || (Boolean(pending.operationIdentity) && choice.creationOperationIdentity === pending.operationIdentity));
   /** 创建接纳后采用正式目录状态，目录中残留的临时入口始终没有接管资格。 */
   const authoritativeChoice = pending.status === 'accepted' ? choices.find((choice) => choice.id !== pending.navigationId && isPendingChoice(choice)) : undefined;
@@ -340,7 +340,7 @@ function createPendingChoice(task: TaskRecord, navigationId: string, model: stri
     navigationId,
     taskPushCreating: true,
     projectId: task.projectId,
-    taskId: task.id,
+    workItemId: task.id,
     /** 推送回执到达前，使用用户本次提交的工作区模式。 */
     workspaceMode: form.workspaceMode,
     title: task.title,

@@ -178,6 +178,8 @@ export function createMessageAutoReply(options: {
   reconcileTable(input: { profile: string; baseId: string; tableId: string; clientToken: string }): Promise<{ status: 'succeeded' | 'pending' | 'failed'; recordId?: string; result?: string; error?: string }>;
   cancel(id: string): void;
   changed(): void;
+  /** 来信发送人是否为通讯录真实人；机器人/系统通知返回 false，不触发任何自动回复规则。 */
+  isRealContact(profile: string, senderId: string): Promise<boolean>;
   send(profile: string, id: string, sequence: number, requestId: string, body: string): { started: boolean; done: Promise<'skipped' | 'sent' | 'unknown'> };
 }) {
   const tasks = new Map<string, AbortController>();
@@ -399,6 +401,11 @@ export function createMessageAutoReply(options: {
     const controller = new AbortController();
     tasks.set(id, controller);
     try {
+      const signal = controller.signal;
+      // 机器人/非真实联系人不触发任何自动回复；放在规则匹配前，避免白耗 AI 意图匹配。
+      const real = await options.isRealContact(profile, item.senderId).catch(() => false);
+      if (signal.aborted) return true;
+      if (!real) return false;
       const candidates: MessageAutoReplyRule[] = [];
       let local: MessageAutoReplyRule | undefined;
       for (const rule of config.rules) {
@@ -409,7 +416,6 @@ export function createMessageAutoReply(options: {
           break;
         }
       }
-      const signal = controller.signal;
       const match = candidates.length ? await options.matchIntents(candidates, intentEntries(profile, id, item), item.sender, AbortSignal.any([signal, AbortSignal.timeout(45000)])).catch(() => null) : null;
       if (signal.aborted) return true;
       const rule = match?.rule ?? local;

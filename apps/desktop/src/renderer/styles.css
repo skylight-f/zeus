@@ -10471,6 +10471,8 @@ html[data-astra-theme='dark'] .startup-failure-shell {
 
 .macos-ai-app .session-conversation-project-group {
   display: grid;
+  /* 明确约束内容列，分组头部的标题先截断，保留右侧操作按钮。 */
+  grid-template-columns: minmax(0, 1fr);
   gap: 5px;
   min-inline-size: 0;
 }
@@ -29836,7 +29838,8 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   display: flex;
   align-items: center;
   gap: 5px;
-  flex: 1 1 auto;
+  /* 零基值让标题区优先收缩，窄侧栏下也始终为右侧新建按钮留出点击区域。 */
+  flex: 1 1 0;
   min-inline-size: 0;
   padding: 6px 4px;
   border: 0;
@@ -29860,14 +29863,15 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   block-size: 12px;
 }
 
-.macos-ai-app .session-requirement-kind {
+/* 分组标签复用计划页的 tl-design 描边 Tag 语义色：需求蓝、任务/优化默认、缺陷红。 */
+.macos-ai-app .session-requirement-kind.tl-tag {
   flex: none;
+  margin: 0;
   padding: 1px 5px;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--agentdesk-accent, #6d5efc) 12%, transparent);
-  color: var(--agentdesk-accent, #6d5efc);
   font-size: 10px;
   font-weight: 700;
+  line-height: 14px;
   letter-spacing: 0.04em;
 }
 

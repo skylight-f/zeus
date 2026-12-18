@@ -874,7 +874,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     if (
       existingConversation &&
       (existingConversation.projectId !== input.projectId ||
-        existingConversation.taskId !== input.taskId ||
+        existingConversation.workItemId !== input.taskId ||
         existingConversation.workspaceId !== (input.workspaceId ?? null) ||
         existingConversation.environmentId !== (input.environmentId ?? null) ||
         existingConversation.transportKind !== 'codex_native')
@@ -887,7 +887,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
         contextCapacityTokens: context.contextCapacityTokens,
         ...(input.conversationId ? { id: input.conversationId } : {}),
         projectId: input.projectId,
-        taskId: input.taskId,
+        workItemId: input.taskId,
         ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
         ...(input.environmentId ? { environmentId: input.environmentId } : {}),
         title: input.conversationTitle?.trim().slice(0, 80) || `任务会话：${input.taskTitle.slice(0, 48)}`,
@@ -946,7 +946,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       ...(input.writableRoots?.length ? { writableRoots: input.writableRoots.map((root) => resolve(root)) } : {}),
       workMode: input.collaborationMode ?? existingConversation?.collaborationMode ?? 'default',
     };
-    if (existingConversation && (existingConversation.projectId !== input.projectId || existingConversation.taskId !== (input.taskId ?? null) || existingConversation.transportKind !== 'codex_native')) {
+    if (existingConversation && (existingConversation.projectId !== input.projectId || existingConversation.workItemId !== (input.taskId ?? null) || existingConversation.transportKind !== 'codex_native')) {
       throw coordinatorError('ASTRA_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Reserved project conversation id is already owned by another resource.');
     }
     const conversation =
@@ -955,7 +955,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
         contextCapacityTokens: context.contextCapacityTokens,
         ...(input.conversationId ? { id: input.conversationId } : {}),
         projectId: input.projectId,
-        ...(input.taskId ? { taskId: input.taskId } : {}),
+        ...(input.taskId ? { workItemId: input.taskId } : {}),
         title,
         summary: [...(input.displayText ?? input.prompt)].slice(0, 240).join('') || input.attachments?.[0]?.name || '',
         status: 'starting',
@@ -2125,7 +2125,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     options.broadcast('conversation.thread.archived', {
       conversationId: conversation.id,
       projectId: conversation.projectId,
-      taskId: conversation.taskId,
+      taskId: conversation.workItemId,
       providerThreadId,
       providerState: 'archived',
     });
@@ -2259,7 +2259,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       options.broadcast('conversation.thread.unarchived', {
         conversationId: conversation.id,
         projectId: conversation.projectId,
-        taskId: conversation.taskId,
+        taskId: conversation.workItemId,
         providerThreadId: conversation.providerThreadId,
         providerState: conversation.providerState,
       });

@@ -1073,6 +1073,25 @@ export function parseJenkinsInstanceBaseUrl(rawBaseUrl: string): string | null {
   return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/u, '')}`;
 }
 
+export interface JenkinsJobParameterDefinition {
+  name: string;
+  type: 'string' | 'text' | 'boolean' | 'choice' | 'password';
+  description: string;
+  defaultValue?: string;
+  /** 多选参数的默认值列表。 */
+  defaultValues?: string[];
+  choices: string[];
+  multiple: boolean;
+}
+
+export interface JenkinsJobParameterSchema {
+  instanceId: string;
+  baseUrl: string;
+  jobPath: string;
+  jobUrl: string;
+  parameters: JenkinsJobParameterDefinition[];
+}
+
 /** 数字员工仅使用随应用分发的预置头像，不接受任意路径或网址。 */
 export const digitalEmployeeAvatarIds = ['loki', 'argus', 'eric', 'higgins', 'vidar'] as const;
 /** 头像身份跨模板与项目员工保持一致。 */

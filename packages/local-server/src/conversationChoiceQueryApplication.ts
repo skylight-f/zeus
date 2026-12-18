@@ -197,14 +197,14 @@ export class ConversationChoiceQueryApplication {
     const projectChoices: ReturnType<ConversationChoiceQueryApplication['toChoice']>[] = [];
     const taskChoices = new Map<string, ReturnType<ConversationChoiceQueryApplication['toChoice']>[]>();
     for (const conversation of records) {
-      if (conversation.taskId === null) {
+      if (conversation.workItemId === null) {
         if (this.isVisibleProjectConversation(conversation, context)) projectChoices.push(this.toChoice(conversation, context));
         continue;
       }
       if (!this.isMeaningfulTaskHistoryItem(conversation, context)) continue;
-      const choices = taskChoices.get(conversation.taskId) ?? [];
+      const choices = taskChoices.get(conversation.workItemId) ?? [];
       choices.push(this.toChoice(conversation, context));
-      taskChoices.set(conversation.taskId, choices);
+      taskChoices.set(conversation.workItemId, choices);
     }
     const sortedProjectChoices = projectChoices.sort(compareConversationWorkStartedDesc);
     return {
@@ -221,7 +221,7 @@ export class ConversationChoiceQueryApplication {
     for (const project of [...this.ports.projects.list(), ...this.ports.projects.listArchived()]) {
       const history = this.ports.conversations
         .listRecordsByProject(project.id, { archived: true })
-        .filter((conversation) => (conversation.taskId !== null ? this.isMeaningfulTaskHistoryItem(conversation) : this.isProjectHistoryItem(conversation)));
+        .filter((conversation) => (conversation.workItemId !== null ? this.isMeaningfulTaskHistoryItem(conversation) : this.isProjectHistoryItem(conversation)));
       if (history.length === 0) continue;
       const context = this.buildContext(project.id, true);
       choices.push(...history.map((conversation) => this.toChoice(conversation, context)));
@@ -308,7 +308,7 @@ export class ConversationChoiceQueryApplication {
     /** 所有命中身份都来自当前项目可见且未归档的会话。 */
     const ids = this.ports.conversations
       .listRecordsByProject(projectId)
-      .filter((conversation) => (conversation.taskId === null ? this.isVisibleProjectConversation(conversation) : this.isMeaningfulTaskHistoryItem(conversation)))
+      .filter((conversation) => (conversation.workItemId === null ? this.isVisibleProjectConversation(conversation) : this.isMeaningfulTaskHistoryItem(conversation)))
       .map((conversation) => conversation.id);
     return this.ports.snapshots.searchContent(ids, query);
   }
@@ -331,7 +331,7 @@ export class ConversationChoiceQueryApplication {
   }
 
   private isProjectHistoryItem(conversation: AstraConversationRecord, context?: NativeConversationChoiceProjectionContext): boolean {
-    return conversation.taskId !== null || !this.isEphemeral(conversation, context);
+    return conversation.workItemId !== null || !this.isEphemeral(conversation, context);
   }
 
   /**
@@ -387,7 +387,7 @@ export class ConversationChoiceQueryApplication {
       /** 列表与创建回执共用持久创建身份，使提前到达的真实会话归入同一次推送。 */
       creationOperationIdentity: firstSubmission?.idempotencyKey ?? null,
       projectId: conversation.projectId,
-      taskId: conversation.taskId ?? deliveryOrigin?.taskId ?? null,
+      workItemId: conversation.workItemId ?? deliveryOrigin?.taskId ?? null,
       /** 交付按钮和快捷键返回原运行，不从冲突隔离目录另建交付。 */
       deliverySourceConversationId: deliveryOrigin?.conversationId ?? null,
       workspaceId: conversation.workspaceId,

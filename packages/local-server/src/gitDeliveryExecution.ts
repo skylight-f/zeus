@@ -282,7 +282,7 @@ export function resolveGitDeliveryConflictWorkspace(
   /** 复用本次已接纳的权限和 Skill 选择，不允许另一个首发请求扩大权限。 */
   const settings = (step.result?.aiAuthorization ?? run.input.settings) as { permissionMode: 'auto' | 'full-access'; skillId?: string | null };
   /** 任务只能沿同项目来源会话取得，客户端不能指定关联任务。 */
-  const origin = db.get<{ taskId: string }>('SELECT task.id AS taskId FROM conversations origin JOIN tasks task ON task.id = origin.task_id AND task.project_id = origin.project_id WHERE origin.id = ? AND origin.project_id = ?', [
+  const origin = db.get<{ taskId: string }>('SELECT task.id AS taskId FROM conversations origin JOIN tasks task ON task.id = origin.work_item_id AND task.project_id = origin.project_id WHERE origin.id = ? AND origin.project_id = ?', [
     run.scope.conversationId,
     projectId,
   ]);
@@ -373,7 +373,7 @@ export class GitDeliveryExecution {
         }
         await this.assertDirectoryCoverage(input);
         for (const selection of input.postPushCommands ?? []) names[selection.commandId] = this.requirePostPushCommand(request.params.projectId, selection).title;
-        const taskId = input.scope.kind === 'task' ? input.scope.taskId : this.options.conversations.getRecordById(input.scope.conversationId)?.taskId;
+        const taskId = input.scope.kind === 'task' ? input.scope.taskId : this.options.conversations.getRecordById(input.scope.conversationId)?.workItemId;
         const task = taskId ? this.options.tasks.getById(taskId) : null;
         if (input.settings.finalTaskStatus && (!task || task.projectId !== request.params.projectId)) throw deliveryError('当前会话未关联本项目任务，不能变更任务状态。', undefined, 400);
         if (input.settings.archiveConversation && taskId) throw deliveryError('关联任务的会话应使用任务状态收尾。', undefined, 400);
@@ -541,7 +541,7 @@ export class GitDeliveryExecution {
     if (this.options.readOnly) return;
     /** 包含已完成运行的旧冲突会话，按持久交付身份补齐任务关联。 */
     for (const row of this.options.db.select<{ id: string }>(
-      'SELECT DISTINCT conversation.id FROM conversations conversation JOIN git_delivery_steps step ON step.conversation_id = conversation.id WHERE conversation.task_id IS NULL AND step.action = ?',
+      'SELECT DISTINCT conversation.id FROM conversations conversation JOIN git_delivery_steps step ON step.conversation_id = conversation.id WHERE conversation.work_item_id IS NULL AND step.action = ?',
       ['merge'],
     ))
       this.options.conversations.attachDeliveryConflictTask(row.id);
@@ -1255,7 +1255,7 @@ export class GitDeliveryExecution {
       /** 普通目录会话也可能属于任务，意图来源只沿持久身份扩展到同一项目的本任务。 */
       const origin = this.options.conversations.getRecordById(run.scope.conversationId);
       /** 任务身份仅用于读取意图，不改变已接纳的仓库写入范围。 */
-      const originTask = origin?.projectId === run.projectId && origin.taskId ? this.options.tasks.getById(origin.taskId) : undefined;
+      const originTask = origin?.projectId === run.projectId && origin.workItemId ? this.options.tasks.getById(origin.workItemId) : undefined;
       /** 防止损坏的跨项目任务关联泄露另一项目的会话内容。 */
       const task = originTask?.projectId === run.projectId ? originTask : undefined;
       const body = {
@@ -1438,7 +1438,7 @@ export class GitDeliveryExecution {
 
   /** 管理状态只在全部仓库完成后使用现有业务命令更新。 */
   private async changeTaskStatus(run: GitDeliveryRunRecord, step: GitDeliveryStepRecord): Promise<void> {
-    const taskId = run.scope.kind === 'task' ? run.scope.taskId : this.options.conversations.getRecordById(run.scope.conversationId)?.taskId;
+    const taskId = run.scope.kind === 'task' ? run.scope.taskId : this.options.conversations.getRecordById(run.scope.conversationId)?.workItemId;
     if (!taskId || !run.input.settings.finalTaskStatus) throw deliveryError('任务状态步骤归属无效。');
     if (step.state === 'unknown') {
       await this.reconcile(step);
@@ -1478,7 +1478,7 @@ export class GitDeliveryExecution {
       if (step.state === 'unknown') return;
     }
     const conversation = this.options.conversations.getRecordById(run.scope.conversationId);
-    if (!conversation || conversation.taskId || conversation.projectId !== run.projectId) throw deliveryError('会话归属已变化，不能自动归档。');
+    if (!conversation || conversation.workItemId || conversation.projectId !== run.projectId) throw deliveryError('会话归属已变化，不能自动归档。');
     this.repository.updateStep(step, { state: 'running' });
     await this.command(
       run,

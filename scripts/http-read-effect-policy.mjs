@@ -88,7 +88,7 @@ export const httpReadEffectPolicy = Object.freeze({
       calleePatterns: Object.freeze([
         '^(?:secretStore|options\\.secretStore)\\.(?:get|getSecret|hasSecret|list)$',
         '^(?:readSecuritySecrets)$',
-        '^(?:modelConnections|zentaoCredentials|jenkinsCredentials)\\.(?:getCredential|list|readSecret|status|revealToken)$',
+        '^(?:modelConnections|zentaoCredentials|jenkinsCredentials)\\.(?:getCredential|list|readSecret|status|revealToken|inspectJobParameters)$',
       ]),
     }),
     Object.freeze({
@@ -346,6 +346,7 @@ export const httpReadEffectPolicy = Object.freeze({
         '^GET /api/security/secrets$',
         '^GET /api/projects/:projectId/database/secret$',
         '^GET /api/(?:model-connections|models/catalog|zentao-instances|jenkins-instances)$',
+        '^GET /api/jenkins-instances/job-parameters$',
         '^GET /api/projects/:projectId/model-selection$',
       ]),
       effects: Object.freeze(['copied_db', 'keychain', 'provider_network']),

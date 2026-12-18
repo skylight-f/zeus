@@ -922,3 +922,23 @@
   font-size: 11px;
   white-space: nowrap;
 }
+
+/* 项目列直接复用可编辑的拆分选择器，长项目名在列内收束。 */
+.task-plan-project-select {
+  display: inline-flex;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.task-plan-project-select .astra-select-trigger {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 26px;
+  padding-block: 2px;
+}
+
+.task-plan-project-select .astra-select-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

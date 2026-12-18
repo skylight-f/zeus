@@ -185,7 +185,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     });
     const logs = page.items.map(toAiRuntimeLogEntry).filter((log) => log.stream === 'stdout' || log.stream === 'stderr');
     for (const conversation of conversations.listRecordsBySessionId(sessionId)) {
-      if (!conversation.taskId) continue;
+      if (!conversation.workItemId) continue;
       for (const stream of ['stdout', 'stderr'] as const) {
         const streamLogs = logs.filter((log) => log.stream === stream);
         if (streamLogs.length === 0) continue;
@@ -561,7 +561,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     if (session.projectId !== project.id) {
       return { type: 'mismatch', reason: `Legacy Runtime project identity mismatch for session ${session.id}.` };
     }
-    if (context.conversation.taskId && session.taskId !== context.conversation.taskId) {
+    if (context.conversation.workItemId && session.taskId !== context.conversation.workItemId) {
       return { type: 'mismatch', reason: `Legacy Runtime task identity mismatch for session ${session.id}.` };
     }
     if (context.recordedCommand !== null) {
@@ -596,12 +596,12 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     previousSessionId: string,
   ): Promise<{ runtimeSession: AiRuntimeSession; conversation: AstraConversationWithMessagesRecord } | { runtimeError: { message: string } }> {
     const conversation = context.conversation;
-    if (!conversation.taskId) {
+    if (!conversation.workItemId) {
       return { runtimeError: { message: '当前对话未绑定任务，无法自动续接 Runtime。' } };
     }
-    const task = tasks.getById(conversation.taskId);
+    const task = tasks.getById(conversation.workItemId);
     if (!task || task.projectId !== project.id) {
-      return { runtimeError: { message: `Conversation task not found: ${conversation.taskId}` } };
+      return { runtimeError: { message: `Conversation task not found: ${conversation.workItemId}` } };
     }
     assertNonCodexTaskAttachmentsSupported(context.adapterId, task);
     const runningTask = moveTaskTowardRunning(task.id, 'task.runtime.reconnect');
@@ -684,7 +684,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     const createdAt = new Date().toISOString();
     const conversation = conversations.create({
       projectId: project.id,
-      taskId: task.id,
+      workItemId: task.id,
       title: `任务会话：${task.title.slice(0, 48)}`,
       summary: (task.description || prompt).slice(0, 240),
       status: 'starting',

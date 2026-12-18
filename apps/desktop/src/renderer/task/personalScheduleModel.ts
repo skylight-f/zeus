@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { taskScheduleDay, type ZentaoInstanceRecord, type ZentaoLinkKind, type ZentaoPlanItem } from '@astra/shared';
+import { useSyncExternalStore } from 'react';
+import { parseZentaoSourceLink, taskScheduleDay, type ZentaoInstanceRecord, type ZentaoLinkKind, type ZentaoPlanItem } from '@astra/shared';
 import type { PlanItem, PlanKind } from './taskPlanModel.js';
 
 export type Project = { id: string; name: string };
@@ -40,30 +40,70 @@ function readSchedule(): ScheduleData {
   }
   return state;
 }
-export function usePersonalSchedule() {
-  const [initial] = useState(() => {
+type ScheduleSnapshot = { data: ScheduleData; failed: boolean; canUndo: boolean };
+let scheduleStore: { data: ScheduleData; history: ScheduleData[]; failed: boolean; initialFailed: boolean; snapshot: ScheduleSnapshot } | null = null;
+const scheduleListeners = new Set<() => void>();
+function ensureScheduleStore() {
+  if (!scheduleStore) {
     try {
-      return { data: readSchedule(), error: false };
+      const data = readSchedule();
+      scheduleStore = { data, history: [data], failed: false, initialFailed: false, snapshot: { data, failed: false, canUndo: false } };
     } catch {
-      return { data: empty(), error: true };
-    }
-  });
-  const [history, setHistory] = useState([initial.data]);
-  const [failed, setFailed] = useState(initial.error);
-  const data = history.at(-1)!;
-  function save(next: ScheduleData, undo = false) {
-    if (initial.error) return false;
-    try {
-      window.localStorage.setItem(key, JSON.stringify(next));
-      setFailed(false);
-      setHistory(undo ? history.slice(0, -1) : [...history.slice(-30), next]);
-      return true;
-    } catch {
-      setFailed(true);
-      return false;
+      const data = empty();
+      scheduleStore = { data, history: [data], failed: true, initialFailed: true, snapshot: { data, failed: true, canUndo: false } };
     }
   }
-  return { data, save, failed, canUndo: history.length > 1, undo: () => history.length > 1 && save(history.at(-2)!, true) };
+  return scheduleStore;
+}
+function publishScheduleStore() {
+  const store = ensureScheduleStore();
+  store.snapshot = { data: store.data, failed: store.failed, canUndo: store.history.length > 1 };
+  for (const listener of scheduleListeners) listener();
+}
+function savePersonalSchedule(next: ScheduleData): boolean {
+  const store = ensureScheduleStore();
+  if (store.initialFailed) return false;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(next));
+    store.failed = false;
+    store.history = [...store.history.slice(-30), next];
+    store.data = next;
+    publishScheduleStore();
+    return true;
+  } catch {
+    store.failed = true;
+    publishScheduleStore();
+    return false;
+  }
+}
+function undoPersonalSchedule(): boolean {
+  const store = ensureScheduleStore();
+  if (store.initialFailed || store.history.length <= 1) return false;
+  const previous = store.history[store.history.length - 2]!;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(previous));
+    store.failed = false;
+    store.history = store.history.slice(0, -1);
+    store.data = previous;
+    publishScheduleStore();
+    return true;
+  } catch {
+    store.failed = true;
+    publishScheduleStore();
+    return false;
+  }
+}
+/** 计划页、事项清单和任务详情共用同一份本机拆分数据，任一入口编辑后同步刷新。 */
+export function usePersonalSchedule() {
+  const snapshot = useSyncExternalStore(
+    (listener) => {
+      scheduleListeners.add(listener);
+      return () => scheduleListeners.delete(listener);
+    },
+    () => ensureScheduleStore().snapshot,
+    () => ensureScheduleStore().snapshot,
+  );
+  return { data: snapshot.data, save: savePersonalSchedule, failed: snapshot.failed, canUndo: snapshot.canUndo, undo: undoPersonalSchedule };
 }
 export type ScheduleState = ReturnType<typeof usePersonalSchedule>;
 
@@ -82,6 +122,81 @@ type Identity = ReturnType<typeof scheduleIdentity>;
 /** 本地事项在排期数据中的稳定键，供归属需求后的项目拆分同步复用。 */
 export function localScheduleItemId(item: PlanItem, identity: Identity): string {
   return item.source ? identity.issue(item.source.instanceId, item.source.kind, item.source.objectId) : 'local:' + item.task.id;
+}
+function taskSourceLink(task: Pick<PlanItem['task'], 'sourceContextJson'>) {
+  if (!task.sourceContextJson) return null;
+  try {
+    const context: unknown = JSON.parse(task.sourceContextJson);
+    if (!context || typeof context !== 'object' || Array.isArray(context)) return null;
+    return parseZentaoSourceLink((context as Record<string, unknown>).zentao);
+  } catch {
+    return null;
+  }
+}
+export function scheduleItemIdForTask(task: Pick<PlanItem['task'], 'id' | 'sourceContextJson'>, identity: Identity): string {
+  const source = taskSourceLink(task);
+  return source ? identity.issue(source.instanceId, source.kind, source.objectId) : 'local:' + task.id;
+}
+/** 从任务记录还原计划页使用的拆分项，供任务详情等独立入口编辑同一份排期。 */
+export function scheduleItemForTask(task: PlanItem['task'], identity: Identity, projectNames: ReadonlyMap<string, string>, zh: boolean): ScheduleItem {
+  const source = taskSourceLink(task);
+  const id = scheduleItemIdForTask(task, identity);
+  const sourceProject = source ? identity.project(source.instanceId, source.projectId) : '';
+  const group = sourceProject && sourceProject !== 'unknown' ? sourceProject : 'astra:' + task.projectId;
+  const groupName = group.startsWith('astra:') ? (projectNames.get(task.projectId) ?? (zh ? '未命名项目' : 'Unnamed project')) : zh ? '禅道 #' + group.split(':').at(-1) : 'ZenTao #' + group.split(':').at(-1);
+  const kind: PlanKind = task.taskType === 'defect' ? 'defect' : task.taskType === 'requirement' ? 'requirement' : source?.kind === 'bug' ? 'defect' : source?.kind === 'story' ? 'requirement' : 'task';
+  const day = (date?: string) => (date ? (taskScheduleDay(date) ?? undefined) : undefined);
+  return {
+    id,
+    title: task.title,
+    kind,
+    code: source ? '#' + source.objectId : task.taskCode || '',
+    priority: task.priority?.toUpperCase() ?? '',
+    group,
+    groupName,
+    codeProject: task.projectId,
+    start: day(task.schedule?.startDate),
+    end: day(task.schedule?.endDate),
+    complete: task.status === 'completed',
+  };
+}
+/** 当前拆分的项目；尚未单独拆分时沿用任务所属项目。 */
+export function splitProjectsFor(item: ScheduleItem, data: ScheduleData): string[] {
+  const configured = data.entries[item.id]?.work.map((work) => work.project).filter(Boolean) ?? [];
+  if (configured.length > 0) return [...new Set(configured)];
+  return item.codeProject ? [item.codeProject] : [];
+}
+/** 从不含工时的占位工作移除后保留真实投入，避免拆分编辑丢掉已记录工时。 */
+function isPlaceholderWork(work: Work): boolean {
+  return !work.project && work.start == null && Object.keys(work.hours).length === 0;
+}
+/** 按勾选项目更新排期拆分，保留已有工时并禁止移除已安排投入的项目。 */
+export function updateScheduleItemProjects(data: ScheduleData, item: ScheduleItem, projectIds: readonly string[]): ScheduleData | null {
+  const work = data.entries[item.id]?.work ?? [{ project: '', hours: {} }];
+  const wanted = [...new Set(projectIds.filter(Boolean))];
+  const target = wanted.length > 0 ? wanted : item.codeProject ? [item.codeProject] : [];
+  const active = work.find((entry) => !entry.project && !isPlaceholderWork(entry));
+  const existingByProject = new Map(work.filter((entry) => entry.project).map((entry) => [entry.project, entry]));
+  const next: Work[] = [];
+  let activeUsed = false;
+  for (const project of target) {
+    const existing = existingByProject.get(project);
+    if (existing) next.push(existing);
+    else if (active && !activeUsed) {
+      next.push({ ...active, project });
+      activeUsed = true;
+    } else next.push({ project, hours: {} });
+  }
+  if (active && !activeUsed) next.push(active);
+  for (const entry of work) {
+    if (entry.project && !target.includes(entry.project) && !isPlaceholderWork(entry)) next.push(entry);
+  }
+  if (next.length === 0) next.push({ project: '', hours: {} });
+  const unchanged = next.length === work.length && next.every((entry, index) => entry === work[index]);
+  if (unchanged) return null;
+  // 保留计划页生成的完整事项投影，详情入口只在首次写入拆分时补建记录。
+  const storedItem = data.entries[item.id]?.item ?? item;
+  return { ...data, entries: { ...data.entries, [item.id]: { item: storedItem, work: next } } };
 }
 /** 把已归属需求的会话所在项目补入计划拆分，保留既有工时与手动拆分。 */
 export function syncRequirementScheduleSplits(data: ScheduleData, items: readonly ScheduleItem[], requirements: readonly { itemId: string; projectIds: readonly string[] }[]): ScheduleData | null {

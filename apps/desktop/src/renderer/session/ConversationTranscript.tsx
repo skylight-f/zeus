@@ -66,7 +66,7 @@ import {
 import { reportApplicationError, VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { isImageResource } from './ConversationResources.js';
 import { ConversationImageResourcesContext } from './ConversationMarkdown.js';
-import { composerQueuedSubmissions, isUnacceptedTranscriptMessage, orderTranscriptItemsWithQueue, visibleQueuedSubmissions } from './conversationQueuePresentation.js';
+import { composerQueuedSubmissions, deliveryFeedbackPausedReasons, isPendingTranscriptMessage, orderTranscriptItemsWithQueue, visibleQueuedSubmissions } from './conversationQueuePresentation.js';
 import { canResumeTerminalTurn, selectHasActiveProviderTurn, selectLatestTurn, selectPendingExecutionMessage } from './sessionSelectors.js';
 import type { McpAppToolCall, McpAppToolResult } from './McpAppFrame.js';
 import { ConversationNavigation, mergeNavigationEntries, navigationRowKey, useConversationNavigation, type TranscriptNavigationEntry } from './ConversationNavigation.js';
@@ -77,22 +77,6 @@ import { Button } from '../ui/Button.js';
 const rerouteRequiredPausedReasons = new Set(['semantic_route_changed', 'upgrade_interrupted', 'configuration_mismatch']);
 /** 允许重建替换的暂停原因，与原队列头恢复语义保持一致。 */
 const rerouteEligiblePausedReasons = new Set([...rerouteRequiredPausedReasons, 'preflight_failed', 'runtime_rejected', 'recovery_required']);
-/** 暂停但仍需要展示送达结果与恢复入口的原因；其余暂停只表示等待前序处理。 */
-const deliveryFeedbackPausedReasons = new Set([
-  'outcome_unknown',
-  'recovery_required',
-  'recovered_unsent',
-  'preflight_failed',
-  'runtime_rejected',
-  'provider_stop_pending',
-  'semantic_route_changed',
-  'upgrade_interrupted',
-  'configuration_mismatch',
-  'transport_unavailable',
-  'provider_archived',
-  'route_switch_failed',
-  'user_confirmation',
-]);
 
 export interface ConversationTranscriptProps {
   /** 创建前使用原草稿身份读取系统消息，不借用尚未生成的会话或任务身份。 */
@@ -2385,7 +2369,7 @@ export function projectTranscriptFailureRows(rows: readonly TranscriptViewportRo
       /** 未被模型接手的后续消息仍属于队尾，即使排队提交早于本轮失败。 */
       const failure = failures[cursor]!;
       /** 同轮开场消息不能因缺少原生身份而被误判为下一次待发送消息。 */
-      const pendingAfterFailure = row.kind === 'item' && isUnacceptedTranscriptMessage(row.item) && row.item.turnId !== failure.turnId;
+      const pendingAfterFailure = row.kind === 'item' && isPendingTranscriptMessage(row.item) && row.item.turnId !== failure.turnId;
       if (!pendingAfterFailure && (occurredAt < failure.occurredAt || (occurredAt === failure.occurredAt && transcriptTurnRowTurnId(row) === failure.turnId))) break;
       result.push(failure);
       cursor += 1;

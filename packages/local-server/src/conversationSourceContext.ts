@@ -23,7 +23,7 @@ export class ConversationSourceContextReader {
   ) {}
 
   /** 从经过结构校验的引用核实来源，并附上引用附近的有界原文。 */
-  enrich(context: Record<string, unknown> | undefined, owner: { id: string; projectId: string; taskId: string | null }, inheritedSourceId?: string): Record<string, unknown> | undefined {
+  enrich(context: Record<string, unknown> | undefined, owner: { id: string; projectId: string; workItemId: string | null }, inheritedSourceId?: string): Record<string, unknown> | undefined {
     if (!context && !inheritedSourceId) return context;
     /** 字段结构已由公开命令入口校验；来源快照始终由此处重新生成。 */
     const draft = (context ?? { responseAnnotations: [], codeComments: [] }) as unknown as ConversationContextDraft;
@@ -109,10 +109,10 @@ export class ConversationSourceContextReader {
   }
 
   /** 产品会话归属是读取边界，Provider 和设备切换不会改变该边界。 */
-  private requireSource(owner: { projectId: string; taskId: string | null }, sourceId: string) {
+  private requireSource(owner: { projectId: string; workItemId: string | null }, sourceId: string) {
     /** 只读取轻量记录，避免为了校验加载整段消息。 */
     const source = this.conversations.getRecordById(sourceId);
-    if (!source || source.projectId !== owner.projectId || source.taskId !== owner.taskId) throw coordinatorError('ASTRA_CONVERSATION_SOURCE_FORBIDDEN', '来源会话不属于当前项目或任务。');
+    if (!source || source.projectId !== owner.projectId || source.workItemId !== owner.workItemId) throw coordinatorError('ASTRA_CONVERSATION_SOURCE_FORBIDDEN', '来源会话不属于当前项目或任务。');
     return source;
   }
 

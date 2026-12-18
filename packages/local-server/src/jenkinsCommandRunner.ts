@@ -135,28 +135,54 @@ async function fetchCrumb(context: JenkinsContext): Promise<{ field: string; val
   return { field: payload.crumbRequestField, value: payload.crumb };
 }
 
-function collectParameters(): Map<string, string> {
-  const parameters = new Map<string, string>();
+function collectParameters(): Array<[string, string]> {
+  const values = new Map<string, string[]>();
   const raw = process.env.JENKINS_PARAMETERS?.trim();
   if (raw) {
-    for (const entry of raw.split(/[\n;]+/u)) {
-      const trimmed = entry.trim();
-      if (!trimmed) continue;
-      const separator = trimmed.indexOf('=');
-      if (separator <= 0) throw new Error('JENKINS_PARAMETERS 必须使用 key=value 格式，多个参数用分号或换行分隔。');
-      parameters.set(trimmed.slice(0, separator).trim(), trimmed.slice(separator + 1));
+    if (raw.startsWith('{')) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        throw new Error('JENKINS_PARAMETERS 的 JSON 格式无效。');
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('JENKINS_PARAMETERS JSON 必须是参数对象。');
+      for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+        const name = key.trim();
+        if (!name || value === undefined || value === null) continue;
+        values.set(name, Array.isArray(value) ? value.map((item) => (typeof item === 'boolean' ? String(item) : String(item ?? ''))) : [typeof value === 'boolean' ? String(value) : String(value)]);
+      }
+    } else {
+      for (const entry of raw.split(/[\n;]+/u)) {
+        const trimmed = entry.trim();
+        if (!trimmed) continue;
+        const separator = trimmed.indexOf('=');
+        if (separator <= 0) throw new Error('JENKINS_PARAMETERS 必须使用 key=value 格式，多个参数用分号或换行分隔。');
+        values.set(trimmed.slice(0, separator).trim(), [trimmed.slice(separator + 1)]);
+      }
     }
   }
   const baseVersion = process.env.BASE_VERSION?.trim();
   const appVersion = process.env.APP_VERSION?.trim();
-  if (baseVersion) parameters.set('base_version', baseVersion);
-  if (appVersion) parameters.set('app_version', appVersion);
-  return parameters;
+  if (baseVersion) values.set('base_version', [baseVersion]);
+  if (appVersion) values.set('app_version', [appVersion]);
+  const pairs: Array<[string, string]> = [];
+  for (const [key, list] of values) {
+    if (list.length === 0) pairs.push([key, '']);
+    else for (const value of list) pairs.push([key, value]);
+  }
+  return pairs;
 }
 
-function describeParameters(parameters: Map<string, string>): string {
-  if (parameters.size === 0) return '';
-  return [...parameters].map(([key, value]) => `${key}=${/(?:token|password|passwd|secret)/iu.test(key) ? '[已隐藏]' : value}`).join('、');
+function describeParameters(parameters: ReadonlyArray<[string, string]>): string {
+  if (parameters.length === 0) return '';
+  const grouped = new Map<string, string[]>();
+  for (const [key, value] of parameters) {
+    const list = grouped.get(key) ?? [];
+    list.push(value);
+    grouped.set(key, list);
+  }
+  return [...grouped].map(([key, list]) => `${key}=${/(?:token|password|passwd|secret)/iu.test(key) ? '[已隐藏]' : list.join(',')}`).join('、');
 }
 
 function sleep(milliseconds: number): Promise<void> {
@@ -267,7 +293,6 @@ async function main(): Promise<void> {
   process.stdout.write(`Jenkins 任务：${jobNames.join('/')}\n`);
   const parameterSummary = describeParameters(parameters);
   if (parameterSummary) process.stdout.write(`构建参数：${parameterSummary}\n`);
-
   context.crumb = await fetchCrumb(context);
   const form = new URLSearchParams();
   for (const [key, value] of parameters) form.append(key, value);

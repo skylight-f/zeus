@@ -18,6 +18,33 @@ export function isUnacceptedTranscriptMessage(item: NativeSessionItemBuffer): bo
   return !(item.payload.delivery === 'steer_now' && item.status === 'steering');
 }
 
+/** 暂停但仍需要展示送达结果与恢复入口的原因；其余暂停只表示等待前序处理。 */
+export const deliveryFeedbackPausedReasons = new Set([
+  'outcome_unknown',
+  'recovery_required',
+  'recovered_unsent',
+  'preflight_failed',
+  'runtime_rejected',
+  'provider_stop_pending',
+  'semantic_route_changed',
+  'upgrade_interrupted',
+  'configuration_mismatch',
+  'transport_unavailable',
+  'provider_archived',
+  'route_switch_failed',
+  'user_confirmation',
+]);
+
+/** 发送失败仍可重试，但不再随待发队列移动。 */
+function hasDeliveryProblem(status: string | undefined, pausedReason: unknown, error: unknown): boolean {
+  return status === 'failed' || status === 'unconfirmed' || (status === 'paused' && (Boolean(error) || (typeof pausedReason === 'string' && deliveryFeedbackPausedReasons.has(pausedReason))));
+}
+
+/** 失败提示和气泡排序共用队尾判断，保留归约器对未接纳提交的原有处理。 */
+export function isPendingTranscriptMessage(item: NativeSessionItemBuffer): boolean {
+  return isUnacceptedTranscriptMessage(item) && !hasDeliveryProblem(item.status, item.payload.pausedReason, item.payload.deliveryError ?? item.payload.error);
+}
+
 /** 待发送消息留在历史末尾，已退出队列的气泡沿用首次显示时间。 */
 export function orderTranscriptItemsWithQueue(items: readonly NativeSessionItemBuffer[], queue: NativeQueueSnapshot | null): NativeSessionItemBuffer[] {
   /** 提交与客户端消息身份共同覆盖本地气泡和冷开队列投影。 */
@@ -29,28 +56,45 @@ export function orderTranscriptItemsWithQueue(items: readonly NativeSessionItemB
     if (submission.clientUserMessageId) positions.set(submission.clientUserMessageId, index);
   });
   const history: NativeSessionItemBuffer[] = [];
-  const interrupted: NativeSessionItemBuffer[] = [];
+  const unplaced: NativeSessionItemBuffer[] = [];
   const queued: { item: NativeSessionItemBuffer; position: number }[] = [];
   const outsideQueue: NativeSessionItemBuffer[] = [];
   for (const item of items) {
+    const unaccepted = isUnacceptedTranscriptMessage(item);
     if (item.payload.interruptedBeforeAcceptance === true) {
-      interrupted.push(item);
+      unplaced.push(item);
       continue;
     }
-    if (!isUnacceptedTranscriptMessage(item)) {
+    if (!unaccepted && (item.providerItemId || item.transcript || item.type !== 'userMessage')) {
       history.push(item);
       continue;
     }
+    // 冷开时持久消息可能只保留正文，送达结果由同一提交的队列快照提供。
     const position = [item.payload.submissionId, item.clientUserMessageId, item.durableClientUserMessageId].map((id) => (typeof id === 'string' ? positions.get(id) : undefined)).find((position) => position !== undefined);
+    const submission = position === undefined ? undefined : submissions[position];
+    const deliveryProblem = submission && !submission.providerTurnId && hasDeliveryProblem(submission.status, submission.pausedReason, submission.error);
+    // 队列回执先于本地气泡更新时，后续插入轮次失败提示也要使用这一送达结果。
+    if (deliveryProblem && isPendingTranscriptMessage(item)) {
+      unplaced.push({ ...item, status: submission.status, payload: { ...item.payload, pausedReason: submission.pausedReason, deliveryError: submission.error ?? item.payload.deliveryError } });
+      continue;
+    }
+    if (deliveryProblem || (unaccepted && !isPendingTranscriptMessage(item))) {
+      unplaced.push(item);
+      continue;
+    }
+    if (!unaccepted) {
+      history.push(item);
+      continue;
+    }
     if (position === undefined) outsideQueue.push(item);
     else queued.push({ item, position });
   }
   const shownAt = (item: NativeSessionItemBuffer) => item.timelineAt ?? item.messageCreatedAt ?? '';
   // 未接纳的输入没有正式显示位置。只插入这些气泡，不改变已有历史的相对顺序。
-  if (interrupted.length) {
-    interrupted.sort((left, right) => shownAt(left).localeCompare(shownAt(right)));
+  if (unplaced.length) {
+    unplaced.sort((left, right) => shownAt(left).localeCompare(shownAt(right)));
     let index = 0;
-    for (const item of interrupted) {
+    for (const item of unplaced) {
       while (index < history.length && shownAt(history[index]!) <= shownAt(item)) index++;
       history.splice(index++, 0, item);
     }

@@ -5,12 +5,12 @@ type ConversationGitDeliveryTarget = Parameters<NonNullable<Window['astra']>['op
 
 /** 当前目录保留会话身份与项目仓库范围，任务工作树继续使用任务定位。 */
 export function conversationGitDeliveryTarget(
-  conversation: Pick<NativeConversationChoice, 'id' | 'projectId' | 'taskId' | 'workspaceMode' | 'workspaceId' | 'deliverySourceConversationId'>,
+  conversation: Pick<NativeConversationChoice, 'id' | 'projectId' | 'workItemId' | 'workspaceMode' | 'workspaceId' | 'deliverySourceConversationId'>,
   workspaceId = conversation.workspaceId,
 ): ConversationGitDeliveryTarget {
   if (conversation.deliverySourceConversationId) return { projectId: conversation.projectId, conversationId: conversation.deliverySourceConversationId };
   // 同步创建任务的会话仍拥有自己的工作树，不冒充任务工作区。
   if (conversation.workspaceMode === 'worktree' && !workspaceId) return { projectId: conversation.projectId, conversationId: conversation.id };
-  if (conversation.taskId && conversation.workspaceMode !== 'direct') return { taskId: conversation.taskId, workspaceId };
+  if (conversation.workItemId && conversation.workspaceMode !== 'direct') return { taskId: conversation.workItemId, workspaceId };
   return { projectId: conversation.projectId, conversationId: conversation.id };
 }

@@ -47,6 +47,7 @@ import { resolveCliSearchPath } from './cliSearchPath.js';
 import { CodexJsonLineDecoder as JsonLineDecoder, type CodexWireId as RpcId, type CodexWireMessage as RpcMessage } from './codexAppServerProtocol.js';
 import { businessProcessEnvironment, findExecutable, resolveExecutableInvocation } from './commandExecution.js';
 import type { PiSdkRuntimeDriver, PiAstraToolRequest } from './piSdkRuntimeDriver.js';
+import type { AcpMcpToolBinding, AcpMcpToolProvider } from './acpNativeTools.js';
 
 /** agy 返回的模型身份，Astra 使用该身份发送模型选择。 */
 export interface AntigravityModel {
@@ -151,6 +152,8 @@ export interface AntigravityRuntimeOptions {
   shareDesktopHistory?: boolean;
   /** 账号探测确认目录变化后再通知选择器失效。 */
   onAccountCatalogChanged(): void;
+  /** Core 签发的会话级 MCP 工具端点；未提供时不向官方 CLI 声明额外工具。 */
+  nativeToolProvider?: AcpMcpToolProvider;
 }
 
 type AcpConnectionKey = string;
@@ -279,6 +282,8 @@ interface SessionBinding {
   identity: AgentSessionIdentity;
   connection: AcpConnection;
   config: Record<string, unknown>;
+  /** 该原生会话专属的 Astra 原生工具 MCP 接入，关闭或重载时必须释放令牌。 */
+  toolBinding?: AcpMcpToolBinding;
   /** 已收口的轮次仍可能收到后台工具的最终结果。 */
   unfinished: Map<string, { runId: string; call: Record<string, unknown> }>;
   run?: {
@@ -571,11 +576,15 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   async openSession(input: OpenAgentSessionInput): Promise<AgentSessionIdentity> {
     const cliConnection = await this.requireAccount();
     const connection = this.kind === 'codebuddy' ? await this.connectCodeBuddySession(input.cwd) : this.desktopHistoryDirectory ? await this.connect('antigravity') : cliConnection;
+    const toolBinding = this.issueNativeToolBinding();
     try {
-      const config = record(await connection.request('session/new', { cwd: input.cwd, mcpServers: [] }));
+      const config = record(await connection.request('session/new', { cwd: input.cwd, mcpServers: toolBinding?.mcpServers ?? [] }));
       if (typeof config.sessionId !== 'string' || !config.sessionId) throw agyError('ASTRA_AGY_PROTOCOL', `${acpRuntimeIdentities[this.kind].displayName} CLI 未返回会话 ID。`);
-      return this.bind(connection, config.sessionId, config, input.cwd);
+      const identity = this.bind(connection, config.sessionId, config, input.cwd, toolBinding);
+      toolBinding?.bind(identity.nativeSessionId);
+      return identity;
     } catch (error) {
+      toolBinding?.close();
       if (this.kind === 'codebuddy') connection.close();
       throw error;
     }
@@ -593,12 +602,17 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       const connection = present?.connection ?? (this.kind === 'codebuddy' ? await this.connectCodeBuddySession(input.cwd!) : this.usesDesktopHistory(input) ? await this.connect('antigravity') : cliConnection);
       if (present) {
         await connection.request('session/close', { sessionId: input.nativeSessionId });
+        present.toolBinding?.close();
         this.sessions.delete(input.nativeSessionId);
       }
+      const toolBinding = this.issueNativeToolBinding();
       try {
-        const config = record(await connection.request('session/load', { sessionId: input.nativeSessionId, cwd: input.cwd, mcpServers: [] }));
-        return this.bind(connection, input.nativeSessionId, config, input.cwd);
+        const config = record(await connection.request('session/load', { sessionId: input.nativeSessionId, cwd: input.cwd, mcpServers: toolBinding?.mcpServers ?? [] }));
+        const identity = this.bind(connection, input.nativeSessionId, config, input.cwd, toolBinding);
+        toolBinding?.bind(identity.nativeSessionId);
+        return identity;
       } catch (error) {
+        toolBinding?.close();
         if (this.kind === 'codebuddy') connection.close();
         throw error;
       }
@@ -606,6 +620,13 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     const tracked = operation.finally(() => this.loadingSessions.delete(input.nativeSessionId));
     this.loadingSessions.set(input.nativeSessionId, tracked);
     return tracked;
+  }
+
+  /** 当前会话的每次 open/load 都签发独立令牌，工具回调只回收到当前活动轮次。 */
+  private issueNativeToolBinding(): AcpMcpToolBinding | undefined {
+    return this.options.nativeToolProvider?.issue({
+      getRunId: (nativeSessionId) => this.sessions.get(nativeSessionId)?.run?.id ?? null,
+    });
   }
 
   /** 每次继续前重新加载空闲桌面会话，使最新的桌面端轮次进入模型上下文。 */
@@ -1589,7 +1610,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   }
 
   /** 保存官方原生身份，避免重启后把桌面端会话发给旧 CLI 目录。 */
-  private bind(connection: AcpConnection, nativeSessionId: string, config: Record<string, unknown>, cwd?: string | null): AgentSessionIdentity {
+  private bind(connection: AcpConnection, nativeSessionId: string, config: Record<string, unknown>, cwd?: string | null, toolBinding?: AcpMcpToolBinding): AgentSessionIdentity {
     const directory = connection.historyStore === 'antigravity' ? this.desktopHistoryDirectory : null;
     const identity = {
       agentKind: this.kind,
@@ -1597,7 +1618,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       nativeSessionId,
       nativeSessionPath: directory && isAntigravitySessionId(nativeSessionId) ? join(directory, `${nativeSessionId}.db`) : this.kind === 'codebuddy' ? codeBuddyNativeSessionPath(cwd, nativeSessionId) : null,
     };
-    this.sessions.set(nativeSessionId, { identity, connection, config, unfinished: new Map() });
+    this.sessions.set(nativeSessionId, { identity, connection, config, ...(toolBinding ? { toolBinding } : {}), unfinished: new Map() });
     return identity;
   }
 
@@ -1830,6 +1851,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     for (const [id, session] of this.sessions) {
       if (session.connection !== connection) continue;
       this.finish(session, false, record(error).code === 'ASTRA_PROVIDER_WORKER_RESULT_UNKNOWN' ? error : agyError('ASTRA_PROVIDER_WORKER_RESULT_UNKNOWN', `${acpRuntimeIdentities[this.kind].displayName} CLI 已断开，此轮结果待核对。`));
+      session.toolBinding?.close();
       this.sessions.delete(id);
     }
   }

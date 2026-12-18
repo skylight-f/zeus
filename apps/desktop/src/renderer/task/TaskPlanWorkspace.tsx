@@ -34,6 +34,7 @@ import { useZentaoPlanFeed, type ZentaoPlanClient } from './useZentaoPlanFeed.js
 import { usePlanTasks } from './usePlanTasks.js';
 import { buildScheduleItems, localScheduleItemId, scheduleIdentity, syncRequirementScheduleSplits, usePersonalSchedule } from './personalScheduleModel.js';
 import { PersonalSchedule } from './PersonalSchedule.js';
+import { TaskProjectSplitSelect } from './TaskProjectSplitSelect.js';
 import './task-plan.css';
 
 type Language = 'zh-CN' | 'en-US';
@@ -170,6 +171,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
     const next = syncRequirementScheduleSplits(schedule.data, scheduleItems, requirements);
     if (next) schedule.save(next);
   }, [identity, items, projectNames, props.conversationsByTask, schedule.data, scheduleItems]);
+  const scheduleItemsById = useMemo(() => new Map(scheduleItems.map((item) => [item.id, item])), [scheduleItems]);
   const excluded = new Set(scheduleItems.filter((i) => schedule.data.ignored[i.group]).map((i) => i.id));
   const scopedItems = items.filter((i) => (!scope || i.task.projectId === scope) && !excluded.has(i.source ? identity.issue(i.source.instanceId, i.source.kind, i.source.objectId) : 'local:' + i.task.id));
   const remoteKeyOf = (item: PlanItem) => (item.source?.instanceId === feed.instanceId ? zentaoPlanKey(item.source) : '');
@@ -444,7 +446,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
           </div>
         ),
         source: <PlanSourceTag zentao={item.fromZentao} language={lang} />,
-        project: projectNames.get(item.task.projectId) ?? '—',
+        project: <TaskProjectSplitSelect task={item.task} item={scheduleItemsById.get(localScheduleItemId(item, identity))} projects={projects} zentaoInstances={props.zentaoInstances} language={lang} className="task-plan-project-select" />,
         requirement: (item.requirementId && byId.get(item.requirementId)?.task.title) || (remote && zentaoStoryLabel(remote)) || '—',
         severity: remote?.bugSeverity ?? item.source?.bugSeverity ?? '—',
         status: (

@@ -510,10 +510,10 @@ export function createNativeConversationChoiceLoadCoordinator(): NativeConversat
     },
     isCurrent,
     preserveAccepted(choice) {
-      if (!choice.taskId) return;
-      const accepted = acceptedByTask.get(choice.taskId) ?? new Map<string, NativeConversationChoice>();
+      if (!choice.workItemId) return;
+      const accepted = acceptedByTask.get(choice.workItemId) ?? new Map<string, NativeConversationChoice>();
       accepted.set(choice.id, choice);
-      acceptedByTask.set(choice.taskId, accepted);
+      acceptedByTask.set(choice.workItemId, accepted);
     },
     forget(taskId, conversationId) {
       // 已确认归档后，让归档前发出的目录读取失效。
@@ -548,7 +548,7 @@ export function createNativeProjectConversationChoiceLoadCoordinator(): NativePr
     },
     isCurrent,
     preserveAccepted(choice) {
-      if (choice.taskId !== null) return;
+      if (choice.workItemId !== null) return;
       const accepted = acceptedByProject.get(choice.projectId) ?? new Map<string, NativeConversationChoice>();
       accepted.set(choice.id, choice);
       acceptedByProject.set(choice.projectId, accepted);
@@ -565,7 +565,7 @@ export function createNativeProjectConversationChoiceLoadCoordinator(): NativePr
       if (!isCurrent(projectId, requestVersion) || snapshot.projectId !== projectId) return null;
       const loadedIds = new Set(snapshot.choices.map((choice) => choice.id));
       const preserved = [...(acceptedByProject.get(projectId)?.values() ?? [])].filter((choice) => !loadedIds.has(choice.id));
-      const choices = [...preserved, ...snapshot.choices].filter((choice) => choice.projectId === projectId && choice.taskId === null).sort(compareConversationWorkStartedDesc);
+      const choices = [...preserved, ...snapshot.choices].filter((choice) => choice.projectId === projectId && choice.workItemId === null).sort(compareConversationWorkStartedDesc);
       return { projectId, choices, items: choices };
     },
   };
@@ -1415,8 +1415,8 @@ export function resolveTaskRuntimeActionRoute(action: 'run' | 'pause' | 'continu
 export function resolveTaskRuntimeConversationNavigation(action: 'run' | 'pause' | 'continue' | 'cancel' | 'retry', result: NormalizedTaskRuntimeControlHandlerResult): TaskRuntimeConversationNavigation | undefined {
   if (action !== 'run' && action !== 'continue') return undefined;
   if (action === 'continue' && !result.conversation) return undefined;
-  const conversationTaskId = result.conversation?.taskId;
-  const targetTask = result.task ?? (conversationTaskId ? result.snapshot.tasks.find((task) => task.id === conversationTaskId) : undefined);
+  const conversationWorkItemId = result.conversation?.workItemId;
+  const targetTask = result.task ?? (conversationWorkItemId ? result.snapshot.tasks.find((task) => task.id === conversationWorkItemId) : undefined);
   if (!targetTask) return undefined;
   return {
     task: targetTask,

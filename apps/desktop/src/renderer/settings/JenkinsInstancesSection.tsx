@@ -61,6 +61,9 @@ export function JenkinsInstancesSection(props: { language: 'zh-CN' | 'en-US'; cl
 
   const busy = status !== 'idle';
   const current = draft.id ? (instances.find((instance) => instance.id === draft.id) ?? null) : null;
+  const creating = draft.id === null;
+  const draftDirty = !creating && JSON.stringify(draft) !== savedDraft.current;
+  const canSave = Boolean(draft.baseUrl.trim() && draft.account.trim() && (draft.token.trim() || current?.tokenConfigured));
 
   function selectInstance(instance: JenkinsInstanceRecord): void {
     hideToken();
@@ -69,6 +72,19 @@ export function JenkinsInstancesSection(props: { language: 'zh-CN' | 'en-US'; cl
     setDraft(next);
     setSaveState('idle');
     setMessage(null);
+  }
+
+  function startNew(): void {
+    hideToken();
+    savedDraft.current = '';
+    setDraft(emptyDraft());
+    setSaveState('idle');
+    setMessage(null);
+  }
+
+  function cancelNew(): void {
+    const first = instances[0];
+    if (first) selectInstance(first);
   }
 
   function hideToken(): void {
@@ -119,7 +135,8 @@ export function JenkinsInstancesSection(props: { language: 'zh-CN' | 'en-US'; cl
   }
 
   async function save(): Promise<void> {
-    if (!props.client || busy || savingRef.current || savedDraft.current === JSON.stringify(draft)) return;
+    if (!props.client || busy || savingRef.current || !canSave || (!creating && !draftDirty)) return;
+    const wasNew = creating;
     savingRef.current = true;
     setSaveState('saving');
     setStatus('saving');
@@ -129,6 +146,24 @@ export function JenkinsInstancesSection(props: { language: 'zh-CN' | 'en-US'; cl
       const saved = draft.id ? await props.client.updateJenkinsInstance(draft.id, input) : await props.client.createJenkinsInstance(input);
       await reloadInstances(saved.id);
       setSaveState('saved');
+      const connected = saved.authenticationStatus === 'authenticated';
+      setMessage(
+        wasNew
+          ? connected
+            ? zh
+              ? '已创建实例并连接成功。'
+              : 'Instance created and connected.'
+            : zh
+              ? '已创建实例，但连接验证未通过，请检查地址与凭据。'
+              : 'Instance created, but connection verification failed. Check the URL and credentials.'
+          : connected
+            ? zh
+              ? '已保存修改，连接验证通过。'
+              : 'Changes saved and connection verified.'
+            : zh
+              ? '已保存修改，但连接验证未通过，请检查地址与凭据。'
+              : 'Changes saved, but connection verification failed. Check the URL and credentials.',
+      );
     } catch (error) {
       setSaveState('failed');
       setMessage(formatVisibleApplicationError(error, zh ? 'zh-CN' : 'en'));
@@ -139,7 +174,7 @@ export function JenkinsInstancesSection(props: { language: 'zh-CN' | 'en-US'; cl
   }
 
   async function verify(): Promise<void> {
-    if (!props.client || !draft.id || busy) return;
+    if (!props.client || !draft.id || busy || draftDirty) return;
     setStatus('verifying');
     setMessage(null);
     try {
@@ -181,7 +216,12 @@ export function JenkinsInstancesSection(props: { language: 'zh-CN' | 'en-US'; cl
       const items = await props.client.loadJenkinsInstances();
       setInstances(items);
       hideToken();
-      setDraft(emptyDraft());
+      if (items[0]) selectInstance(items[0]);
+      else {
+        savedDraft.current = '';
+        setDraft(emptyDraft());
+        setSaveState('idle');
+      }
       setMessage(zh ? 'Jenkins 实例已删除。' : 'Jenkins instance deleted.');
     } catch (error) {
       setMessage(formatVisibleApplicationError(error, zh ? 'zh-CN' : 'en'));
@@ -191,51 +231,60 @@ export function JenkinsInstancesSection(props: { language: 'zh-CN' | 'en-US'; cl
   }
 
   return (
-    <>
+    <section className="third-party-instance-section" aria-label={zh ? 'Jenkins 实例' : 'Jenkins instances'}>
       <header className="settings-section-heading model-connections-heading">
         <span>
           <strong>{zh ? 'Jenkins 实例' : 'Jenkins instances'}</strong>
         </span>
-        <Button
-          variant="secondary"
-          size="compact"
-          onClick={() => {
-            hideToken();
-            setDraft(emptyDraft());
+        {status !== 'loading' && instances.length > 0 ? (
+          <Button variant="secondary" size="compact" onClick={() => (creating ? cancelNew() : startNew())} disabled={busy}>
+            {creating ? (zh ? '取消新建' : 'Cancel') : zh ? '新建实例' : 'New instance'}
+          </Button>
+        ) : null}
+      </header>
+
+      <div className={instances.length === 0 ? 'model-connections-layout is-empty' : 'model-connections-layout'}>
+        {instances.length === 0 ? null : (
+          <nav className="model-connection-list" aria-label={zh ? 'Jenkins 实例列表' : 'Jenkins instance list'}>
+            {instances.map((instance) => (
+              <Button unstyled key={instance.id} type="button" className={draft.id === instance.id ? 'selected' : ''} aria-current={draft.id === instance.id ? 'true' : undefined} disabled={busy} onClick={() => selectInstance(instance)}>
+                <span>
+                  <strong>{instance.baseUrl}</strong>
+                  <small>{instance.account || (zh ? '未配置用户名' : 'No username')}</small>
+                </span>
+                <em data-configured={instance.authenticationStatus === 'authenticated' || undefined}>
+                  {instance.authenticationStatus === 'authenticated' ? (zh ? '已连接' : 'Connected') : instance.tokenConfigured ? (zh ? '未连接 · Token 已保存' : 'Disconnected · token saved') : zh ? '未配置凭据' : 'Not configured'}
+                </em>
+              </Button>
+            ))}
+          </nav>
+        )}
+
+        <fieldset
+          onInput={() => {
             setSaveState('idle');
             setMessage(null);
           }}
-          disabled={busy}
-        >
-          {zh ? '新建实例' : 'New instance'}
-        </Button>
-      </header>
-
-      <div className="model-connections-layout">
-        <nav className="model-connection-list" aria-label={zh ? 'Jenkins 实例列表' : 'Jenkins instance list'}>
-          {instances.length === 0 ? <p>{zh ? '还没有 Jenkins 实例。' : 'No Jenkins instances yet.'}</p> : null}
-          {instances.map((instance) => (
-            <Button unstyled key={instance.id} type="button" className={draft.id === instance.id ? 'selected' : ''} aria-current={draft.id === instance.id ? 'true' : undefined} disabled={busy} onClick={() => selectInstance(instance)}>
-              <span>
-                <strong>{instance.baseUrl}</strong>
-                <small>{instance.account || (zh ? '未配置用户名' : 'No username')}</small>
-              </span>
-              <em data-configured={instance.authenticationStatus === 'authenticated' || undefined}>
-                {instance.authenticationStatus === 'authenticated' ? (zh ? '已连接' : 'Connected') : instance.tokenConfigured ? (zh ? '未连接 · Token 已保存' : 'Disconnected · token saved') : zh ? '未配置凭据' : 'Not configured'}
-              </em>
-            </Button>
-          ))}
-        </nav>
-
-        <fieldset
-          onInput={() => setSaveState('idle')}
-          disabled={busy}
-          onBlurCapture={(event) => {
-            if (draft.id && event.target instanceof HTMLInputElement) void save();
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement)) return;
+            event.preventDefault();
+            void save();
           }}
+          disabled={busy}
           className="model-connection-editor"
           aria-label={zh ? 'Jenkins 实例编辑器' : 'Jenkins instance editor'}
         >
+          {instances.length === 0 ? (
+            <p className="third-party-instance-empty">
+              {status === 'loading'
+                ? zh
+                  ? '正在读取 Jenkins 实例…'
+                  : 'Loading Jenkins instances…'
+                : zh
+                  ? '还没有 Jenkins 实例，填写实例地址、用户名和 API Token 创建第一个实例。'
+                  : 'No Jenkins instances yet. Fill in the URL, username, and API token to create one.'}
+            </p>
+          ) : null}
           <div className="model-connection-field-grid">
             <label className="model-connection-wide-field">
               <span>{zh ? '实例地址' : 'Instance URL'}</span>
@@ -287,21 +336,34 @@ export function JenkinsInstancesSection(props: { language: 'zh-CN' | 'en-US'; cl
                 </Button>
               </span>
               {current?.tokenConfigured ? (
-                <small>{zh ? '已保存在钥匙串；输入新 Token 即可替换。Jenkins 构建命令会使用该实例。' : 'Saved in Keychain; enter a new token to replace it. Jenkins commands use this instance.'}</small>
+                <small>{zh ? '已保存在钥匙串；留空保留当前 Token，输入新 Token 可替换。' : 'Saved in Keychain; leave blank to keep the current token or enter a new one to replace it.'}</small>
               ) : (
-                <small>{zh ? '在 Jenkins 个人设置中生成 API Token；保存后命令中心可直接使用该实例。' : 'Generate an API token in Jenkins user settings; commands can use this instance once saved.'}</small>
+                <small>{zh ? '在 Jenkins 个人设置中生成 API Token；创建后命令中心会使用该实例。' : 'Generate an API token in Jenkins user settings; the command center will use this instance once created.'}</small>
               )}
             </label>
           </div>
 
           <footer className="model-connection-actions">
-            {!draft.id || saveState === 'failed' ? (
-              <Button variant="primary" size="compact" onClick={() => void save()} disabled={busy || !draft.baseUrl.trim()}>
-                {draft.id ? (zh ? '重试保存' : 'Retry save') : zh ? '创建实例' : 'Create instance'}
-              </Button>
+            {draftDirty ? (
+              <span className="third-party-save-hint" data-state="dirty" role="status">
+                {zh ? '有未保存修改' : 'Unsaved changes'}
+              </span>
+            ) : saveState === 'saved' ? (
+              <span className="third-party-save-hint" data-state="saved" role="status">
+                {zh ? '已保存' : 'Saved'}
+              </span>
             ) : null}
+            {creating ? (
+              <Button variant="primary" size="compact" onClick={() => void save()} disabled={busy || !canSave}>
+                {saveState === 'failed' ? (zh ? '重试创建' : 'Retry create') : zh ? '创建实例' : 'Create instance'}
+              </Button>
+            ) : (
+              <Button variant="primary" size="compact" onClick={() => void save()} disabled={busy || !draftDirty || !canSave}>
+                {saveState === 'failed' ? (zh ? '重试保存' : 'Retry save') : zh ? '保存修改' : 'Save changes'}
+              </Button>
+            )}
             {draft.id ? (
-              <Button variant="secondary" size="compact" onClick={() => void verify()} disabled={busy} busy={status === 'verifying'}>
+              <Button variant="secondary" size="compact" onClick={() => void verify()} disabled={busy || draftDirty} busy={status === 'verifying'}>
                 {zh ? '验证连接' : 'Verify connection'}
               </Button>
             ) : null}
@@ -333,7 +395,7 @@ export function JenkinsInstancesSection(props: { language: 'zh-CN' | 'en-US'; cl
           ) : null}
         </fieldset>
       </div>
-    </>
+    </section>
   );
 }
 

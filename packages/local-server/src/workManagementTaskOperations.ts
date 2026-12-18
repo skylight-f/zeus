@@ -30,7 +30,7 @@ import {
 export interface ReopenableTaskConversation {
   id: string;
   projectId: string;
-  taskId: string | null;
+  workItemId: string | null;
   archived: boolean;
 }
 

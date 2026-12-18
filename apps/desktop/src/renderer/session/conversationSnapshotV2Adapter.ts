@@ -68,7 +68,7 @@ export function adaptConversationSnapshotV2(input: ConversationSnapshotV2Bootstr
     productConversation: {
       id: snapshot.conversation.id,
       projectId: snapshot.conversation.projectId,
-      taskId: snapshot.conversation.taskId,
+      workItemId: snapshot.conversation.workItemId,
       title: snapshot.conversation.title,
       archived: snapshot.conversation.archived,
       createdAt: snapshot.conversation.createdAt,
@@ -89,7 +89,7 @@ export function adaptConversationSnapshotV2(input: ConversationSnapshotV2Bootstr
     configurationEvidence: [],
     id: snapshot.conversation.id,
     projectId: snapshot.conversation.projectId,
-    taskId: snapshot.conversation.taskId,
+    workItemId: snapshot.conversation.workItemId,
     sessionId: null,
     title: snapshot.conversation.title,
     summary: choice.summary,

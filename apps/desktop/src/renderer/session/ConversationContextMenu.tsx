@@ -23,9 +23,9 @@ import { Form } from '../ui/Form.js';
 /** 会话菜单使用会话界面的既有语言范围。 */
 export type ConversationContextMenuLanguage = SessionUiLanguage;
 
-/** 归属到需求时可选的需求任务摘要。 */
-export interface ConversationRequirementOption {
-  taskId: string;
+/** 关联工作项时可选的事项摘要（任务/需求/bug）。 */
+export interface ConversationWorkItemOption {
+  workItemId: string;
   taskCode?: string;
   title: string;
   statusLabel?: string;
@@ -51,11 +51,11 @@ export interface ConversationContextMenuProps {
   /** 重命名会话 */
   onRename?: (conversation: NativeConversationChoice, newTitle: string) => void | Promise<void>;
   /** 调整会话所属需求；null 表示移出需求。 */
-  onAssignRequirement?: (conversation: NativeConversationChoice, requirementId: string | null) => void | Promise<void>;
-  /** 当前项目可选的需求列表。 */
-  requirements?: readonly ConversationRequirementOption[];
-  /** 会话当前所属需求；未归属需求时为 null。 */
-  currentRequirementId?: string | null;
+  onAssignWorkItem?: (conversation: NativeConversationChoice, workItemId: string | null) => void | Promise<void>;
+  /** 当前项目可选的工作项列表。 */
+  workItems?: readonly ConversationWorkItemOption[];
+  /** 会话当前关联的工作项；未关联时为 null。 */
+  currentWorkItemId?: string | null;
   /** 彻底删除会话 */
   onDelete?: (conversation: NativeConversationChoice) => void | Promise<void>;
 }
@@ -65,15 +65,15 @@ const labels = {
   'zh-CN': {
     rename: '重命名',
     renameShortcut: platformShortcutLabel('⌥⌘R'),
-    assign: '归属到需求…',
-    assignDialogTitle: '归属到需求',
-    assignDialogDescription: '选择该会话所属的需求；不归属需求时按时间平铺显示。',
-    assignSearchPlaceholder: '搜索需求',
-    assignSearchLabel: '搜索需求',
-    assignNone: '不归属需求',
+    assign: '关联工作项…',
+    assignDialogTitle: '关联工作项',
+    assignDialogDescription: '选择该会话关联的工作项（任务/需求/bug）；不关联时按时间平铺显示。',
+    assignSearchPlaceholder: '搜索工作项',
+    assignSearchLabel: '搜索工作项',
+    assignNone: '不关联工作项',
     assignNoneHint: '按时间平铺显示',
-    assignNoMatches: '没有匹配的需求',
-    assignEmpty: '当前项目还没有需求',
+    assignNoMatches: '没有匹配的工作项',
+    assignEmpty: '当前项目还没有工作项',
     archive: '归档',
     archiveShortcut: platformShortcutLabel('⇧⌘A'),
     renameDialogTitle: '重命名会话',
@@ -92,15 +92,15 @@ const labels = {
   'en-US': {
     rename: 'Rename',
     renameShortcut: platformShortcutLabel('⌥⌘R'),
-    assign: 'Assign to requirement…',
-    assignDialogTitle: 'Assign to requirement',
-    assignDialogDescription: 'Choose the requirement this conversation belongs to; unassigned conversations are listed by time.',
-    assignSearchPlaceholder: 'Search requirements',
-    assignSearchLabel: 'Search requirements',
-    assignNone: 'No requirement',
+    assign: 'Assign to work item…',
+    assignDialogTitle: 'Assign to work item',
+    assignDialogDescription: 'Choose the work item (task/requirement/bug) for this conversation; unassigned conversations are listed by time.',
+    assignSearchPlaceholder: 'Search work items',
+    assignSearchLabel: 'Search work items',
+    assignNone: 'No work item',
     assignNoneHint: 'List by time',
-    assignNoMatches: 'No matching requirements',
-    assignEmpty: 'This project has no requirements yet',
+    assignNoMatches: 'No matching work items',
+    assignEmpty: 'This project has no work items yet',
     archive: 'Archive',
     archiveShortcut: platformShortcutLabel('⇧⌘A'),
     renameDialogTitle: 'Rename conversation',
@@ -123,7 +123,7 @@ const labels = {
  * 会话右键菜单
  */
 export function ConversationContextMenu(props: ConversationContextMenuProps) {
-  const { conversation, open, position, onClose, language, onArchive, onRestore, onRename, onAssignRequirement, onDelete } = props;
+  const { conversation, open, position, onClose, language, onArchive, onRestore, onRename, onAssignWorkItem, onDelete } = props;
 
   /** 当前语言下的菜单文案。 */
   const copy = labels[language];
@@ -146,9 +146,9 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
   const [assignFilter, setAssignFilter] = useState('');
   const assignPending = useRef(false);
   const assignSearchRef = useRef<HTMLInputElement>(null);
-  const requirementOptions = props.requirements ?? [];
+  const workItemOptions = props.workItems ?? [];
   const normalizedAssignFilter = assignFilter.trim().toLocaleLowerCase();
-  const filteredRequirements = requirementOptions.filter((requirement) => !normalizedAssignFilter || `${requirement.taskCode ?? ''} ${requirement.title}`.toLocaleLowerCase().includes(normalizedAssignFilter));
+  const filteredWorkItems = workItemOptions.filter((workItem) => !normalizedAssignFilter || `${workItem.taskCode ?? ''} ${workItem.title}`.toLocaleLowerCase().includes(normalizedAssignFilter));
 
   // 打开重命名对话框时聚焦输入框
   useEffect(() => {
@@ -225,7 +225,7 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
 
   /** 打开需求归属弹窗，默认选中当前所属需求。 */
   function handleAssignOpen(): void {
-    setAssignSelection(props.currentRequirementId ?? null);
+    setAssignSelection(props.currentWorkItemId ?? null);
     setAssignFilter('');
     setAssignDialogOpen(true);
   }
@@ -239,16 +239,16 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
   /** 保存需求归属；失败时保留弹窗，错误由全局弹窗呈现。 */
   function handleAssignSubmit(event: FormEvent<HTMLFormElement>): void | Promise<void> {
     event.preventDefault();
-    if (assignPending.current || !onAssignRequirement) return;
-    const nextRequirementId = assignSelection;
-    if (nextRequirementId === (conversation.taskId ?? null)) {
+    if (assignPending.current || !onAssignWorkItem) return;
+    const nextWorkItemId = assignSelection;
+    if (nextWorkItemId === (conversation.workItemId ?? null)) {
       setAssignDialogOpen(false);
       onClose();
       return;
     }
     assignPending.current = true;
     setAssignBusy(true);
-    return Promise.resolve(onAssignRequirement(conversation, nextRequirementId))
+    return Promise.resolve(onAssignWorkItem(conversation, nextWorkItemId))
       .then(() => {
         setAssignDialogOpen(false);
         onClose();
@@ -420,24 +420,24 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
                   <span className="conversation-assign-option-title">{copy.assignNone}</span>
                   <small className="conversation-assign-option-meta">{copy.assignNoneHint}</small>
                 </button>
-                {filteredRequirements.map((requirement) => {
-                  const selected = assignSelection === requirement.taskId;
+                {filteredWorkItems.map((workItem) => {
+                  const selected = assignSelection === workItem.workItemId;
                   return (
                     <button
-                      key={requirement.taskId}
+                      key={workItem.workItemId}
                       type="button"
                       role="radio"
                       aria-checked={selected}
                       className={`conversation-assign-option${selected ? ' is-selected' : ''}`}
                       disabled={assignBusy}
-                      onClick={() => setAssignSelection(requirement.taskId)}
+                      onClick={() => setAssignSelection(workItem.workItemId)}
                     >
-                      <span className="conversation-assign-option-title">{requirement.title}</span>
-                      {requirement.taskCode || requirement.statusLabel ? <small className="conversation-assign-option-meta">{[requirement.taskCode, requirement.statusLabel].filter(Boolean).join(' · ')}</small> : null}
+                      <span className="conversation-assign-option-title">{workItem.title}</span>
+                      {workItem.taskCode || workItem.statusLabel ? <small className="conversation-assign-option-meta">{[workItem.taskCode, workItem.statusLabel].filter(Boolean).join(' · ')}</small> : null}
                     </button>
                   );
                 })}
-                {requirementOptions.length === 0 ? <p className="conversation-assign-empty">{copy.assignEmpty}</p> : filteredRequirements.length === 0 ? <p className="conversation-assign-empty">{copy.assignNoMatches}</p> : null}
+                {workItemOptions.length === 0 ? <p className="conversation-assign-empty">{copy.assignEmpty}</p> : filteredWorkItems.length === 0 ? <p className="conversation-assign-empty">{copy.assignNoMatches}</p> : null}
               </div>
             </div>
             <footer className="conversation-rename-dialog-footer">

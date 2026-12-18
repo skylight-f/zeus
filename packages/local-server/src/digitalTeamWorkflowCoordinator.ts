@@ -2117,9 +2117,9 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
       const turn = this.options.turns.listByConversation(call.conversationId).find((candidate) => candidate.providerThreadId === call.threadId && candidate.providerTurnId === call.turnId);
       if (!turn) throw routeError('ASTRA_DIGITAL_TEAM_TOOL_SCOPE', '当前 Provider 轮次未登记。');
       const conversation = this.options.conversations.getRecordById(call.conversationId);
-      if (!conversation?.taskId) throw routeError('ASTRA_DIGITAL_TEAM_TOOL_SCOPE', '当前会话不属于任务。');
+      if (!conversation?.workItemId) throw routeError('ASTRA_DIGITAL_TEAM_TOOL_SCOPE', '当前会话不属于任务。');
       const attempt = this.options.runs
-        .listByTask(conversation.taskId)
+        .listByTask(conversation.workItemId)
         .flatMap((run) => this.options.attempts.listByRun(run.id))
         .find((candidate) => candidate.conversationId === call.conversationId && candidate.submissionId === turn.clientSubmissionId && candidate.turnId === turn.id && candidate.status === 'active');
       if (!attempt || this.options.attempts.getCurrentByNode(attempt.runId, attempt.nodeId)?.id !== attempt.id) throw routeError('ASTRA_DIGITAL_TEAM_TOOL_SCOPE', '该轮次不是当前数字团队节点尝试。');

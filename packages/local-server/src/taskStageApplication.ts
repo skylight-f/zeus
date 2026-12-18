@@ -120,7 +120,7 @@ export class TaskStageApplication {
     const attempt = this.ports.stages.latestAttempt(stage.id);
     if (!attempt?.conversationId) throw applicationError('ASTRA_TASK_STAGE_ATTEMPT_NOT_FOUND', '当前阶段还没有可沉淀的真实会话。', 409);
     const conversation = this.ports.conversations.getById(attempt.conversationId);
-    if (!conversation || conversation.taskId !== taskId) throw applicationError('ASTRA_TASK_STAGE_CONVERSATION_CONFLICT', '阶段会话已经不存在或不再属于当前任务。', 409);
+    if (!conversation || conversation.workItemId !== taskId) throw applicationError('ASTRA_TASK_STAGE_CONVERSATION_CONFLICT', '阶段会话已经不存在或不再属于当前任务。', 409);
     const assistantMessage = [...conversation.messages].reverse().find((message) => message.role === 'assistant' && message.content.trim());
     if (!assistantMessage) throw applicationError('ASTRA_TASK_STAGE_DELIVERABLE_NOT_FOUND', '阶段会话尚未产生可沉淀的助手回复。', 409);
     return this.persistDeliverable({

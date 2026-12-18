@@ -2,6 +2,7 @@ import type {
   SaveJenkinsInstanceRequest,
   JenkinsInstanceRecord,
   JenkinsInstanceVerifyResult,
+  JenkinsJobParameterSchema,
   SaveZentaoInstanceRequest,
   ZentaoInstanceRecord,
   ZentaoInstanceVerifyResult,
@@ -80,6 +81,8 @@ export interface IntegrationApiClient {
   /** 用户主动查看当前实例 API Token；不得用于列表加载或预取。 */
   revealJenkinsInstanceToken: (instanceId: string) => Promise<{ token: string | null }>;
   verifyJenkinsInstance: (instanceId: string) => Promise<JenkinsInstanceVerifyResult>;
+  /** 解析 Jenkins Job 链接，读取参数定义与可选值；凭据只在本地服务使用。 */
+  inspectJenkinsJobParameters: (url: string) => Promise<JenkinsJobParameterSchema>;
   loadZentaoProjects: (instanceId: string) => Promise<ZentaoRemoteProjectSummary[]>;
   loadZentaoExecutions: (instanceId: string, projectId: string) => Promise<ZentaoRemoteExecutionSummary[]>;
   loadZentaoProducts: (instanceId: string) => Promise<ZentaoRemoteProductSummary[]>;
@@ -312,6 +315,7 @@ export function createIntegrationApiClient(transport: LocalApiTransport): Integr
     deleteJenkinsInstance: (instanceId) => jenkinsCommand(instanceId, integrationClientCommandTypes.jenkinsInstanceDelete, 'instance_delete', 'DELETE', '', {}) as ReturnType<IntegrationApiClient['deleteJenkinsInstance']>,
     clearJenkinsInstanceToken: (instanceId) => jenkinsCommand(instanceId, integrationClientCommandTypes.jenkinsInstanceTokenClear, 'token_clear', 'DELETE', '/token', {}) as ReturnType<IntegrationApiClient['clearJenkinsInstanceToken']>,
     verifyJenkinsInstance: (instanceId) => jenkinsCommand(instanceId, integrationClientCommandTypes.jenkinsInstanceVerify, 'verify', 'POST', '/verify', {}) as ReturnType<IntegrationApiClient['verifyJenkinsInstance']>,
+    inspectJenkinsJobParameters: (url) => transport.request<JenkinsJobParameterSchema>(`/api/jenkins-instances/job-parameters?url=${encodeURIComponent(url)}`),
     loadZentaoProjects: async (instanceId) => (await zentaoRead<{ items: ZentaoRemoteProjectSummary[] }>(`${zentaoInstancePath(instanceId)}/projects`)).items,
     loadZentaoExecutions: async (instanceId, projectId) => (await zentaoRead<{ items: ZentaoRemoteExecutionSummary[] }>(`${zentaoInstancePath(instanceId)}/projects/${encodeURIComponent(projectId)}/executions`)).items,
     loadZentaoProducts: async (instanceId) => (await zentaoRead<{ items: ZentaoRemoteProductSummary[] }>(`${zentaoInstancePath(instanceId)}/products`)).items,

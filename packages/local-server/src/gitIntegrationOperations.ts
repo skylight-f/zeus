@@ -1094,8 +1094,8 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     const project = projects.getById(conversation.projectId);
     const current = conversations.getById(conversation.id);
     if (!project || !current) throw nativeApiError('ASTRA_CONVERSATION_NOT_FOUND', '会话或项目不存在。');
-    const cleanup = conversation.taskId
-      ? await inspectTaskTerminalCleanup(conversation.taskId, project.localPath, false)
+    const cleanup = conversation.workItemId
+      ? await inspectTaskTerminalCleanup(conversation.workItemId, project.localPath, false)
       : ({
           workspaces: [],
           integrations: [],
@@ -1109,7 +1109,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
           requiresConfirmation: false,
         } as Awaited<ReturnType<typeof inspectTaskTerminalCleanup>>);
     /** 一个会话归档不能回收另一个会话或任务进程仍在使用的环境。 */
-    const otherConversations = conversation.taskId ? conversations.listRecordsByTask(conversation.taskId).filter((other) => other.id !== conversation.id) : [];
+    const otherConversations = conversation.workItemId ? conversations.listRecordsByTask(conversation.workItemId).filter((other) => other.id !== conversation.id) : [];
     /** 冲突尝试可以绑定原工作区，实际执行目录才决定本次回收范围。 */
     const context = conversationExecutionWorkspace(conversation.id, conversationSubmissions);
     const root =
@@ -1161,7 +1161,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
       });
     return async (beforeExternalWrite) => {
       if (cleanup.workspaces.length || cleanup.integrations.length || cleanup.conversationWorktrees.length) beforeExternalWrite?.();
-      await closeTaskResourcesForTerminalStatus(conversation.taskId, cleanup, beforeExternalWrite, conversation.id);
+      await closeTaskResourcesForTerminalStatus(conversation.workItemId, cleanup, beforeExternalWrite, conversation.id);
     };
   }
 

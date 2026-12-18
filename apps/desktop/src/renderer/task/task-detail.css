@@ -574,3 +574,24 @@
   outline: 2px solid var(--astra-accent);
   outline-offset: -2px;
 }
+
+/* 任务信息的项目与我的排期拆分共用编辑入口。 */
+.macos-ai-app .task-detail-provenance .task-detail-project-split {
+  min-inline-size: 0;
+}
+
+.macos-ai-app .task-detail-project-split .astra-select {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.macos-ai-app .task-detail-project-split .task-detail-property-trigger {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.macos-ai-app .task-detail-project-split .astra-select-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

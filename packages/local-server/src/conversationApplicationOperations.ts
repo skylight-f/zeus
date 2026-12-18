@@ -623,7 +623,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         id: input.reservedConversationId,
         contextCapacityTokens: Object.prototype.hasOwnProperty.call(input.body, 'contextCapacityTokens') ? (input.body.contextCapacityTokens as number | null) : null,
         projectId: input.project.id,
-        ...(input.task ? { taskId: input.task.id } : {}),
+        ...(input.task ? { workItemId: input.task.id } : {}),
         title: input.task ? input.task.title : displayText.slice(0, 60) || '专家群聊',
         transportKind: 'codex_native',
         providerId: providerIdForModel(selectedModel),
@@ -638,7 +638,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       });
     }
     const parentConversation = conversation;
-    if (!parentConversation || parentConversation.projectId !== input.project.id || parentConversation.taskId !== (input.task?.id ?? parentConversation.taskId)) {
+    if (!parentConversation || parentConversation.projectId !== input.project.id || parentConversation.workItemId !== (input.task?.id ?? parentConversation.workItemId)) {
       throw nativeApiError('ASTRA_EXPERT_CONVERSATION_SCOPE_MISMATCH', '专家轮次与父会话的项目或任务身份不一致。');
     }
     const settings: ExpertRoundSettingsSnapshot = {
@@ -675,7 +675,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
           id: childConversationId,
           contextCapacityTokens: null,
           projectId: parentConversation.projectId,
-          ...(parentConversation.taskId ? { taskId: parentConversation.taskId } : {}),
+          ...(parentConversation.workItemId ? { workItemId: parentConversation.workItemId } : {}),
           ...(parentConversation.workspaceId ? { workspaceId: parentConversation.workspaceId } : {}),
           ...(parentConversation.environmentId ? { environmentId: parentConversation.environmentId } : {}),
           title: expertConversationTitle(actor),
@@ -987,7 +987,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
           id: childId,
           contextCapacityTokens: null,
           projectId: parent.projectId,
-          ...(parent.taskId ? { taskId: parent.taskId } : {}),
+          ...(parent.workItemId ? { workItemId: parent.workItemId } : {}),
           ...(parent.workspaceId ? { workspaceId: parent.workspaceId } : {}),
           ...(parent.environmentId ? { environmentId: parent.environmentId } : {}),
           title: typeof input.args.task_name === 'string' ? input.args.task_name.slice(0, 100) : '子代理',
@@ -1131,7 +1131,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     /** 归档身份保留在调用子线程，只有宿主控制身份映射到原会话。 */
     const context = readAutomationAgentContext(input.conversationId);
     /** 两个低层工具命名空间分别应用对应的模型策略。 */
-    const capability = input.namespace === 'zeus_computer' ? 'computer' : 'browser';
+    const capability = input.namespace === 'astra_computer' ? 'computer' : 'browser';
     /** 已有登录和标签页不随子线程创建而复制。 */
     const ownerId = context?.ownerConversationId ?? input.conversationId;
     /** 指定模型时拒绝主会话直接执行，要求交接完整任务。 */
@@ -1631,8 +1631,8 @@ export function createConversationApplicationOperations(dependencies: Conversati
     if (!project) throw Object.assign(nativeApiError('ASTRA_PROJECT_NOT_FOUND', 'Project not found'), { statusCode: 404 });
     const conversation = conversations.getById(input.params.conversationId);
     if (!conversation || conversation.projectId !== project.id) throw Object.assign(nativeApiError('ASTRA_CONVERSATION_NOT_FOUND', 'Conversation not found'), { statusCode: 404 });
-    if (conversation.archived && conversation.taskId) {
-      const task = tasks.getById(conversation.taskId);
+    if (conversation.archived && conversation.workItemId) {
+      const task = tasks.getById(conversation.workItemId);
       if (task && taskManagementStatusIsTerminal(task)) {
         throw Object.assign(nativeApiError('ASTRA_TASK_REOPEN_REQUIRED', 'This task is completed or cancelled. Reopen the task and restore one archived conversation before continuing.'), { statusCode: 409 });
       }
@@ -1713,7 +1713,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       if (hasExpertMentions(body)) {
         const accepted = await acceptExpertRound({
           project,
-          ...(conversation.taskId ? { task: tasks.getById(conversation.taskId) ?? null } : {}),
+          ...(conversation.workItemId ? { task: tasks.getById(conversation.workItemId) ?? null } : {}),
           conversation,
           body: input.body,
           idempotencyKey,
@@ -1741,7 +1741,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       role: 'user',
       content,
       source: 'user_followup',
-      metadata: { projectId: project.id, taskId: conversation.taskId, sessionId: conversation.sessionId },
+      metadata: { projectId: project.id, taskId: conversation.workItemId, sessionId: conversation.sessionId },
       createdAt,
     });
     appendAuditLog({
@@ -1749,7 +1749,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       action: 'conversation.message.created',
       resourceType: 'conversation',
       resourceId: conversation.id,
-      payload: { projectId: project.id, conversationId: conversation.id, taskId: conversation.taskId, sessionId: conversation.sessionId, contentLength: content.length },
+      payload: { projectId: project.id, conversationId: conversation.id, taskId: conversation.workItemId, sessionId: conversation.sessionId, contentLength: content.length },
     });
     let runtimeSession: AiRuntimeSession | undefined;
     let runtimeError: { message: string } | undefined;
@@ -1784,7 +1784,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         role: 'system',
         content: `Runtime 输入失败：${runtimeError.message}`,
         source: 'task_runtime_input_error',
-        metadata: { projectId: project.id, taskId: conversation.taskId, sessionId: conversation.sessionId },
+        metadata: { projectId: project.id, taskId: conversation.workItemId, sessionId: conversation.sessionId },
         createdAt: now().toISOString(),
       });
     }
@@ -1927,7 +1927,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       collaborationMode: prepared.route.collaborationMode,
       workspaceIdentity: {
         projectId: conversation.projectId,
-        taskId: conversation.taskId,
+        taskId: conversation.workItemId,
         workspaceId: conversation.workspaceId,
         environmentId: conversation.environmentId,
         executionRoot: prepared.route.executionRoot,
@@ -2246,7 +2246,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       permissionMode: permissionMode ?? conversation.permissionMode,
       collaborationMode: collaborationMode ?? conversation.collaborationMode,
       projectId: conversation.projectId,
-      taskId: conversation.taskId,
+      taskId: conversation.workItemId,
       workspaceId: conversation.workspaceId,
       environmentId: conversation.environmentId,
       executionRoot,
@@ -2385,8 +2385,8 @@ export function createConversationApplicationOperations(dependencies: Conversati
         });
       }
       if (segmentLifecycle?.requiresNewSegment) {
-        if (conversation.taskId) {
-          const task = tasks.getById(conversation.taskId);
+        if (conversation.workItemId) {
+          const task = tasks.getById(conversation.workItemId);
           if (!task) throw nativeApiError('ASTRA_TASK_NOT_FOUND', 'Conversation task was not found.');
           return codexNativeCoordinator.startTaskConversation({
             conversationId: conversation.id,
@@ -2973,7 +2973,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     /** 首发评论使用后续消息相同的长度与结构校验。 */
     const conversationContext = conversationSources.enrich(
       normalizeNativeConversationContext(body.conversationContext) ?? undefined,
-      { id: reservation.conversationId, projectId: project.id, taskId: null },
+      { id: reservation.conversationId, projectId: project.id, workItemId: null },
       !body.source && typeof body.inheritConversationId === 'string' ? body.inheritConversationId : undefined,
     );
     const content = reviewWorkspace
@@ -3162,7 +3162,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       !submission ||
       conversation.id !== reservation.conversationId ||
       conversation.projectId !== project.id ||
-      conversation.taskId !== (reservation.taskId ?? null) ||
+      conversation.workItemId !== (reservation.taskId ?? null) ||
       submission.id !== reservation.submissionId ||
       submission.conversationId !== conversation.id
     ) {
@@ -3183,7 +3183,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       !conversation ||
       !submission ||
       conversation.projectId !== project.id ||
-      conversation.taskId !== (expected.taskId ?? null) ||
+      conversation.workItemId !== (expected.taskId ?? null) ||
       submission.conversationId !== conversation.id ||
       submission.idempotencyKey !== idempotencyKey ||
       persisted.scope !== `project-conversation:${project.id}` ||
@@ -3472,6 +3472,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         clientUserMessageId: plan.clientUserMessageId,
         ...(plan.environmentId ? { environmentId: plan.environmentId } : {}),
         ...(plan.workspaceId ? { workspaceId: plan.workspaceId } : {}),
+        ...(plan.executionWorkspaceMode ? { executionWorkspaceMode: plan.executionWorkspaceMode } : {}),
         ...(isAcpAgentKind(plan.agentKind) && plan.writableRoots ? { writableRoots: plan.writableRoots } : {}),
         providerWriteLifecycle: plan.providerWriteLifecycle,
         segmentLifecycle,
@@ -3758,7 +3759,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       if (body.mode !== 'create' && body.mode !== 'resume') throw nativeApiError('ASTRA_EXPERT_TASK_MODE_UNSUPPORTED', '任务专家群聊只支持新建或继续原生会话。');
       if (body.mode === 'create' && body.source !== undefined) throw nativeApiError('ASTRA_EXPERT_TASK_SOURCE_UNSUPPORTED', '任务专家群聊不属于任务推送、代码审查或冲突处理入口。');
       const existingConversation = body.mode === 'resume' && typeof body.conversationId === 'string' ? conversations.getById(body.conversationId.trim()) : undefined;
-      if (body.mode === 'resume' && (!existingConversation || existingConversation.projectId !== project.id || existingConversation.taskId !== task.id)) {
+      if (body.mode === 'resume' && (!existingConversation || existingConversation.projectId !== project.id || existingConversation.workItemId !== task.id)) {
         throw nativeApiError('ASTRA_CONVERSATION_NOT_FOUND', '要继续的任务会话不存在或不属于当前任务。');
       }
       return acceptExpertRound({
@@ -3943,7 +3944,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         if (!modelName) throw nativeApiError('ASTRA_INVALID_CODE_REVIEW', 'Code review model is required.');
 
         const sourceConversation = conversations.getById(inheritConversationId);
-        if (!sourceConversation || sourceConversation.projectId !== project.id || sourceConversation.taskId !== task.id) {
+        if (!sourceConversation || sourceConversation.projectId !== project.id || sourceConversation.workItemId !== task.id) {
           throw nativeApiError('ASTRA_TASK_EXECUTION_CONTEXT_INVALID', 'The code review source conversation does not belong to this task.');
         }
         if (!sourceConversation.workspaceId || !sourceConversation.environmentId) {
@@ -4226,7 +4227,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         /** 首发评论使用后续消息相同的长度与结构校验。 */
         const conversationContext = conversationSources.enrich(
           normalizeNativeConversationContext(body.conversationContext) ?? undefined,
-          { id: reservation.conversationId, projectId: project.id, taskId: task.id },
+          { id: reservation.conversationId, projectId: project.id, workItemId: task.id },
           !body.source && typeof body.inheritConversationId === 'string' ? body.inheritConversationId.trim() : undefined,
         );
         const explicitContent = typeof body.content === 'string' ? body.content.trim() : '';
@@ -4264,7 +4265,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         if (inheritConversationId) {
           /** 原会话归属必须与当前创建目标一致。 */
           const sourceConversation = conversations.getById(inheritConversationId);
-          if (!sourceConversation || sourceConversation.projectId !== project.id || sourceConversation.taskId !== task.id) throw nativeApiError('ASTRA_TASK_EXECUTION_CONTEXT_INVALID', '源会话不属于当前任务。');
+          if (!sourceConversation || sourceConversation.projectId !== project.id || sourceConversation.workItemId !== task.id) throw nativeApiError('ASTRA_TASK_EXECUTION_CONTEXT_INVALID', '源会话不属于当前任务。');
           inheritedCwd = resolveNativeConversationExecutionRoot(sourceConversation);
           if (!inheritedCwd) throw nativeApiError('ASTRA_TASK_EXECUTION_CONTEXT_REQUIRED', '源任务会话的工作目录已不可用。');
           inheritedCwd = realpathSync(inheritedCwd);
@@ -4345,7 +4346,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       const conversationId = typeof body.conversationId === 'string' ? body.conversationId : '';
       const content = typeof body.content === 'string' ? body.content.trim() : '';
       const selected = conversations.getById(conversationId);
-      if (!selected || selected.projectId !== project.id || selected.taskId !== task.id || selected.archived) {
+      if (!selected || selected.projectId !== project.id || selected.workItemId !== task.id || selected.archived) {
         throw nativeApiError('ASTRA_CONVERSATION_CHOICE_INVALID', 'Selected conversation does not belong to this task.');
       }
       if (selected.transportKind !== 'codex_native') throw nativeApiError('ASTRA_LEGACY_CONVERSATION_READ_ONLY', 'Legacy conversations are read-only and cannot be resumed as native threads.');
@@ -4369,7 +4370,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       const content = typeof body.content === 'string' ? body.content.trim() : '';
       const messageIds = Array.isArray(body.messageIds) && body.messageIds.every((messageId) => typeof messageId === 'string') ? body.messageIds : [];
       const selected = conversations.getById(sourceConversationId);
-      if (!selected || selected.projectId !== project.id || selected.taskId !== task.id || selected.transportKind !== 'legacy_cli') {
+      if (!selected || selected.projectId !== project.id || selected.workItemId !== task.id || selected.transportKind !== 'legacy_cli') {
         throw nativeApiError('ASTRA_CONVERSATION_CHOICE_INVALID', 'Selected legacy conversation does not belong to this task.');
       }
       if (!content || messageIds.length === 0) throw nativeApiError('ASTRA_INVALID_CONVERSATION_START', 'Legacy reference content and explicit messageIds are required.');
@@ -4478,7 +4479,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       !conversation ||
       !submission ||
       conversation.projectId !== project.id ||
-      conversation.taskId !== task.id ||
+      conversation.workItemId !== task.id ||
       submission.conversationId !== conversation.id ||
       submission.idempotencyKey !== idempotencyKey ||
       persisted.scope !== `task-conversation:${task.id}` ||

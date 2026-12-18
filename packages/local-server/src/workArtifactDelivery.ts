@@ -277,7 +277,7 @@ export class WorkArtifactDelivery {
   /** 工作区身份来自绑定会话；缺少工作区时不退回项目源码目录。 */
   private workspaceRoot(run: TaskWorkRunRecord): string {
     const conversation = run.conversationId ? this.options.conversations.getRecordById(run.conversationId) : undefined;
-    if (!conversation || conversation.taskId !== run.taskId || conversation.projectId !== run.projectId) throw scopeError('当前工作没有可核对的执行会话。');
+    if (!conversation || conversation.workItemId !== run.taskId || conversation.projectId !== run.projectId) throw scopeError('当前工作没有可核对的执行会话。');
     const workspace = conversation.workspaceId ? this.options.workspaces.getById(conversation.workspaceId) : undefined;
     if (conversation.workspaceId && (!workspace || workspace.taskId !== run.taskId || workspace.projectId !== run.projectId || workspace.state !== 'ready')) throw scopeError('当前工作区的归属或有效状态不匹配，不能读取或物化成果文件。');
     const root = workspace?.worktreePath || (run.workspaceSnapshot?.mode === 'direct' ? this.options.projects.getById(run.projectId)?.localPath : null);

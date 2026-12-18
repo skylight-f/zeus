@@ -72,7 +72,7 @@ export async function archiveUnboundConversationLocally(ports: UnboundConversati
   ports.broadcast('conversation.thread.archived', {
     conversationId: conversation.id,
     projectId: conversation.projectId,
-    taskId: conversation.taskId,
+    taskId: conversation.workItemId,
     providerState: conversation.providerState,
   });
   return true;
@@ -88,7 +88,7 @@ export async function restoreUnboundConversationLocally(ports: UnboundConversati
   ports.broadcast('conversation.thread.unarchived', {
     conversationId: conversation.id,
     projectId: conversation.projectId,
-    taskId: conversation.taskId,
+    taskId: conversation.workItemId,
     providerState: conversation.providerState,
   });
   return true;

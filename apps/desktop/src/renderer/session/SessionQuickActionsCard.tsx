@@ -130,7 +130,7 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
   /** 异步窗口回执只关闭发起会话自己的面板。 */
   const currentConversationId = useRef(props.conversation.id);
   currentConversationId.current = props.conversation.id;
-  const taskId = props.task?.id ?? props.conversation.taskId;
+  const taskId = props.task?.id ?? props.conversation.workItemId;
   const gitClient = props.gitContext?.client;
   /** 普通目录读取项目仓库，独立工作树继续使用服务端绑定的会话范围。 */
   const directWorkspace = props.conversation.workspaceMode === 'direct';
@@ -227,7 +227,7 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
   const cardVisible = !props.suppressed && (persistent || open);
   const cardMounted = cardVisible || Boolean(props.suppressed && persistent);
   /** 进度沿用点击交付时的真实范围，冲突会话继续指向来源交付。 */
-  const deliveryTarget = conversationGitDeliveryTarget({ ...props.conversation, taskId }, props.conversation.workspaceId ?? workspace?.id ?? null);
+  const deliveryTarget = conversationGitDeliveryTarget({ ...props.conversation, workItemId: taskId }, props.conversation.workspaceId ?? workspace?.id ?? null);
   /** 稳定身份避免流式消息更新重复预热同一交付窗口。 */
   const deliveryTargetKey = JSON.stringify(deliveryTarget);
   /** 返回主窗口或靠近入口时补齐预热；失败仍由真实打开报告。 */
@@ -422,7 +422,7 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
   async function openDelivery(): Promise<void> {
     if (openingDelivery?.conversationId === props.conversation.id) return;
     /** 与快捷键共用目录模式，摘要只补充尚未带回的任务工作区身份。 */
-    const target = conversationGitDeliveryTarget({ ...props.conversation, taskId }, props.conversation.workspaceId ?? workspace?.id ?? null);
+    const target = conversationGitDeliveryTarget({ ...props.conversation, workItemId: taskId }, props.conversation.workspaceId ?? workspace?.id ?? null);
     /** 按钮立即反馈并防止重复提交，窗口可用后再关闭浮动面板。 */
     const opening = { conversationId: props.conversation.id };
     setOpeningDelivery(opening);

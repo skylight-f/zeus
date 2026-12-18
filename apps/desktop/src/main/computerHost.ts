@@ -299,7 +299,7 @@ export class ComputerHost implements BrowserAutomationPort {
   async invoke(input: BrowserAutomationToolCall): Promise<{ contentItems: BrowserAutomationContentItem[]; success: boolean }> {
     /** 上游未给期限时使用宿主硬上限。 */
     const boundedInput = { ...input, deadlineUnixMs: input.deadlineUnixMs ?? Date.now() + cuaCallTimeoutMs };
-    if (boundedInput.namespace !== 'zeus_computer') return computerText(`ComputerHost 不支持命名空间：${String(boundedInput.namespace)}`, false);
+    if (boundedInput.namespace !== 'astra_computer') return computerText(`ComputerHost 不支持命名空间：${String(boundedInput.namespace)}`, false);
     if (this.options.readOnlyValidation) return computerText('只读验证模式禁止启动或调用 Computer Use。', false);
     if (!this.settings.enabled) return computerText('Astra Computer Use 尚未在设置中启用。', false);
     if (!supportedComputerTools.has(boundedInput.tool)) return computerText(`Computer Use 方法不受支持：${boundedInput.tool}`, false);

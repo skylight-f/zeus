@@ -1172,6 +1172,74 @@
   margin: 3px 0 0;
 }
 
+.command-run-parameter > select,
+.command-run-parameter > textarea {
+  background: var(--astra-control-bg);
+  border: 1px solid var(--astra-control-border);
+  border-radius: 8px;
+  color: var(--astra-control-text);
+  font: inherit;
+  inline-size: 100%;
+  padding: 7px 10px;
+}
+
+.command-run-parameter > select[multiple] {
+  padding: 4px;
+}
+
+.command-run-parameter > select option {
+  padding: 3px 6px;
+}
+
+.command-run-parameter > textarea {
+  min-block-size: 84px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.command-run-jenkins-parse-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 2px;
+}
+
+.command-run-jenkins-parse-hint {
+  color: var(--astra-control-muted-text);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.command-run-jenkins-parse-message {
+  margin: 0;
+}
+
+.command-run-jenkins-parameters {
+  display: grid;
+  gap: 12px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--astra-card-border);
+}
+
+.command-run-jenkins-parameters > header {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.command-run-jenkins-parameters > header strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.command-run-jenkins-parameters > header small {
+  color: var(--astra-control-muted-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
 .command-run-details > summary {
   align-items: center;
   color: var(--astra-control-muted-text);

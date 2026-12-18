@@ -11,7 +11,7 @@ export interface NativeProjectConversationChoiceGroupsSnapshot {
 export interface ConversationHistoryItem {
   id: string;
   projectId: string;
-  taskId: string | null;
+  workItemId: string | null;
   sessionId: string | null;
   title: string;
   summary: string | null;

@@ -1073,6 +1073,7 @@ export async function createAstraDatabase(filePath: string, options: CreateAstra
     migrateAutomationSchema(astraDb);
     migrateWechatAutomation(astraDb);
     migrateCodexNativeConversationSchema(astraDb);
+    migrateConversationWorkItemAssociationSchema(astraDb);
     migrateConversationGoalSchema(astraDb);
     // 用量身份迁移会读取模型来源字段，新库必须先建立 Agent 会话身份列。
     migrateAgentRuntimeSchema(astraDb);
@@ -1619,6 +1620,7 @@ function migrateCoreSchema(db: AstraDatabase): void {
       id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL,
       task_id TEXT,
+      work_item_id TEXT,
       session_id TEXT,
       title TEXT NOT NULL,
       summary TEXT,
@@ -2224,6 +2226,27 @@ function migrateConversationGoalSchema(db: AstraDatabase): void {
     migrationId: '20260813_0001_conversation_goals',
     description: '增加原生会话目标投影与不可变时间线',
     checksumSource: 'conversation_goals,conversation_goal_events',
+  });
+}
+
+/**
+ * 会话归属改名为「关联工作项」：新增 work_item_id 并从冻结的 task_id 回填。
+ * task_id 仅保留用于回滚和历史兼容，不再写入；两者语义一致，都是 tasks.id。
+ */
+function migrateConversationWorkItemAssociationSchema(db: AstraDatabase): void {
+  const migrationId = '20261218_0001_conversation_work_item_association';
+  if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
+  db.transaction(() => {
+    if (!db.select<{ name: string }>('PRAGMA table_info(conversations)').some((column) => column.name === 'work_item_id')) {
+      db.execute('ALTER TABLE conversations ADD COLUMN work_item_id TEXT');
+    }
+    db.execute('UPDATE conversations SET work_item_id = task_id WHERE work_item_id IS NULL');
+    db.execute('CREATE INDEX IF NOT EXISTS idx_conversations_work_item_updated_at ON conversations(work_item_id, updated_at)');
+    recordSchemaMigration(db, {
+      migrationId,
+      description: '会话归属改名为关联工作项并从 task_id 回填',
+      checksumSource: 'conversations.work_item_id:TEXT:nullable:from-task_id',
+    });
   });
 }
 

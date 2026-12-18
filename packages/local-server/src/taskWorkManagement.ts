@@ -1046,7 +1046,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
   async function resumeFailedAgentWork(submission: AstraConversationSubmissionRecord): Promise<void> {
     if (closed || options.readOnlyValidation) return;
     const conversation = options.conversations.getRecordById(submission.conversationId);
-    const task = conversation?.taskId ? options.tasks.getById(conversation.taskId) : undefined;
+    const task = conversation?.workItemId ? options.tasks.getById(conversation.workItemId) : undefined;
     if (!conversation || conversation.archived || !task || task.projectId !== conversation.projectId || options.isTaskTerminal(task) || task.status === 'completed' || task.status === 'cancelled') return;
     const run = options.runs.listByTask(task.id).find((candidate) => candidate.conversationId === conversation.id && candidate.entrypointKind === 'agent' && candidate.status === 'failed' && !candidate.runtimeCompletedAt);
     const item = run ? options.items.getById(run.workItemId) : undefined;
@@ -1086,11 +1086,11 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
       /** 从原会话及轮次核对工具来源。 */
       const conversation = options.conversations.getRecordById(call.conversationId);
       const turn = options.conversationTurns.listByConversation(call.conversationId).find((candidate) => candidate.providerThreadId === call.threadId && candidate.providerTurnId === call.turnId);
-      if (!conversation?.taskId || !turn || conversation.providerThreadId !== call.threadId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_TOOL_SCOPE', '当前会话没有可核对的任务工作轮次。');
-      const run = options.runs.listByTask(conversation.taskId).find((candidate) => candidate.conversationId === call.conversationId);
+      if (!conversation?.workItemId || !turn || conversation.providerThreadId !== call.threadId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_TOOL_SCOPE', '当前会话没有可核对的任务工作轮次。');
+      const run = options.runs.listByTask(conversation.workItemId).find((candidate) => candidate.conversationId === call.conversationId);
       const item = run ? options.items.getById(run.workItemId) : null;
       if (!run && ['inspect', 'assign'].includes(call.tool)) {
-        const result = await invokeDiscussionWorkTool(call, conversation.taskId, turn.id, turn.clientSubmissionId);
+        const result = await invokeDiscussionWorkTool(call, conversation.workItemId, turn.id, turn.clientSubmissionId);
         return { success: true, contentItems: [{ type: 'inputText', text: JSON.stringify(result) }] };
       }
       if (!run || !item || item.currentRunId !== run.id) throw new TaskWorkStoreError('ASTRA_TASK_WORK_TOOL_SCOPE', '该会话不是当前工作运行。');
@@ -1889,7 +1889,7 @@ async function processAgentRun(options: TaskWorkManagementOptions, run: TaskWork
   if (!run.conversationId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_CONVERSATION_MISSING', 'Agent 工作运行缺少会话身份。');
   recordActuallyEnabledSkills(options, run);
   const conversation = options.conversations.getById(run.conversationId);
-  if (!conversation || conversation.taskId !== run.taskId || conversation.projectId !== run.projectId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_CONVERSATION_MISSING', 'Agent 工作运行的会话已不可用。');
+  if (!conversation || conversation.workItemId !== run.taskId || conversation.projectId !== run.projectId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_CONVERSATION_MISSING', 'Agent 工作运行的会话已不可用。');
   const executionState = conversationWorkExecutionState(conversation, options.conversationSubmissions.listByConversation(conversation.id), options.conversationTurns.listByConversation(conversation.id));
   if (executionState.type === 'cancelled') {
     const item = options.items.getById(run.workItemId)!;
@@ -2801,7 +2801,7 @@ function resolveUnknownOutcome(options: TaskWorkManagementOptions, decision: Tas
       const conversation = run.conversationId ? options.conversations.getById(run.conversationId) : undefined;
       if (
         !conversation ||
-        conversation.taskId !== run.taskId ||
+        conversation.workItemId !== run.taskId ||
         conversation.projectId !== run.projectId ||
         conversationWorkExecutionState(conversation, options.conversationSubmissions.listByConversation(conversation.id), options.conversationTurns.listByConversation(conversation.id)).type !== 'completed'
       )

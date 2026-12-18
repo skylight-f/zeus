@@ -63,8 +63,8 @@ interface RenameInput {
   title?: unknown;
 }
 
-interface RequirementAssignInput {
-  requirementId?: unknown;
+interface WorkItemAssignInput {
+  workItemId?: unknown;
 }
 
 interface GoalClearResult {
@@ -111,7 +111,7 @@ export function registerConversationCommandRoutes(options: {
     | 'restore'
     | 'deleteConversation'
     | 'updateTitle'
-    | 'updateTaskId'
+    | 'updateWorkItemId'
   >;
   /** 在命令事务内写系统消息与耐久事件。 */
   saveSystemMessage(conversationId: string, input: ConversationSystemMessageInput): ConversationSystemMessage;
@@ -385,29 +385,29 @@ export function registerConversationCommandRoutes(options: {
     }
   });
 
-  server.put('/api/projects/:projectId/conversations/:conversationId/requirement', async (request: FastifyRequest<{ Params: ConversationParams; Body: ConversationMutationRequest<RequirementAssignInput> }>, reply) => {
+  server.put('/api/projects/:projectId/conversations/:conversationId/work-item', async (request: FastifyRequest<{ Params: ConversationParams; Body: ConversationMutationRequest<WorkItemAssignInput> }>, reply) => {
     try {
-      const parsed = parseCommand(request, conversationCommandTypes.requirementAssign);
-      assertExactInputKeys(parsed.input, ['requirementId'], parsed.command.commandType);
-      const requirementId = parsed.input.requirementId;
-      if (requirementId !== null && (typeof requirementId !== 'string' || !requirementId.trim())) {
-        throw routeError('ASTRA_REQUIREMENT_ASSIGNMENT_INVALID', 'requirementId must be a requirement task id or null.', 400);
+      const parsed = parseCommand(request, conversationCommandTypes.workItemAssign);
+      assertExactInputKeys(parsed.input, ['workItemId'], parsed.command.commandType);
+      const workItemId = parsed.input.workItemId;
+      if (workItemId !== null && (typeof workItemId !== 'string' || !workItemId.trim())) {
+        throw routeError('ASTRA_WORK_ITEM_ASSIGNMENT_INVALID', 'workItemId must be a work item id or null.', 400);
       }
-      const normalizedRequirementId = requirementId === null ? null : (requirementId as string).trim();
-      if (normalizedRequirementId) {
-        const requirement = options.tasks.getById(normalizedRequirementId, { includeArchived: false });
-        if (!requirement || requirement.projectId !== request.params.projectId || requirement.taskType !== 'requirement') {
-          throw routeError('ASTRA_REQUIREMENT_ASSIGNMENT_INVALID', 'Target requirement does not exist in this project.', 400);
+      const normalizedWorkItemId = workItemId === null ? null : (workItemId as string).trim();
+      if (normalizedWorkItemId) {
+        const workItem = options.tasks.getById(normalizedWorkItemId, { includeArchived: false });
+        if (!workItem || workItem.projectId !== request.params.projectId) {
+          throw routeError('ASTRA_WORK_ITEM_ASSIGNMENT_INVALID', 'Target work item does not exist in this project.', 400);
         }
       }
       application.executeCore({
         parsed,
-        destinationId: 'conversation-requirement-assignment',
+        destinationId: 'conversation-work-item-assignment',
         resourceId: request.params.conversationId,
         mutateBusinessState: () => {
           const conversation = requireNativeConversation(request.params, false);
-          options.conversations.updateTaskId(conversation.id, normalizedRequirementId);
-          return { conversationId: conversation.id, requirementId: normalizedRequirementId };
+          options.conversations.updateWorkItemId(conversation.id, normalizedWorkItemId);
+          return { conversationId: conversation.id, workItemId: normalizedWorkItemId };
         },
       });
       const current = options.conversations.getById(request.params.conversationId);
@@ -480,7 +480,7 @@ export function registerConversationCommandRoutes(options: {
         beforeWrite: async () => {
           requireProject(request.params.projectId);
           const current = requireConversation(request.params);
-          taskId = current.taskId;
+          taskId = current.workItemId;
           /** 本地存储引用扫描必须在会话行与 Provider 会话仍存在时完成。 */
           purgePlan = options.diskCleanup.plan({ conversation: current });
           cleanup = await options.prepareConversationArchive(current, parsed.input.confirmWorktreeCleanup === true);
@@ -630,8 +630,8 @@ export function registerConversationCommandRoutes(options: {
 
   function assertTaskCanRestore(conversation: AstraConversationRecord): void {
     // 未归档产品会话仅恢复 Provider 内部状态时，不要求重新打开任务。
-    if (!conversation.archived || !conversation.taskId) return;
-    const task = options.tasks.getById(conversation.taskId);
+    if (!conversation.archived || !conversation.workItemId) return;
+    const task = options.tasks.getById(conversation.workItemId);
     if (task && options.isTaskTerminal(task)) {
       throw routeError('ASTRA_TASK_REOPEN_REQUIRED', 'This task is completed or cancelled. Reopen the task and restore this conversation in the same action.', 409);
     }

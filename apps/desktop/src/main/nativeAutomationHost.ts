@@ -46,7 +46,7 @@ export function createNativeAutomationHost(options: NativeAutomationHostOptions)
       await Promise.all([options.browser.endComputerUse?.(input), options.computer.endComputerUse?.(input)]);
     },
     async invoke(input: BrowserAutomationToolCall) {
-      if (input.namespace === 'zeus_computer') return options.computer.invoke(input);
+      if (input.namespace === 'astra_computer') return options.computer.invoke(input);
       if (input.namespace && input.namespace !== 'zeus_browser') {
         return Promise.resolve({ contentItems: [{ type: 'inputText', text: `Astra 原生自动化命名空间不存在：${input.namespace}` }], success: false });
       }

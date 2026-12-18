@@ -89,7 +89,7 @@ export interface NativeTurnPlanSnapshot {
   steps: NativeTurnPlanStep[];
 }
 
-export type SessionConversationOwner = { kind: 'project'; projectId: string; projectName: string } | { kind: 'task'; projectId: string; projectName: string; taskId: string; taskTitle: string };
+export type SessionConversationOwner = { kind: 'project'; projectId: string; projectName: string } | { kind: 'task'; projectId: string; projectName: string; workItemId: string; workItemTitle: string };
 
 interface NativeConversationAttachmentBase {
   name: string;
@@ -576,7 +576,7 @@ export interface NativeConversationSnapshot {
   configurationEvidence: Record<string, unknown>[];
   id: string;
   projectId: string;
-  taskId: string | null;
+  workItemId: string | null;
   sessionId: string | null;
   title: string;
   summary: string | null;
@@ -708,7 +708,7 @@ export interface NativeConversationSnapshotV2 {
     contextCapacityEvidence?: import('@astra/shared').ContextCapacityEvidence | null;
     id: string;
     projectId: string;
-    taskId: string | null;
+    workItemId: string | null;
     title: string;
     titleRedacted: boolean;
     status: string;
@@ -988,7 +988,7 @@ export interface NativeConversationChoice {
   /** 只表示本地首发工作面，禁止用该身份调用真实会话接口。 */
   taskPushCreating?: boolean;
   projectId: string;
-  taskId: string | null;
+  workItemId: string | null;
   workspaceId?: string | null;
   environmentId?: string | null;
   workspace?: TaskWorkspaceRecord | null;

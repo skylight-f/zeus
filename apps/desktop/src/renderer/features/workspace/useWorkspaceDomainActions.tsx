@@ -440,14 +440,14 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
                   attentionTurnId: conversation.attentionTurnId,
                   attentionUpdatedAt: conversation.attentionUpdatedAt,
                 };
-          if (conversation.taskId) {
+          if (conversation.workItemId) {
             setNativeConversationChoicesByTask((current) => {
               /** 已从缓存移除的会话不因后台回执重新出现。 */
-              const prior = current[conversation.taskId!];
+              const prior = current[conversation.workItemId!];
               /** 保留当前选择与运行元数据，只更新仍在列表中的提醒。 */
               const choice = prior?.choices.find((candidate) => candidate.id === conversationId);
               if (!choice) return current;
-              return { ...current, [conversation.taskId!]: upsertTaskConversationChoiceSnapshot(conversation.taskId!, prior, mergeAttention(choice)) };
+              return { ...current, [conversation.workItemId!]: upsertTaskConversationChoiceSnapshot(conversation.workItemId!, prior, mergeAttention(choice)) };
             });
           } else {
             setNativeConversationChoicesByProject((current) => {
@@ -522,8 +522,8 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
         .loadNativeConversationChoice(projectId, conversationId)
         .then((metadata) => {
           if (metadata.id !== conversationId || metadata.projectId !== projectId || isInternalConversationChoice(metadata)) return;
-          if (metadata.taskId) {
-            const taskId = metadata.taskId;
+          if (metadata.workItemId) {
+            const taskId = metadata.workItemId;
             // 使更早发出的批量快照失效，避免旧状态覆盖实时轻量投影。
             nativeConversationChoiceLoadCoordinator.begin(taskId);
             setNativeConversationChoicesByTask((current) => {
@@ -1703,8 +1703,8 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     const taskId = taskCreatePushTaskIdRef.current;
     if (!taskId || taskDetailPaneTaskId !== taskId || !snapshot.tasks.some((task) => task.id === taskId)) return;
     taskCreatePushTaskIdRef.current = null;
-    void openTaskModelPush(taskId);
-  }, [snapshot, taskDetailPaneTaskId, openTaskModelPush]);
+    startWorkItemConversation(taskId);
+  }, [snapshot, taskDetailPaneTaskId, startWorkItemConversation]);
 
   async function refreshNativeConversationChoices(taskId: string): Promise<NativeConversationChoicesSnapshot | null> {
     const client = props.nativeConversationClient;
@@ -1869,8 +1869,8 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
         }
         changedCount += 1;
         if (action === 'deleteArchived') continue;
-        removeConfirmedArchivedConversation(conversation.id, conversation.projectId, conversation.taskId ?? null, conversation.navigationId ?? conversation.id);
-        if (conversation.taskId) tasks.add(conversation.taskId);
+        removeConfirmedArchivedConversation(conversation.id, conversation.projectId, conversation.workItemId ?? null, conversation.navigationId ?? conversation.id);
+        if (conversation.workItemId) tasks.add(conversation.workItemId);
         else projects.add(conversation.projectId);
       }
     } finally {
@@ -1909,20 +1909,17 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     const client = props.nativeConversationClient;
     if (!client) return;
     await client.conversations.renameConversation(conversation.projectId, conversation.id, title);
-    await (conversation.taskId ? refreshNativeConversationChoices(conversation.taskId) : refreshNativeProjectConversationChoices(conversation.projectId));
+    await (conversation.workItemId ? refreshNativeConversationChoices(conversation.workItemId) : refreshNativeProjectConversationChoices(conversation.projectId));
   }
 
-  /** 调整会话需求归属后刷新项目目录及新旧任务的会话投影。 */
-  async function assignConversationRequirement(conversation: NativeConversationChoice, requirementId: string | null): Promise<void> {
+  /** 调整会话关联的工作项后刷新项目目录及新旧工作项的会话投影。 */
+  async function assignConversationWorkItem(conversation: NativeConversationChoice, workItemId: string | null): Promise<void> {
     const client = props.nativeConversationClient;
     if (!client) return;
-    const previousTaskId = conversation.taskId;
-    if ((previousTaskId ?? null) === requirementId) return;
-    await client.conversations.assignConversationRequirement(conversation.projectId, conversation.id, requirementId);
-    const refreshes: Promise<unknown>[] = [refreshNativeProjectConversationChoices(conversation.projectId)];
-    if (previousTaskId) refreshes.push(refreshNativeConversationChoices(previousTaskId));
-    if (requirementId && requirementId !== previousTaskId) refreshes.push(refreshNativeConversationChoices(requirementId));
-    await Promise.all(refreshes);
+    const previousWorkItemId = conversation.workItemId;
+    if ((previousWorkItemId ?? null) === workItemId) return;
+    await client.conversations.assignConversationWorkItem(conversation.projectId, conversation.id, workItemId);
+    await reconcileNativeConversationProjectSnapshot(conversation.projectId);
   }
 
   async function restoreTaskConversation(conversation: NativeConversationChoice): Promise<void> {
@@ -1931,7 +1928,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     setRestoringArchivedConversationId(conversation.id);
     try {
       await client.restoreConversationArchive(conversation.projectId, conversation.id);
-      await Promise.all([conversation.taskId ? refreshNativeConversationChoices(conversation.taskId) : refreshNativeProjectConversationChoices(conversation.projectId), refreshArchivedConversations()]);
+      await Promise.all([conversation.workItemId ? refreshNativeConversationChoices(conversation.workItemId) : refreshNativeProjectConversationChoices(conversation.projectId), refreshArchivedConversations()]);
     } finally {
       setRestoringArchivedConversationId(null);
     }
@@ -1968,7 +1965,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
         state.nativeConversationChoices.find((choice) => choice.id === conversation.sourceConversationId && choice.projectId === conversation.projectId) ??
         (await props.nativeConversationClient?.loadNativeConversationChoice(conversation.projectId, conversation.sourceConversationId));
       if (selectionRevision !== nativeConversationSelectionRevision.current) return;
-      if (!source || source.id === conversation.id || source.projectId !== conversation.projectId || source.taskId !== conversation.taskId) throw new Error('侧边栏会话的来源无法读取。');
+      if (!source || source.id === conversation.id || source.projectId !== conversation.projectId || source.workItemId !== conversation.workItemId) throw new Error('侧边栏会话的来源无法读取。');
       /** 只有可进入普通会话页的未归档来源才恢复交互侧栏。 */
       if (!source.archived && !isInternalConversationChoice(source)) {
         sideQuestion = conversation;
@@ -1978,11 +1975,11 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     /** 自动化会话可能早于项目和任务目录到达，先并行补读其真实归属。 */
     const [targetProject, task] = await Promise.all([
       snapshot.projects.find((candidate) => candidate.id === conversation.projectId) ?? props.onLoadProject?.(conversation.projectId) ?? props.commandClient?.loadProject(conversation.projectId),
-      conversation.taskId ? (snapshot.tasks.find((candidate) => candidate.id === conversation.taskId) ?? props.onLoadTask?.(conversation.taskId) ?? props.commandClient?.loadTask(conversation.taskId)) : undefined,
+      conversation.workItemId ? (snapshot.tasks.find((candidate) => candidate.id === conversation.workItemId) ?? props.onLoadTask?.(conversation.workItemId) ?? props.commandClient?.loadTask(conversation.workItemId)) : undefined,
     ]);
     if (selectionRevision !== nativeConversationSelectionRevision.current) return;
     if (!targetProject || targetProject.id !== conversation.projectId) throw new Error('原会话所属项目无法读取。');
-    if (conversation.taskId && (!task || task.id !== conversation.taskId || task.projectId !== targetProject.id)) throw new Error('原会话所属任务无法读取。');
+    if (conversation.workItemId && (!task || task.id !== conversation.workItemId || task.projectId !== targetProject.id)) throw new Error('原会话所属任务无法读取。');
     /** 已有推送工作面继续使用稳定导航身份，重复选择不重播切换动画。 */
     const listedConversation = resolveSelectedNativeConversationForProject(state.nativeConversationChoices, conversation.id, conversation.projectId);
     const navigationId = resolveConversationNavigationId(listedConversation ?? conversation);
@@ -2003,10 +2000,10 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
       /** 自动化等入口可先于列表拿到会话；选择前补齐列表事实，页面才能解析实际会话。 */
       // 创建期入口只属于本地工作面，不能写入正式目录或被当作已接纳会话保留。
       if (!listedConversation && !conversation.archived && conversation.id !== conversation.navigationId) {
-        if (conversation.taskId) {
+        if (conversation.workItemId) {
           // 已读取的持久会话不能被迟到的列表快照移除。
           nativeConversationChoiceLoadCoordinator.preserveAccepted(conversation);
-          setNativeConversationChoicesByTask((current) => ({ ...current, [conversation.taskId!]: upsertTaskConversationChoiceSnapshot(conversation.taskId!, current[conversation.taskId!], conversation) }));
+          setNativeConversationChoicesByTask((current) => ({ ...current, [conversation.workItemId!]: upsertTaskConversationChoiceSnapshot(conversation.workItemId!, current[conversation.workItemId!], conversation) }));
         } else {
           // 项目会话复用已有的快照保护，切换页面后的目录刷新也保留本次选择。
           nativeProjectConversationChoiceLoadCoordinator.preserveAccepted(conversation);
@@ -2163,10 +2160,10 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
         if (conversation.projectId !== projectId || conversation.id !== conversationId || isInternalConversationChoice(conversation)) return;
         const project = snapshot.projects.find((candidate) => candidate.id === projectId);
         if (!project) return;
-        if (conversation.taskId) {
+        if (conversation.workItemId) {
           setNativeConversationChoicesByTask((current) => ({
             ...current,
-            [conversation.taskId!]: upsertTaskConversationChoiceSnapshot(conversation.taskId!, current[conversation.taskId!], conversation),
+            [conversation.workItemId!]: upsertTaskConversationChoiceSnapshot(conversation.workItemId!, current[conversation.workItemId!], conversation),
           }));
         } else {
           setNativeConversationChoicesByProject((current) => ({
@@ -2185,7 +2182,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     /** 抽屉按稳定导航身份等待正文，兼容普通会话和归档快照。 */
     const navigationId = resolveConversationNavigationId(resolveSelectedNativeConversationForProject(state.nativeConversationChoices, conversation.id, conversation.projectId) ?? conversation);
     setConversationDrawer(undefined);
-    setSessionDrawerTarget({ projectId: conversation.projectId, taskId: conversation.taskId ?? undefined, conversationId: conversation.id, navigationId, status: 'opening' });
+    setSessionDrawerTarget({ projectId: conversation.projectId, taskId: conversation.workItemId ?? undefined, conversationId: conversation.id, navigationId, status: 'opening' });
     if (state.selectedNativeConversation && resolveConversationNavigationId(state.selectedNativeConversation) === navigationId) return;
     await selectNativeConversation(conversation, 'preserve');
   }
@@ -2350,12 +2347,12 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
           setNativeConversationStartState(displayState);
           reconcileNativeConversationProjectionStates([choice]);
           await adoptConversationBrowser(input, choice);
-          acceptedTaskId = choice.taskId;
-          if (choice.taskId) {
+          acceptedTaskId = choice.workItemId;
+          if (choice.workItemId) {
             nativeConversationChoiceLoadCoordinator.preserveAccepted(choice);
-            setNativeConversationChoicesByTask((current) => ({ ...current, [choice.taskId!]: upsertTaskConversationChoiceSnapshot(choice.taskId!, current[choice.taskId!], choice) }));
+            setNativeConversationChoicesByTask((current) => ({ ...current, [choice.workItemId!]: upsertTaskConversationChoiceSnapshot(choice.workItemId!, current[choice.workItemId!], choice) }));
             void props
-              .onLoadTask?.(choice.taskId)
+              .onLoadTask?.(choice.workItemId)
               .then(mergeTaskRecord)
               .catch((error: unknown) => recordRealtimeSynchronizationError('new-conversation-task-refresh', error));
           } else {
@@ -2448,6 +2445,38 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
       if (!isLocalNetworkOffline(error)) recordLocalError('temporary-conversation-start', error);
     });
   };
+
+  /**
+   * 在指定工作项（任务/需求/bug）下新建普通会话：选中该工作项并打开草稿，
+   * 由会话页 composer 走原生任务会话入口创建，关联到该工作项。
+   * 不再走「推送任务」弹窗，也不注入任务正文作为首条消息。
+   */
+  function startWorkItemConversation(workItemId: string): void {
+    const workItem = snapshot.tasks.find((candidate) => candidate.id === workItemId);
+    if (!workItem) return;
+    void runAfterWorkspaceLeave(async () => {
+      nativeConversationSelectionRevision.current += 1;
+      resetProjectCreateDialog();
+      setActiveNavTarget('conversations');
+      setActiveProjectSection('sessions');
+      setConversationDraftOpen(true);
+      setSelectedNativeConversationPresentation('interactive');
+      setNewConversationFocusRequest((current) => current + 1);
+      setSelectedNativeConversationId(null);
+      setFocusedArchivedConversation(null);
+      setConversationDrawer(undefined);
+      setTaskSearchQuery('');
+      setTaskTagFilter('');
+      /** composer 草稿据此绑定到该工作项；不展开工作项详情侧栏。 */
+      setTaskDetail(workItem);
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', '#project-sessions');
+      }
+      workspaceScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    }).catch((error: unknown) => {
+      if (!isLocalNetworkOffline(error)) recordLocalError('work-item-conversation-start', error);
+    });
+  }
 
   const selectNewConversationProject = async (projectId: string): Promise<void> => {
     let project = snapshot.projects.find((candidate) => candidate.id === projectId);
@@ -3511,7 +3540,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     changeConversations,
     archiveConversation,
     renameConversation,
-    assignConversationRequirement,
+    assignConversationWorkItem,
     deleteConversation,
     deleteArchivedConversations,
     authorizeTaskCreateFiles,
@@ -3544,6 +3573,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     openThirdPartyLinkInBrowser,
     persistCodeWorkspacePreference,
     prepareNewConversationDraft,
+    startWorkItemConversation,
     readTaskCreateClipboardResources,
     recordLocalError,
     recordTaskMutationVersion,

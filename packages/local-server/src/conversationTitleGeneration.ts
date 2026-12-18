@@ -131,7 +131,7 @@ export function createConversationTitleGeneration(options: {
       /** 自动化、专家与任务会话保留各自的命名规则。 */
       const conversation = options.conversations.getRecordById(conversationId);
       if (!conversation || conversation.archived || conversation.titleSource === 'manual' || conversation.titleGenerationAttempt === 'reply' || conversation.originKind !== 'ordinary' || conversation.listingScope !== 'ordinary') return;
-      if (conversation.taskId || conversation.titleSource !== 'pending') return;
+      if (conversation.workItemId || conversation.titleSource !== 'pending') return;
       if (request.attempt === 'summary' && conversation.titleGenerationAttempt !== null) return;
       /** 首条原话只用于主题背景及存量原始标题校验。 */
       const submission = options.submissions.getEarliestCreatedByConversation(conversationId);
@@ -190,12 +190,12 @@ export function createConversationTitleGeneration(options: {
       const updated = options.db.durableTransactionSync(() => {
         /** 来源检查同时保护生成期间改回同名的手动操作。 */
         const current = options.conversations.getRecordById(conversationId);
-        if (!current || current.archived || current.titleSource === 'manual' || current.titleGenerationAttempt !== attempt || current.title !== conversation.title || current.taskId !== conversation.taskId) return false;
+        if (!current || current.archived || current.titleSource === 'manual' || current.titleGenerationAttempt !== attempt || current.title !== conversation.title || current.workItemId !== conversation.workItemId) return false;
         options.conversations.updateTitle(conversationId, title, 'automatic');
         return true;
       });
       if (!updated) return;
-      options.publish('conversation.title.changed', { projectId: conversation.projectId, conversationId, taskId: conversation.taskId, title });
+      options.publish('conversation.title.changed', { projectId: conversation.projectId, conversationId, taskId: conversation.workItemId, title });
     } catch {
       if (!shutdown.signal.aborted) options.onFailure(conversationId);
     }

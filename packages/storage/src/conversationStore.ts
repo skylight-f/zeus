@@ -31,7 +31,7 @@ const deliveryConflictOriginSql = `origin.id AS conversationId, task.id AS taskI
        FROM git_delivery_steps step JOIN git_delivery_runs run ON run.id = step.run_id
        JOIN conversations conflict ON conflict.id = step.conversation_id AND conflict.project_id = run.project_id
        JOIN conversations origin ON origin.id = run.scope_id AND origin.project_id = run.project_id
-       LEFT JOIN tasks task ON task.id = origin.task_id AND task.project_id = run.project_id
+       LEFT JOIN tasks task ON task.id = origin.work_item_id AND task.project_id = run.project_id
        LEFT JOIN project_repositories repository ON repository.id = step.repository_id AND repository.project_id = run.project_id
        WHERE run.scope_kind = 'conversation' AND step.action = 'merge'
          AND origin.id <> conflict.id AND json_type(step.result_json, '$.merge.integrationPath') = 'text'`;
@@ -48,7 +48,8 @@ function nowIso(): string {
 export interface AstraConversationRecord {
   id: string;
   projectId: string;
-  taskId: string | null;
+  /** 会话关联的工作项（tasks.id，可为任务/需求/缺陷），负责侧栏分组；旧名 taskId。 */
+  workItemId: string | null;
   workspaceId: string | null;
   environmentId: string | null;
   sessionId: string | null;
@@ -222,7 +223,8 @@ export interface CreateConversationInput {
   projectId: string;
   /** 由另一个原生客户端创建的会话保留原始时间。 */
   createdAt?: string;
-  taskId?: string;
+  /** 关联的工作项（tasks.id），旧名 taskId。 */
+  workItemId?: string;
   workspaceId?: string;
   environmentId?: string;
   sessionId?: string;
@@ -604,7 +606,7 @@ export class ProviderEventReceiptRepository {
 
 /** 设置仓储保存本机偏好与通知策略，不存储 token、密码等敏感明文。 */
 
-const selectConversationFields = `id, project_id, task_id, session_id, title, title_source, title_generation_attempt, summary, status, stage, stage_updated_at, created_at, updated_at, archived,
+const selectConversationFields = `id, project_id, work_item_id, session_id, title, title_source, title_generation_attempt, summary, status, stage, stage_updated_at, created_at, updated_at, archived,
   transport_kind, provider_id, provider_thread_id, provider_thread_path, provider_model, provider_state,
   provider_protocol_version, provider_binary_version, legacy_source_conversation_id, provider_settings_json, provider_token_usage_json, permission_mode, collaboration_mode, next_turn_settings_json, completion_unread, attention_kind, attention_revision, attention_turn_id, attention_updated_at, workspace_id, environment_id,
   agent_kind, agent_transport, model_source_id, model_id, native_session_id, native_session_path, capability_snapshot_id,
@@ -879,7 +881,7 @@ export class ConversationRepository {
     const record: AstraConversationRecord = {
       id: input.id ?? `conversation_${randomId(12)}`,
       projectId: input.projectId,
-      taskId: input.taskId ?? null,
+      workItemId: input.workItemId ?? null,
       workspaceId: input.workspaceId ?? null,
       environmentId: input.environmentId ?? null,
       sessionId: input.sessionId ?? null,
@@ -925,7 +927,7 @@ export class ConversationRepository {
       automationRunId: input.automationRunId ?? null,
     };
     this.db.execute(
-      `INSERT INTO conversations (id, project_id, task_id, workspace_id, environment_id, session_id, title, title_source, summary, status, stage, stage_updated_at, created_at, updated_at, archived,
+      `INSERT INTO conversations (id, project_id, work_item_id, workspace_id, environment_id, session_id, title, title_source, summary, status, stage, stage_updated_at, created_at, updated_at, archived,
         transport_kind, provider_id, provider_thread_id, provider_thread_path, provider_model, provider_state,
         provider_protocol_version, provider_binary_version, legacy_source_conversation_id, provider_settings_json, provider_token_usage_json, permission_mode, collaboration_mode, next_turn_settings_json, completion_unread,
         agent_kind, agent_transport, model_source_id, model_id, native_session_id, native_session_path, capability_snapshot_id,
@@ -934,7 +936,7 @@ export class ConversationRepository {
       [
         record.id,
         record.projectId,
-        record.taskId,
+        record.workItemId,
         record.workspaceId,
         record.environmentId,
         record.sessionId,
@@ -1463,7 +1465,7 @@ export class ConversationRepository {
       `SELECT message.id AS messageId, conversation.id AS conversationId, conversation.title,
               message.created_at AS createdAt, substr(message.content, 1, 1000) AS content, length(message.content) AS contentLength
        FROM conversation_messages message JOIN conversations conversation ON conversation.id = message.conversation_id
-       WHERE conversation.project_id = ? AND ${'taskId' in scope ? 'conversation.task_id' : 'conversation.id'} = ?
+       WHERE conversation.project_id = ? AND ${'taskId' in scope ? 'conversation.work_item_id' : 'conversation.id'} = ?
          AND message.role = 'user' AND conversation.id <> ?
        ORDER BY message.created_at DESC, message.id DESC LIMIT 13`,
       [projectId, 'taskId' in scope ? scope.taskId : scope.conversationId, excludedConversationId ?? ''],
@@ -1490,7 +1492,7 @@ export class ConversationRepository {
   /** 创建结果接管与宿主恢复共用任务关联，不覆盖已有任务，也不改变会话活动时间。 */
   attachDeliveryConflictTask(conversationId: string): void {
     const origin = this.getDeliveryConflictOrigin(conversationId);
-    if (origin?.taskId) this.db.execute('UPDATE conversations SET task_id = ? WHERE id = ? AND task_id IS NULL', [origin.taskId, conversationId]);
+    if (origin?.taskId) this.db.execute('UPDATE conversations SET work_item_id = ? WHERE id = ? AND work_item_id IS NULL', [origin.taskId, conversationId]);
   }
 
   getRecordById(conversationId: string): AstraConversationRecord | undefined {
@@ -1600,7 +1602,7 @@ export class ConversationRepository {
   listRecordsByTask(taskId: string, options: ConversationRecordListOptions = {}): AstraConversationRecord[] {
     return this.db
       .select<DbConversationRow>(
-        `SELECT ${selectConversationFields} FROM conversations WHERE task_id = ? AND archived = ? AND listing_scope NOT IN ('expert_internal', 'subagent_internal') ORDER BY stage_updated_at DESC, created_at DESC, id DESC`,
+        `SELECT ${selectConversationFields} FROM conversations WHERE work_item_id = ? AND archived = ? AND listing_scope NOT IN ('expert_internal', 'subagent_internal') ORDER BY stage_updated_at DESC, created_at DESC, id DESC`,
         [taskId, options.archived === true ? 1 : 0],
       )
       .map(mapConversationRow);
@@ -1635,7 +1637,7 @@ export class ConversationRepository {
 
   listByTask(taskId: string): AstraConversationWithMessagesRecord[] {
     return this.db
-      .select<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE task_id = ? AND archived = 0 AND listing_scope NOT IN ('expert_internal', 'subagent_internal') ORDER BY updated_at DESC, id`, [taskId])
+      .select<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE work_item_id = ? AND archived = 0 AND listing_scope NOT IN ('expert_internal', 'subagent_internal') ORDER BY updated_at DESC, id`, [taskId])
       .map((row) => {
         const conversation = mapConversationRow(row);
         return { ...conversation, messages: this.listMessages(conversation.id) };
@@ -1645,7 +1647,7 @@ export class ConversationRepository {
   /** 推送历史选项按创建顺序列出任务的会话主记录，包含已归档会话。 */
   listAllRecordsByTask(taskId: string, projectId: string): AstraConversationRecord[] {
     return this.db
-      .select<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE task_id = ? AND project_id = ? AND listing_scope NOT IN ('expert_internal', 'subagent_internal') ORDER BY created_at ASC, id`, [
+      .select<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE work_item_id = ? AND project_id = ? AND listing_scope NOT IN ('expert_internal', 'subagent_internal') ORDER BY created_at ASC, id`, [
         taskId,
         projectId,
       ])
@@ -1803,7 +1805,7 @@ export class ConversationRepository {
     return this.db
       .select<{ id: string }>(
         `SELECT conversation.id FROM conversations AS conversation
-       LEFT JOIN tasks AS task ON task.id = conversation.task_id AND task.project_id = conversation.project_id
+       LEFT JOIN tasks AS task ON task.id = conversation.work_item_id AND task.project_id = conversation.project_id
        WHERE conversation.id > ? AND conversation.title_generation_attempt IS NOT 'reply'
          AND conversation.archived = 0 AND conversation.origin_kind = 'ordinary' AND conversation.listing_scope = 'ordinary'
          AND (conversation.title_source = 'pending' OR (task.id IS NOT NULL AND (
@@ -1811,7 +1813,7 @@ export class ConversationRepository {
              conversation.title_source = 'automatic' AND conversation.title_generation_attempt IS NULL AND conversation.title = ? AND task.title = conversation.title
            )
          )))
-         AND (conversation.task_id IS NULL OR (
+         AND (conversation.work_item_id IS NULL OR (
            task.created_from = 'conversation' AND task.archived = 0 AND task.deleted_at IS NULL
            AND CASE WHEN json_valid(task.source_context_json) THEN json_extract(task.source_context_json, '$.conversationId') END = conversation.id
          ))
@@ -1859,14 +1861,14 @@ export class ConversationRepository {
     return updated;
   }
 
-  /** 会话归属需求时绑定需求任务，移出需求时清空；不改变会话消息或运行态。 */
-  updateTaskId(conversationId: string, taskId: string | null): AstraConversationWithMessagesRecord {
+  /** 会话关联/移出工作项时写入或清空 workItemId；不改变会话消息或运行态。 */
+  updateWorkItemId(conversationId: string, workItemId: string | null): AstraConversationWithMessagesRecord {
     const existing = this.getById(conversationId);
     if (!existing) {
       throw new Error(`Astra conversation not found: ${conversationId}`);
     }
     const timestamp = nowIso();
-    this.db.execute(`UPDATE conversations SET task_id = ?, updated_at = ? WHERE id = ?`, [taskId, timestamp, conversationId]);
+    this.db.execute(`UPDATE conversations SET work_item_id = ?, updated_at = ? WHERE id = ?`, [workItemId, timestamp, conversationId]);
     const updated = this.getById(conversationId);
     if (!updated) {
       throw new Error(`Astra conversation not found: ${conversationId}`);
@@ -1987,12 +1989,12 @@ export class CodexLegacyImportRepository {
       const timestamp = this.now();
       this.db.execute(
         `INSERT INTO conversations
-         (id, project_id, task_id, session_id, title, summary, status, created_at, updated_at, archived,
+         (id, project_id, work_item_id, session_id, title, summary, status, created_at, updated_at, archived,
           transport_kind, provider_id, provider_thread_id, provider_thread_path, provider_model, provider_state,
           provider_protocol_version, provider_binary_version, legacy_source_conversation_id, provider_settings_json, provider_token_usage_json,
           agent_kind, agent_transport, native_session_id)
          VALUES (?, ?, ?, NULL, ?, ?, 'open', ?, ?, 0, 'codex_native', 'codex', ?, NULL, NULL, 'ready', ?, ?, ?, '{}', '{}', 'codex', 'app_server', ?)`,
-        [targetConversationId, source.project_id, source.task_id, source.title, source.summary, timestamp, timestamp, input.targetThreadId, input.providerBinaryVersion, input.providerBinaryVersion, source.id, input.targetThreadId],
+        [targetConversationId, source.project_id, source.work_item_id, source.title, source.summary, timestamp, timestamp, input.targetThreadId, input.providerBinaryVersion, input.providerBinaryVersion, source.id, input.targetThreadId],
       );
       const sourceMessages = this.db.select<DbConversationMessageRow>(`SELECT ${selectConversationMessageFields} FROM conversation_messages WHERE conversation_id = ? ORDER BY created_at, id`, [source.id]);
       for (const message of sourceMessages) {
@@ -2729,7 +2731,7 @@ export class ConversationSubmissionRepository {
        JOIN conversations owner ON owner.id = submission.conversation_id
        JOIN conversations source ON source.id = json_extract(submission.input_json, '$.conversationContext.sourceConversation.id')
        WHERE submission.conversation_id = ? AND source.id <> owner.id
-         AND source.project_id = owner.project_id AND source.task_id IS owner.task_id
+         AND source.project_id = owner.project_id AND source.work_item_id IS owner.work_item_id
        ORDER BY submission.created_at, submission.id LIMIT 1`,
         [conversationId],
       )?.source_id ?? null
@@ -2744,7 +2746,7 @@ export class ConversationSubmissionRepository {
          JOIN conversations owner ON owner.id = submission.conversation_id
          JOIN conversations source ON source.id = json_extract(submission.input_json, '$.conversationContext.sourceConversation.id')
         WHERE owner.project_id = ? AND source.id <> owner.id
-          AND source.project_id = owner.project_id AND source.task_id IS owner.task_id
+          AND source.project_id = owner.project_id AND source.work_item_id IS owner.work_item_id
         ORDER BY submission.created_at, submission.id`,
       [projectId],
     );
@@ -3752,7 +3754,7 @@ function redactSecretValues(value: unknown): unknown {
 interface DbConversationRow {
   id: string;
   project_id: string;
-  task_id: string | null;
+  work_item_id: string | null;
   workspace_id: string | null;
   environment_id: string | null;
   session_id: string | null;
@@ -3989,7 +3991,7 @@ function mapConversationRow(row: DbConversationRow): AstraConversationRecord {
   return {
     id: row.id,
     projectId: row.project_id,
-    taskId: row.task_id,
+    workItemId: row.work_item_id,
     workspaceId: row.workspace_id,
     environmentId: row.environment_id,
     sessionId: row.session_id,

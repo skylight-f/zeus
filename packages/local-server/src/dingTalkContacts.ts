@@ -18,6 +18,28 @@ function runCli(cli: string, args: string[], signal?: AbortSignal, maxBuffer = 4
   return exec(cli, args, { signal, timeout: 15_000, maxBuffer, windowsHide: true, cwd: homedir() });
 }
 
+/**
+ * 开放钉钉号是否解析为通讯录里的真实人。机器人/系统通知通常只返回 `{"success":true}`，
+ * 没有可反查的 user_id；真人才带 `user_id`。兼容个别版本把结果放在 `result[].userId`。
+ */
+export async function isDingTalkRealContact(cli: string, profile: string, openDingTalkId: string, signal?: AbortSignal): Promise<boolean> {
+  if (!openDingTalkId) return false;
+  const { stdout } = await runCli(cli, ['--profile', profile, 'contact', 'user', 'get-by-open-dingtalk-id', '--id', openDingTalkId, '--format', 'json'], signal);
+  const parsed = JSON.parse(stdout) as unknown;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+  const response = parsed as Record<string, unknown>;
+  if (response.success !== true) return false;
+  if (text(response.user_id) || text(response.userId)) return true;
+  if (Array.isArray(response.result)) {
+    return response.result.some((row) => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
+      const item = row as Record<string, unknown>;
+      return Boolean(text(item.user_id) || text(item.userId));
+    });
+  }
+  return false;
+}
+
 /** 解析搜索结果里的单个用户；只保留真实可达的收件人身份。 */
 function parseContact(value: unknown): DingTalkContact | null {
   const row = record(value);

@@ -140,8 +140,8 @@ export interface ConversationApiClient {
   acknowledgeNativeConversationAttention: (projectId: string, conversationId: string, expectedRevision: number) => Promise<{ acknowledged: boolean; conversation: NativeConversationChoice }>;
   /** 重命名会话 */
   renameConversation: (projectId: string, conversationId: string, title: string) => Promise<NativeConversationChoice>;
-  /** 将会话归属到需求，或传 null 移出需求。 */
-  assignConversationRequirement: (projectId: string, conversationId: string, requirementId: string | null) => Promise<NativeConversationChoice>;
+  /** 将会话关联到工作项（任务/需求/bug），或传 null 移出关联。 */
+  assignConversationWorkItem: (projectId: string, conversationId: string, workItemId: string | null) => Promise<NativeConversationChoice>;
   restoreArchivedNativeConversation: (projectId: string, conversationId: string) => Promise<{ acknowledged: true }>;
   updateNativePermissionMode: (projectId: string, conversationId: string, permissionMode: NativePermissionMode) => Promise<{ acknowledged: true }>;
   updateNativeCollaborationMode: (projectId: string, conversationId: string, collaborationMode: NativeCollaborationMode) => Promise<{ acknowledged: true }>;
@@ -318,9 +318,9 @@ export function createConversationApiClient(transport: LocalApiTransport): Conve
       const body = await buildConversationCommandRequest({ commandType: conversationClientCommandTypes.rename, conversationId, value: { title } });
       return transport.request<NativeConversationChoice>(`${conversationPath(projectId, conversationId)}/rename`, jsonRequest('PUT', body));
     },
-    assignConversationRequirement: async (projectId, conversationId, requirementId) => {
-      const body = await buildConversationCommandRequest({ commandType: conversationClientCommandTypes.requirementAssign, conversationId, value: { requirementId } });
-      return transport.request<NativeConversationChoice>(`${conversationPath(projectId, conversationId)}/requirement`, jsonRequest('PUT', body));
+    assignConversationWorkItem: async (projectId, conversationId, workItemId) => {
+      const body = await buildConversationCommandRequest({ commandType: conversationClientCommandTypes.workItemAssign, conversationId, value: { workItemId } });
+      return transport.request<NativeConversationChoice>(`${conversationPath(projectId, conversationId)}/work-item`, jsonRequest('PUT', body));
     },
     restoreArchivedNativeConversation: async (projectId, conversationId) => {
       const body = await buildConversationCommandRequest({ commandType: conversationClientCommandTypes.providerThreadRestore, conversationId, value: {} });

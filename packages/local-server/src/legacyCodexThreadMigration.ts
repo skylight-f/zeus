@@ -104,7 +104,7 @@ export async function migrateLegacyCodexThreads(input: LegacyCodexThreadMigratio
         report.skipped.push({ sourceConversationId: source.id, runtimeSessionId: link.runtimeSessionId, reason: 'runtime_not_found' });
         continue;
       }
-      if (runtime.projectId !== source.projectId || runtime.taskId !== source.taskId) {
+      if (runtime.projectId !== source.projectId || runtime.taskId !== source.workItemId) {
         sourceComplete = false;
         report.skipped.push({ sourceConversationId: source.id, runtimeSessionId: runtime.id, reason: 'runtime_ownership_conflict' });
         continue;
@@ -210,7 +210,7 @@ export async function migrateLegacyCodexThreads(input: LegacyCodexThreadMigratio
 function listLegacySources(projects: ProjectRepository, conversations: ConversationRepository): AstraConversationRecord[] {
   const sources: AstraConversationRecord[] = [];
   for (const project of projects.list()) {
-    sources.push(...conversations.listRecordsByProject(project.id).filter((conversation) => conversation.transportKind === 'legacy_cli' && conversation.taskId && !conversation.archived));
+    sources.push(...conversations.listRecordsByProject(project.id).filter((conversation) => conversation.transportKind === 'legacy_cli' && conversation.workItemId && !conversation.archived));
   }
   return sources.sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id));
 }
@@ -232,9 +232,9 @@ function findExistingImport(db: AstraDatabase, sourceConversationId: string, run
 }
 
 function linkedRuntimeSessions(source: AstraConversationRecord, taskEvents: TaskEventRepository): LegacyRuntimeLink[] {
-  if (!source.taskId) return [];
+  if (!source.workItemId) return [];
   const runtimeIds = new Set<string>();
-  for (const event of taskEvents.listByTask(source.taskId)) {
+  for (const event of taskEvents.listByTask(source.workItemId)) {
     const payload = parseRecord(event.payloadJson);
     if (payload.conversationId !== source.id || typeof payload.runtimeSessionId !== 'string' || !payload.runtimeSessionId) continue;
     if (payload.adapterId !== undefined && payload.adapterId !== 'codex') continue;
@@ -293,7 +293,7 @@ function isOwnedImport(conversation: AstraConversationWithMessagesRecord, candid
   return (
     conversation.transportKind === 'codex_native' &&
     conversation.projectId === candidate.source.projectId &&
-    conversation.taskId === candidate.source.taskId &&
+    conversation.workItemId === candidate.source.workItemId &&
     conversation.legacySourceConversationId === candidate.source.id &&
     conversation.providerThreadId === candidate.providerThreadId
   );
@@ -303,7 +303,7 @@ function createImportedConversation(input: LegacyCodexThreadMigrationInput, cand
   const conversation = input.conversations.create({
     id: stableId('conversation_imported_codex', candidate.providerThreadId),
     projectId: candidate.source.projectId,
-    taskId: candidate.source.taskId ?? undefined,
+    workItemId: candidate.source.workItemId ?? undefined,
     sessionId: candidate.runtime.id,
     title: candidate.source.title,
     summary: typeof candidate.snapshot.preview === 'string' && candidate.snapshot.preview.trim() ? candidate.snapshot.preview.trim().slice(0, 240) : (candidate.source.summary ?? undefined),
@@ -323,8 +323,8 @@ function createImportedConversation(input: LegacyCodexThreadMigrationInput, cand
 }
 
 function importProviderSnapshot(input: LegacyCodexThreadMigrationInput, candidate: VerifiedThreadCandidate, conversation: AstraConversationWithMessagesRecord): void {
-  const task = candidate.source.taskId ? input.tasks.getById(candidate.source.taskId) : undefined;
-  if (!task) throw new Error(`Imported Codex thread task was not found: ${String(candidate.source.taskId)}`);
+  const task = candidate.source.workItemId ? input.tasks.getById(candidate.source.workItemId) : undefined;
+  if (!task) throw new Error(`Imported Codex thread task was not found: ${String(candidate.source.workItemId)}`);
   const providerTurns = Array.isArray(candidate.snapshot.turns) ? candidate.snapshot.turns.filter(isRecord) : [];
   for (const [turnIndex, providerTurn] of providerTurns.entries()) {
     const providerTurnId = typeof providerTurn.id === 'string' && providerTurn.id ? providerTurn.id : stableId('provider_turn', `${candidate.providerThreadId}:${turnIndex}`);

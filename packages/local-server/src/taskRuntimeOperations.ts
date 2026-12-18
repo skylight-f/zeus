@@ -579,7 +579,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
       return ids.map((id) => {
         /** 先核验主记录，再读取该会话选中的正文。 */
         const conversation: AstraConversationRecord | undefined = availableIds.has(id) ? conversations.getRecordById(id) : undefined;
-        if (!conversation || conversation.projectId !== project.id || conversation.taskId !== taskId) {
+        if (!conversation || conversation.projectId !== project.id || conversation.workItemId !== taskId) {
           throw nativeApiError('ASTRA_TASK_PUSH_CONTEXT_CHANGED', '所选历史会话已变化，请刷新后重试。');
         }
         const confirmedDialogue = conversationSnapshotV2.readConfirmedDialogue(id);

@@ -98,7 +98,8 @@ import type { AstraConversationPluginRuntime, AstraPluginConversationPreparation
 import { emitPluginCompactionHook } from './codexConversationDispatchContext.js';
 import { createAstraPluginMcpApprovalEvidence, type AstraPluginDynamicTool, type AstraPluginMcpApprovalSource } from './astraPluginMcpBroker.js';
 import { pluginDispatchHookWaitLimitMs } from './astraPluginHookRuntime.js';
-import { createAstraToolBroker, isAstraNativeToolMutation, type AstraToolAuditEvent } from './astraToolRegistry.js';
+import { createAstraToolBroker, isAstraNativeToolMutation, resolveAstraNativeToolName, type AstraToolAuditEvent } from './astraToolRegistry.js';
+import type { AcpNativeToolGateway } from './acpNativeToolGateway.js';
 import { searchPiWorkspace } from './piWorkspaceSearch.js';
 import { resolveConversationToolPath } from './conversationToolPolicy.js';
 import type { ConversationToolProcesses } from './conversationToolProcesses.js';
@@ -231,6 +232,8 @@ export interface CreatePiNativeConversationCoordinatorOptions {
   executeSubagentTool: ReturnType<typeof createConversationApplicationOperations>['executeSubagentTool'];
   stopSubagents(conversationId: string): Promise<void>;
   browserAutomation?: BrowserAutomationPort;
+  /** ACP 会话通过本机 MCP 端点获得 Astra Computer Use；未提供时不声明额外工具。 */
+  acpNativeToolGateway?: AcpNativeToolGateway;
   /** 与 Codex 共用操作模型委派入口。 */
   automationAgents?: Pick<BrowserAutomationPort, 'invoke'>;
   /** 已交接的父轮次等待实际结果后再提醒。 */
@@ -432,6 +435,26 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
     options.browserAutomation || options.workTools || options.sourceContexts || options.automationAgents
       ? createAstraToolBroker(options.browserAutomation, { audit: options.auditNativeTool, work: options.workTools, sources: options.sourceContexts, automationAgents: options.automationAgents })
       : undefined;
+  /** ACP 原生供应商通过会话专属 MCP 端点拿到同一套 Astra Computer Use 工具。 */
+  const acpNativeToolProvider =
+    isAcpAgentKind(runtimeKind) && astraToolBroker && options.acpNativeToolGateway
+      ? {
+          issue({ getRunId }: { getRunId: (nativeSessionId: string) => string | null }) {
+            return options.acpNativeToolGateway!.issue({
+              invoke: (nativeSessionId, call) => {
+                const runId = getRunId(nativeSessionId);
+                if (!runId) {
+                  return Promise.resolve({
+                    text: JSON.stringify({ code: 'ASTRA_PI_RUN_NOT_ACTIVE', message: 'Astra Computer Use 只能在当前活动轮次中调用。' }),
+                    isError: true,
+                  });
+                }
+                return invokeAcpNativeTool({ nativeSessionId, runId, toolName: call.toolName, arguments: call.arguments, callId: call.callId });
+              },
+            });
+          },
+        }
+      : undefined;
 
   /** 将 Pi 发送前的 Plugin 检查写入权威队列；异常时保留消息并进入人工重试状态。 */
   async function runPluginDispatchCheck<T>(conversationId: string, submissionId: string, operation: () => Promise<T>): Promise<T> {
@@ -513,6 +536,13 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
     // move 的源和目标都需要可见，未知工具只接受有确切调用身份的参数。
     // CodeBuddy 延迟调用的目标在 toolName 中，无参工具也会传入空的 params 对象。
     const deferredCall = runtimeKind === 'codebuddy' && tool.toolName === 'DeferExecuteTool' && typeof args.toolName === 'string' && args.toolName.trim().length > 0 && isRecord(args.params);
+    const nestedToolName = typeof args.toolName === 'string' ? args.toolName : typeof args.ToolName === 'string' ? args.ToolName : null;
+    const astraToolIdentity = resolveAstraNativeToolName(tool.toolName) ?? (nestedToolName ? resolveAstraNativeToolName(nestedToolName) : null);
+    if (astraToolIdentity?.namespace === 'astra_computer') {
+      const astraToolArgs = nestedToolName && isRecord(args.params) ? asRecord(args.params) : args;
+      if (context.permissionMode === 'read-only' && isAstraNativeToolMutation(astraToolIdentity.namespace, astraToolIdentity.tool, astraToolArgs)) return { decision: 'decline' };
+      return { decision: decisions.includes('accept') ? 'accept' : 'cancel' };
+    }
     const namedOperation = tool.kind === 'fetch' || tool.kind === 'search' || deferredCall || (typeof args.ServerName === 'string' && typeof args.ToolName === 'string');
     const actionable = file ? paths.length >= (tool.kind === 'move' ? 2 : 1) : nativeTool ? namedOperation && Object.keys(args).length > 0 : Boolean(tool.command);
 
@@ -545,7 +575,12 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
   }
 
   /** ACP 权限请求进入与其他运行时相同的持久交互，保留单次人工决定。 */
-  const antigravityDriver = isAcpAgentKind(runtimeKind) ? new AntigravityRuntimeDriver(options.agentDirectory, handleAntigravityInteraction, (input) => broker.respond!(input), options.now, options.antigravity!) : null;
+  const antigravityDriver = isAcpAgentKind(runtimeKind)
+    ? new AntigravityRuntimeDriver(options.agentDirectory, handleAntigravityInteraction, (input) => broker.respond!(input), options.now, {
+        ...options.antigravity!,
+        ...(acpNativeToolProvider ? { nativeToolProvider: acpNativeToolProvider } : {}),
+      })
+    : null;
   const driver: PiSdkRuntimeDriver & SupervisedAgentRuntimeDriver =
     antigravityDriver ??
     (runtimeKind === 'copilot'
@@ -685,7 +720,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
     const existingConversation = options.conversations.getById(input.conversationId);
     if (
       existingConversation &&
-      (existingConversation.projectId !== input.projectId || existingConversation.taskId !== (input.taskId ?? null) || (existingConversation.agentKind !== runtimeKind && !input.segmentLifecycle?.requiresNewSegment))
+      (existingConversation.projectId !== input.projectId || existingConversation.workItemId !== (input.taskId ?? null) || (existingConversation.agentKind !== runtimeKind && !input.segmentLifecycle?.requiresNewSegment))
     ) {
       throw piError('ASTRA_NATIVE_RESERVED_RESOURCE_CONFLICT', '预留的 Pi 会话身份已经属于其他业务操作。');
     }
@@ -717,7 +752,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
           contextCapacityTokens: input.contextCapacityTokens ?? null,
           id: input.conversationId,
           projectId: input.projectId,
-          ...(input.taskId ? { taskId: input.taskId } : {}),
+          ...(input.taskId ? { workItemId: input.taskId } : {}),
           ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
           ...(input.environmentId ? { environmentId: input.environmentId } : {}),
           title: input.conversationTitle?.trim().slice(0, 80) || input.taskTitle || input.prompt.slice(0, 80) || `${providerName} 会话`,
@@ -793,7 +828,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
         contextCapacityTokens: input.contextCapacityTokens ?? null,
         id: input.conversationId,
         projectId: input.projectId,
-        ...(input.taskId ? { taskId: input.taskId } : {}),
+        ...(input.taskId ? { workItemId: input.taskId } : {}),
         ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
         ...(input.environmentId ? { environmentId: input.environmentId } : {}),
         title: input.conversationTitle?.trim().slice(0, 80) || input.taskTitle || input.prompt.slice(0, 80) || `${providerName} 会话`,
@@ -1392,7 +1427,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
       context = {
         conversationId: input.conversation.id,
         projectId: input.conversation.projectId,
-        taskId: input.conversation.taskId,
+        taskId: input.conversation.workItemId,
         cwd,
         permissionMode,
         model: piModelIdentity(input.model),
@@ -1734,7 +1769,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
         ...(input.computerUseRequested ? { computerUseRequested: true } : {}),
         context: {
           projectId: input.conversation.projectId,
-          taskId: input.conversation.taskId,
+          taskId: input.conversation.workItemId,
           projectLocalPath: cwd,
           model: input.model.modelId,
           modelSourceId: input.model.sourceId,
@@ -2763,6 +2798,44 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
     });
   }
 
+  /** ACP 原生工具调用复用 Pi 的原生注册表和轮次边界，不把旧轮次调用挂到新会话。 */
+  async function invokeAcpNativeTool(input: { nativeSessionId: string; runId: string; toolName: string; arguments: Record<string, unknown>; callId: string }): Promise<PiAstraToolResult> {
+    const nativeTool = astraToolBroker?.registry.resolvePiTool(input.toolName) ?? null;
+    if (!nativeTool) return { text: JSON.stringify({ code: 'ASTRA_NATIVE_TOOL_UNSUPPORTED', message: `Astra 原生工具不存在：${input.toolName}` }), isError: true };
+    const context = contexts.get(input.nativeSessionId);
+    const run = runs.get(input.runId);
+    if (!context || !run || run.providerThreadId !== input.nativeSessionId) {
+      return { text: JSON.stringify({ code: 'ASTRA_PI_RUN_NOT_ACTIVE', message: 'Astra Computer Use 没有对应的活动轮次，未执行。' }), isError: true };
+    }
+    if (nativeTool.namespace !== 'zeus_work' && context.permissionMode === 'read-only' && isAstraNativeToolMutation(nativeTool.namespace, nativeTool.tool, input.arguments)) {
+      return { text: JSON.stringify({ code: 'ASTRA_PI_TOOL_READ_ONLY', message: '当前轮次为只读模式，已拒绝该工具的写入操作。' }), isError: true };
+    }
+    try {
+      const result = await astraToolBroker!.invokePi({
+        conversationId: context.conversationId,
+        threadId: input.nativeSessionId,
+        turnId: run.providerTurnId,
+        callId: input.callId,
+        toolName: input.toolName,
+        arguments: input.arguments,
+      });
+      const contentItems = result.contentItems.flatMap<PiAstraToolContentItem>((item) => {
+        if (item.type === 'inputText') return [{ type: 'text', text: item.text }];
+        const parsed = parseImageDataUrl(item.imageUrl);
+        return parsed ? [{ type: 'image', data: parsed.data, mimeType: parsed.mimeType }] : [{ type: 'text', text: 'Astra 工具返回了 Provider 无法序列化的图片引用。' }];
+      });
+      const text =
+        result.contentItems
+          .filter((item): item is Extract<(typeof result.contentItems)[number], { type: 'inputText' }> => item.type === 'inputText')
+          .map((item) => item.text)
+          .join('\n') || 'Astra 原生工具返回了图片结果。';
+      return { text, contentItems, details: { namespace: nativeTool.namespace, tool: nativeTool.tool }, isError: !result.success };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return { text: JSON.stringify({ code: 'ASTRA_NATIVE_TOOL_FAILED', message: message.slice(0, 1800) }), isError: true };
+    }
+  }
+
   async function executeTool(request: PiAstraToolRequest): Promise<PiAstraToolResult> {
     // 执行前确认结果归属，缺少身份时不能先运行工具再无界回传原文。
     const run = runs.get(request.nativeRunId);
@@ -3537,7 +3610,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
                 ...(input.attachments?.length ? { attachments: input.attachments } : {}),
                 origin: input.action === 'refine' ? 'refine_plan' : 'implement_plan',
                 planItemId: plan.id,
-                context: { projectId: conversation.projectId, taskId: conversation.taskId, workMode: nextMode, permissionMode: conversation.permissionMode },
+                context: { projectId: conversation.projectId, taskId: conversation.workItemId, workMode: nextMode, permissionMode: conversation.permissionMode },
               },
             });
       options.planActions.resolveLatestPendingInCurrentTransaction(request.id, conversation.id, {

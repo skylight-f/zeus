@@ -21,7 +21,7 @@ const jenkinsParameters: CommandParameterDefinition[] = [
   {
     key: 'JENKINS_JOB',
     label: 'Jenkins Job',
-    description: '填写 Job 名称（如 TEST-FE: EOS_LBBC-BP-WEB）或该 Job 的 Jenkins 页面地址；可在命令定义里设置默认值。',
+    description: '填写 Job 名称（如 TEST-FE: EOS_LBBC-BP-WEB）或粘贴 Job 页面链接，点击「解析构建参数」可读取参数选项。',
     type: 'string',
     required: true,
     sensitive: false,

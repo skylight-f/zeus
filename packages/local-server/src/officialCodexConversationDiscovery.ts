@@ -45,7 +45,7 @@ function readRemovedThreads(index: DatabaseSync, sessions: string, options: Disc
   const removed: CodexThreadBinding[] = [];
   for (const conversation of options.conversations.listNativeBoundRecords('codex')) {
     const { providerThreadId, providerThreadPath } = conversation;
-    if (conversation.taskId || conversation.originKind !== 'ordinary' || conversation.listingScope !== 'ordinary') continue;
+    if (conversation.workItemId || conversation.originKind !== 'ordinary' || conversation.listingScope !== 'ordinary') continue;
     if (!providerThreadId || !nativeThreadId.test(providerThreadId) || !providerThreadPath || !isAbsolute(providerThreadPath)) continue;
     if (!resolve(providerThreadPath).startsWith(sessions + sep) || !basename(providerThreadPath).endsWith(`${providerThreadId}.jsonl`)) continue;
     const row = lookup.get(providerThreadId);

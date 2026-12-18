@@ -198,6 +198,7 @@ import { createOfficialCodexConversationDiscovery } from './officialCodexConvers
 import { createModelConnectionService } from './modelConnectionService.js';
 import { LocalApiPerformanceCollector } from './performanceObservability.js';
 import { createPiNativeConversationCoordinator } from './piNativeConversationCoordinator.js';
+import { createAcpNativeToolGateway } from './acpNativeToolGateway.js';
 import { createConversationToolProcesses } from './conversationToolProcesses.js';
 import { createPiGoalApplication } from './piGoalApplication.js';
 import { ProjectGitQueryApplication } from './projectGitQueryApplication.js';
@@ -378,7 +379,7 @@ type AstraFastifyLifecycle = FastifyInstance & {
 export interface ConversationHistoryItem {
   id: string;
   projectId: string;
-  taskId: string | null;
+  workItemId: string | null;
   sessionId: string | null;
   title: string;
   summary: string | null;
@@ -864,6 +865,17 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
       });
   const executionHostDispatchMayResume = !readOnlyValidation && executionHostHandoffRecovery.outcome !== 'recovery_required';
   const server = Fastify({ logger: false });
+  /** ACP 原生供应商通过会话专属 MCP 令牌复用同一套 Astra Computer Use 后台工具。 */
+  const acpNativeToolGateway =
+    options.browserAutomation && !readOnlyValidation
+      ? createAcpNativeToolGateway({
+          serverVersion: executionHostAppVersion,
+          baseUrl: () => {
+            const address = server.server.address();
+            return address && typeof address === 'object' ? `http://${astraLocalServerHost}:${address.port}` : null;
+          },
+        })
+      : undefined;
   const apiPerformance = new LocalApiPerformanceCollector();
   const executionHostMutationFence = new ExecutionHostMutationAdmissionFence(readOnlyValidation || executionHostDispatchMayResume ? 'open' : 'recovery_required');
   server.addHook('onRequest', async (request, reply) => {
@@ -881,9 +893,11 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
   let removeStorageWriteFaultListener: (() => void) | null = null;
   server.addHook('onClose', async () => {
     apiPerformance.close();
+    acpNativeToolGateway?.close();
     if (closeLocalServerResources) await closeLocalServerResources();
     else await db.close();
   });
+  acpNativeToolGateway?.registerRoute(server);
   try {
     await server.register(websocketPlugin);
   } catch (error) {
@@ -1180,7 +1194,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
   function taskBoardRunStatus(task: AstraTaskRecord): TaskAgentRunStatus {
     const latestConversation = conversations
       .listRecordsByProject(task.projectId)
-      .filter((conversation) => conversation.taskId === task.id)
+      .filter((conversation) => conversation.workItemId === task.id)
       .sort(compareConversationStageUpdatedDesc)[0];
     if (!latestConversation) return 'not_started';
     return conversationChoiceQueries.toChoice(latestConversation).taskRunStatus;
@@ -1639,6 +1653,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
               options.browserAutomation!.endComputerUse?.({ ...input, conversationId: conversationOperations.readAutomationAgentContext(input.conversationId)?.ownerConversationId ?? input.conversationId }) ?? Promise.resolve(),
           }
         : undefined,
+      acpNativeToolGateway,
       automationAgents: options.browserAutomation ? { invoke: (input) => conversationOperations.invokeAutomationAgentTool(input) } : undefined,
       isOperationHandoff: (conversationId, turnId) => conversationRuntime.isOperationHandoff(conversationId, turnId),
       workTools: nativeWorkTools,
@@ -2586,7 +2601,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
             conversationId,
             submissionId: head.id,
             projectId: conversation.projectId,
-            ...(conversation.taskId ? { taskId: conversation.taskId } : {}),
+            ...(conversation.workItemId ? { taskId: conversation.workItemId } : {}),
             ...(conversation.workspaceId ? { workspaceId: conversation.workspaceId } : {}),
             ...(conversation.environmentId ? { environmentId: conversation.environmentId } : {}),
             conversationTitle: conversation.title,
@@ -4626,7 +4641,7 @@ function toConversationHistoryItem(conversation: AstraConversationWithMessagesRe
   return {
     id: conversation.id,
     projectId: conversation.projectId,
-    taskId: conversation.taskId,
+    workItemId: conversation.workItemId,
     sessionId: conversation.sessionId,
     title: conversation.title,
     summary: conversation.summary,

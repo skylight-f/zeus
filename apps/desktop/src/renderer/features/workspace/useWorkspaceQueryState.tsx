@@ -1256,8 +1256,8 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     [visibleConversationIdentity],
   );
   useEffect(() => {
-    if (!selectedNativeConversation?.taskId) return;
-    const taskId = selectedNativeConversation.taskId;
+    if (!selectedNativeConversation?.workItemId) return;
+    const taskId = selectedNativeConversation.workItemId;
     if (conversationTreeHiddenTaskIds.has(taskId)) {
       setFocusedArchivedConversation((current) => (current?.id === selectedNativeConversation.id && current.archived && current.readOnly ? current : { ...selectedNativeConversation, archived: true, readOnly: true }));
       return;
@@ -1269,10 +1269,10 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
   }, [conversationTreeHiddenTaskIds, projectedTaskConversationChoices, selectedNativeConversation]);
   useEffect(() => {
     window.astra?.notifyTaskGitDeliveryCurrentContext?.({
-      taskId: selectedNativeConversation?.taskId ?? null,
+      taskId: selectedNativeConversation?.workItemId ?? null,
       workspaceId: selectedNativeConversation?.workspaceId ?? null,
     });
-  }, [selectedNativeConversation?.taskId, selectedNativeConversation?.workspaceId]);
+  }, [selectedNativeConversation?.workItemId, selectedNativeConversation?.workspaceId]);
   useEffect(() => {
     const disposeChanged = window.astra?.onTaskGitDeliveryChanged?.((taskId) => taskGitDeliveryChangedRef.current(taskId));
     const disposeConversation = window.astra?.onOpenTaskGitDeliveryConversation?.((input) => taskGitDeliveryConversationRef.current(input));
@@ -1539,8 +1539,8 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     [nativeConversationChoiceLoadCoordinator, nativeProjectConversationChoiceLoadCoordinator, props.nativeConversationClient, reconcileNativeConversationProjectionStates],
   );
 
-  const nativeSessionTaskRecordSource = selectedNativeConversation?.taskId
-    ? snapshot.tasks.find((task) => task.id === selectedNativeConversation.taskId)
+  const nativeSessionTaskRecordSource = selectedNativeConversation?.workItemId
+    ? snapshot.tasks.find((task) => task.id === selectedNativeConversation.workItemId)
     : conversationDraftOpen && taskDetail && (!activeProjectId || taskDetail.projectId === activeProjectId)
       ? taskDetail
       : undefined;
@@ -1575,8 +1575,8 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
         kind: 'task',
         projectId: nativeSessionTask.projectId,
         projectName: nativeSessionProject?.name ?? nativeSessionTask.projectId,
-        taskId: nativeSessionTask.id,
-        taskTitle: nativeSessionTask.title,
+        workItemId: nativeSessionTask.id,
+        workItemTitle: nativeSessionTask.title,
       }
     : nativeSessionProject
       ? { kind: 'project', projectId: nativeSessionProject.id, projectName: nativeSessionProject.name }
@@ -1598,7 +1598,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     if (!selectedTask) return undefined;
     const candidatesById = new Map(Object.values(nativeLegacyConversationDetails).map((conversation) => [conversation.id, conversation]));
     return Array.from(candidatesById.values())
-      .filter((conversation) => !conversation.archived && conversation.projectId === selectedTask.projectId && conversation.taskId === selectedTask.id)
+      .filter((conversation) => !conversation.archived && conversation.projectId === selectedTask.projectId && conversation.workItemId === selectedTask.id)
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0];
   }, [nativeLegacyConversationDetails, selectedTask?.id, selectedTask?.projectId]);
   const visibleTasks = useMemo(

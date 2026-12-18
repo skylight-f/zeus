@@ -906,7 +906,7 @@
     font-size: 10px;
   }
 
-  /* WorkBuddy 积分余额沿用 Codex 额度卡片结构，多账号逐张卡片排列。 */
+  /* WorkBuddy 积分余额沿用 Codex 额度卡片结构，状态栏只展示当前账号一张卡片。 */
   .menu-bar-usage-workbuddy-list {
     display: grid;
     gap: 8px;

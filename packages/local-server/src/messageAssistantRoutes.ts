@@ -30,7 +30,7 @@ import { MessageAssistantStore, type SettingRepository, type AstraDatabase } fro
 import type { MessageInput, MessageEdits, MessageSourceSnapshot, MessageSourceSettings, DingTalkContact } from '@astra/shared';
 import { DingTalkMessageSource } from './dingTalkMessageSource.js';
 import { findDingTalkCli, readDingTalkAccounts } from './dingTalkCalendarSource.js';
-import { listDingTalkDepartmentMembers, listDingTalkDepartments, listDingTalkFriends, resolveDingTalkContactByUserId, searchDingTalkContacts } from './dingTalkContacts.js';
+import { isDingTalkRealContact, listDingTalkDepartmentMembers, listDingTalkDepartments, listDingTalkFriends, resolveDingTalkContactByUserId, searchDingTalkContacts } from './dingTalkContacts.js';
 import { readDingTalkGroupName } from './dingTalkGroups.js';
 import { hasTaskImageSignature } from './taskAttachmentLifecycle.js';
 
@@ -162,11 +162,28 @@ export function registerMessageAssistantRoutes(
     },
     cancel: analysis.cancel,
     changed,
+    isRealContact,
     send: (profile, id, sequence, requestId, body) => replies.autoSend(profile, id, sequence, requestId, body),
   });
   void autoReply.reconcilePending().catch(() => {});
   const groupNames = new Map<string, string>();
   const resolvingGroups = new Set<string>();
+  /** 来信 senderId 是否为通讯录真实人；机器人/系统通知反查不到 user_id，据此阻止自动回复。 */
+  const realContactCache = new Map<string, Promise<boolean>>();
+  function isRealContact(profile: string, senderId: string): Promise<boolean> {
+    // 伪身份（缺 sender_open_dingtalk_id 的单聊）无法判定，放行真实单聊。
+    if (!senderId || senderId.startsWith('direct:')) return Promise.resolve(true);
+    const key = profile + '\0' + senderId;
+    const cached = realContactCache.get(key);
+    if (cached) return cached;
+    if (realContactCache.size >= 5000) realContactCache.delete(realContactCache.keys().next().value!);
+    const cli = findDingTalkCli();
+    const check = cli ? isDingTalkRealContact(cli, profile, senderId, AbortSignal.timeout(10000)) : Promise.reject(new Error('未找到 DWS'));
+    realContactCache.set(key, check);
+    // 失败不缓存，并吞掉 rejection 避免未处理拒绝；对外显式 fail-closed。
+    void check.catch(() => realContactCache.delete(key));
+    return check.catch(() => false);
+  }
   function applyGroupName(profile: string, conversationId: string, name: string) {
     if (closed) return;
     if (db.durableTransactionSync(() => store.updateGroupName(profile, conversationId, name))) changed();
@@ -680,7 +697,10 @@ export function registerMessageAssistantRoutes(
       cancelRecovery();
       since = checkpoint;
       enabledAt = checkpoint;
-      if (next.settings.profile !== config.settings.profile) reader.clear();
+      if (next.settings.profile !== config.settings.profile) {
+        reader.clear();
+        realContactCache.clear();
+      }
       config = next;
       analysis.reset();
       ai = nextAi;

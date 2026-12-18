@@ -9,7 +9,7 @@ import { browserAutomationDeadline, remainingBrowserAutomationTime } from './bro
 import { automationAgentDynamicTools } from './automationAgentDynamicTools.js';
 
 /** 注册、调用分派和 Pi 名称映射共用的原生工具归属集合。 */
-export const astraNativeToolNamespaces = ['zeus_browser', 'zeus_computer', 'zeus_work', 'zeus_conversation', 'zeus_automation'] as const;
+export const astraNativeToolNamespaces = ['zeus_browser', 'astra_computer', 'zeus_work', 'zeus_conversation', 'zeus_automation'] as const;
 export type AstraNativeToolNamespace = (typeof astraNativeToolNamespaces)[number];
 
 export interface AstraToolRegistry {
@@ -94,7 +94,7 @@ export function createAstraToolBroker(automation: BrowserAutomationPort | undefi
         ? 'automation'
         : input.namespace === 'zeus_conversation'
           ? 'conversation'
-          : input.namespace === 'zeus_computer'
+          : input.namespace === 'astra_computer'
             ? 'computer'
             : typeof input.arguments.surface === 'string'
               ? input.arguments.surface
@@ -180,7 +180,7 @@ export function isAstraNativeToolMutation(namespace: AstraNativeToolNamespace, t
   if (namespace === 'zeus_automation') return false;
   if (namespace === 'zeus_conversation') return false;
   if (namespace === 'zeus_work') return tool !== 'inspect';
-  if (namespace === 'zeus_computer') return !['list_apps', 'list_windows', 'get_window_state', 'verify_state'].includes(tool);
+  if (namespace === 'astra_computer') return !['list_apps', 'list_windows', 'get_window_state', 'verify_state'].includes(tool);
   if (tool === 'invoke') {
     const path = typeof args.path === 'string' ? args.path : '';
     const contract = browserFrozenContractEntry(path);
@@ -220,6 +220,19 @@ function isNamespace(spec: CodexDynamicToolSpec): spec is CodexDynamicToolNamesp
   return spec.type === 'namespace';
 }
 
+export function resolveAstraNativeToolName(value: unknown): { namespace: AstraNativeToolNamespace; tool: string } | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  /** ACP MCP 客户端统一映射工具名：CodeBuddy 使用 `mcp__<server>__<tool>`，Antigravity 使用 `mcp_<server>_<tool>`。 */
+  const withoutMcpPrefix = trimmed.replace(/^mcp__[A-Za-z0-9_-]+__/u, '').replace(/^mcp_[A-Za-z0-9-]+_(?=(?:functions\.)?(?:astra|zeus)_)/u, '');
+  const match = /^(?:functions\.)?(astra|zeus)_(browser|computer|work|conversation|automation)(?:__|[._])([a-z_]+)$/u.exec(withoutMcpPrefix);
+  if (!match) return null;
+  const namespace = `${match[1]}_${match[2]}`;
+  if (!isAstraNativeToolNamespace(namespace)) return null;
+  return { namespace, tool: match[3]! };
+}
+
 function isAstraNativeToolNamespace(value: string): value is AstraNativeToolNamespace {
   return (astraNativeToolNamespaces as readonly string[]).includes(value);
 }
@@ -232,7 +245,7 @@ function isSequentialTool(namespace: AstraNativeToolNamespace, tool: string): bo
   if (namespace === 'zeus_automation') return !['settings', 'list'].includes(tool);
   if (namespace === 'zeus_conversation') return tool === 'automation_create' || tool === 'automation_update';
   if (namespace === 'zeus_work') return tool !== 'inspect';
-  if (namespace === 'zeus_computer') return !['list_apps', 'list_windows'].includes(tool);
+  if (namespace === 'astra_computer') return !['list_apps', 'list_windows'].includes(tool);
   return !['list_tabs', 'snapshot', 'element', 'wait', 'screenshot', 'downloads', 'catalog'].includes(tool);
 }
 

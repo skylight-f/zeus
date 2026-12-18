@@ -1937,7 +1937,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
         terminalReadOnly={
           Boolean(state.optimisticTerminalTaskStatuses[taskDetailPaneTask.id]) || taskStatus === activeTaskManagementStatusConfig.roles.completedStatusId || taskStatus === activeTaskManagementStatusConfig.roles.cancelledStatusId
         }
-        onPushNewConversation={(taskId) => void domainActions.openTaskModelPush(taskId)}
+        onPushNewConversation={(taskId) => domainActions.startWorkItemConversation(taskId)}
         conversations={state.nativeConversationChoicesByTask[taskDetailPaneTask.id]?.choices ?? []}
         conversationsLoading={state.nativeConversationChoiceTaskStates[taskDetailPaneTask.id]?.status === 'loading'}
         conversationsError={state.nativeConversationChoiceTaskStates[taskDetailPaneTask.id]?.error}

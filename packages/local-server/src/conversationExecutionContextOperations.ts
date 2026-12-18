@@ -92,7 +92,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
 
   /** 未绑定任务的会话使用项目自有目录；任务会话走任务工作区恢复链路。 */
   function usesProjectConversationWorkspace(conversation: AstraConversationRecord): boolean {
-    return !conversation.taskId;
+    return !conversation.workItemId;
   }
   function taskConflictExecutionForConversation(conversation: AstraConversationRecord): { operationId: string; integration: AstraTaskIntegrationRecord; worktreePath: string } | null {
     const persistedAttempt = taskIntegrationAttempts.getByConversationId(conversation.id);
@@ -107,11 +107,11 @@ export function createConversationExecutionContextOperations(dependencies: Conve
       const worktreePath = attempt?.worktreePath ?? integration?.integrationPath;
       if (integration && worktreePath) return { operationId: tracked[0], integration, worktreePath };
     }
-    if (!conversation.taskId || !conversation.workspaceId) return null;
+    if (!conversation.workItemId || !conversation.workspaceId) return null;
     const workspace = taskWorkspaces.getById(conversation.workspaceId);
     if (!workspace) return null;
-    const taskTitle = tasks.getById(conversation.taskId)?.title;
-    const integration = taskIntegrations.listByTask(conversation.taskId).find(
+    const taskTitle = tasks.getById(conversation.workItemId)?.title;
+    const integration = taskIntegrations.listByTask(conversation.workItemId).find(
       (candidate) =>
         candidate.workspaceId === conversation.workspaceId &&
         candidate.state === 'conflicted' &&
@@ -141,7 +141,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
     /** 新专家通道尚无首条提交时，从精确父子关系继承已确认的直接目录模式。 */
     const participant = conversationExperts.getParticipantByChildConversation(conversation.id);
     const parent = participant ? conversations.getRecordById(participant.conversationId) : undefined;
-    if (parent && parent.projectId === conversation.projectId && parent.taskId === conversation.taskId && parent.workspaceId === conversation.workspaceId && parent.environmentId === conversation.environmentId) {
+    if (parent && parent.projectId === conversation.projectId && parent.workItemId === conversation.workItemId && parent.workspaceId === conversation.workspaceId && parent.environmentId === conversation.environmentId) {
       for (const submission of conversationSubmissions.listByConversation(parent.id)) {
         const input = parseJsonObject(submission.inputJson);
         const context = isNativeApiRecord(input.context) ? input.context : null;
@@ -174,14 +174,14 @@ export function createConversationExecutionContextOperations(dependencies: Conve
     if (!persistedContext && usesProjectConversationWorkspace(conversation)) {
       const participant = conversationExperts.getParticipantByChildConversation(conversation.id);
       const parent = participant ? conversations.getRecordById(participant.conversationId) : undefined;
-      if (parent && parent.id !== conversation.id && parent.projectId === conversation.projectId && parent.taskId === conversation.taskId) return resolveNativeConversationExecutionRoot(parent);
+      if (parent && parent.id !== conversation.id && parent.projectId === conversation.projectId && parent.workItemId === conversation.workItemId) return resolveNativeConversationExecutionRoot(parent);
     }
     const workspace = conversation.workspaceId ? taskWorkspaces.getById(conversation.workspaceId) : undefined;
     /** 旧会话可能仅由工作区关联环境；路径查询与实际恢复必须读取同一身份。 */
     const environmentId = conversation.environmentId ?? workspace?.environmentId;
     const environment = environmentId ? taskEnvironments.getById(environmentId) : undefined;
     const project = projects.getById(conversation.projectId);
-    if (conversation.taskId) {
+    if (conversation.workItemId) {
       const conflictExecution = taskConflictExecutionForConversation(conversation);
       if (conflictExecution) return existsSync(conflictExecution.worktreePath) ? resolve(conflictExecution.worktreePath) : null;
       const executionMode = taskConversationExecutionWorkspaceMode(conversation, project);
@@ -190,7 +190,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
         return projectPath && existsSync(projectPath) && statSync(projectPath).isDirectory() ? projectPath : null;
       }
       /** 目录暂时不存在仍保留隔离身份，不能把排队快照冻结到项目主目录。 */
-      const task = conversation.taskId ? tasks.getById(conversation.taskId) : undefined;
+      const task = conversation.workItemId ? tasks.getById(conversation.workItemId) : undefined;
       if (!project || !task || !workspace || executionMode !== 'worktree') return null;
       if (conversation.permissionMode === 'read-only' && !restoreWorkspace) return resolveTaskReadOnlyWorkspacePath(project, task.id, workspace, environment);
       /** 和实际恢复采用同一原路径或确定性重建路径。 */
@@ -203,7 +203,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
         ? workspace.worktreePath
         : environment?.rootPath
           ? environment.rootPath
-          : conversation.taskId
+          : conversation.workItemId
             ? null
             : (project?.localPath ?? projectRoot);
   }
@@ -258,15 +258,15 @@ export function createConversationExecutionContextOperations(dependencies: Conve
     if (lockConversation.archived) {
       if (input.mode !== 'restore') throw nativeApiError('ASTRA_NATIVE_QUEUE_PROVIDER_ARCHIVED', '会话已归档，请先恢复会话再继续。');
       /** 已归档会话仍沿用任务重新打开流程。 */
-      const task = lockConversation.taskId ? tasks.getById(lockConversation.taskId) : undefined;
+      const task = lockConversation.workItemId ? tasks.getById(lockConversation.workItemId) : undefined;
       if (task && taskManagementStatusIsTerminal(task) && !taskConversationReopenInProgressIds.has(lockConversation.id)) {
         throw nativeApiError('ASTRA_TASK_REOPEN_REQUIRED', '请先重新打开任务并恢复这条已归档会话。');
       }
     }
     /** 只读任务仅在明确恢复时允许重建原环境，普通审查仍只读取原仓库。 */
     const readOnlyTask =
-      lockConversation.permissionMode === 'read-only' && lockConversation.taskId && lockConversation.workspaceId && !taskConflictExecutionForConversation(lockConversation)
-        ? { taskId: lockConversation.taskId, workspaceId: lockConversation.workspaceId }
+      lockConversation.permissionMode === 'read-only' && lockConversation.workItemId && lockConversation.workspaceId && !taskConflictExecutionForConversation(lockConversation)
+        ? { taskId: lockConversation.workItemId, workspaceId: lockConversation.workspaceId }
         : null;
     if (readOnlyTask) {
       /** 根据会话持久身份复验原仓库，不借用同任务的其他工作区。 */
@@ -311,7 +311,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
         };
       }
       const project = projects.getById(conversation.projectId);
-      const task = conversation.taskId ? tasks.getById(conversation.taskId) : undefined;
+      const task = conversation.workItemId ? tasks.getById(conversation.workItemId) : undefined;
       const workspace = conversation.workspaceId ? taskWorkspaces.getById(conversation.workspaceId) : undefined;
       const environmentId = conversation.environmentId ?? workspace?.environmentId ?? null;
       const environment = environmentId ? taskEnvironments.getById(environmentId) : undefined;

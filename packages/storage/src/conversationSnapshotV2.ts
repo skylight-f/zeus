@@ -449,7 +449,8 @@ export interface ConversationSnapshotV2 {
     contextCapacityEvidence: import('@astra/shared').ContextCapacityEvidence | null;
     id: string;
     projectId: string;
-    taskId: string | null;
+    /** 会话关联的工作项（tasks.id），旧名 taskId。 */
+    workItemId: string | null;
     title: string;
     titleRedacted: boolean;
     status: string;
@@ -689,7 +690,7 @@ interface ConversationRow {
   context_capacity_tokens: number | null;
   id: string;
   project_id: string;
-  task_id: string | null;
+  work_item_id: string | null;
   title: string;
   status: string;
   stage: string;
@@ -1211,7 +1212,7 @@ export class ConversationSnapshotV2Repository {
     const closedTurnLimit = boundedInteger(options.closedTurnLimit ?? conversationSnapshotV2Limits.snapshot.defaultClosedTurnLimit, 'closedTurnLimit', 1, conversationSnapshotV2Limits.snapshot.maximumClosedTurnLimit);
     const byteLimit = boundedInteger(options.byteLimit ?? conversationSnapshotV2Limits.snapshot.defaultByteLimit, 'byteLimit', conversationSnapshotV2Limits.snapshot.minimumByteLimit, conversationSnapshotV2Limits.snapshot.maximumByteLimit);
     const conversation = this.db.get<ConversationRow>(
-      `SELECT id, project_id, task_id, substr(title, 1, 512) AS title,
+      `SELECT id, project_id, work_item_id, substr(title, 1, 512) AS title,
               status, stage, stage_updated_at, archived, transport_kind, provider_state,
               CASE WHEN provider_model IS NULL THEN NULL ELSE substr(provider_model, 1, 256) END AS provider_model,
               substr(provider_settings_json, 1, 4096)  AS provider_settings_json,
@@ -1279,7 +1280,7 @@ export class ConversationSnapshotV2Repository {
       conversation: {
         id: conversation.id,
         projectId: conversation.project_id,
-        taskId: conversation.task_id,
+        workItemId: conversation.work_item_id,
         title: title.text,
         titleRedacted: title.redacted,
         status: conversation.status,

@@ -16,7 +16,7 @@ import { StopIcon as Stop } from '@phosphor-icons/react/dist/csr/Stop';
 import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import { TerminalWindowIcon as TerminalWindow } from '@phosphor-icons/react/dist/csr/TerminalWindow';
 import { WarningCircleIcon as WarningCircle } from '@phosphor-icons/react/dist/csr/WarningCircle';
-import { formatAstraDateTime, commandNeedsHighRiskConfirmation, commandShells, type CommandShell, type CommandRiskFlags } from '@astra/shared';
+import { formatAstraDateTime, commandNeedsHighRiskConfirmation, commandShells, type CommandShell, type CommandRiskFlags, type JenkinsJobParameterSchema } from '@astra/shared';
 import { AstraSelect } from './AstraSelect.js';
 import { projectTerminalOutput } from '@astra/shared';
 import { FileTypeIcon } from './code/FileTypeIcon.js';
@@ -1106,6 +1106,7 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
               busy={busy}
               error={error}
               language={errorLanguage}
+              client={props.client}
               onValuesChange={setRunParameters}
               onClose={() => setRunningCommand(null)}
               onSubmit={(event) => submitRun(event)}
@@ -1629,6 +1630,7 @@ function CommandRunModal(props: {
   /** 启动失败时在确认参数的同一界面显示错误。 */
   error: unknown;
   language: ApplicationErrorLanguage;
+  client: Pick<DashboardClient, 'inspectJenkinsJobParameters'>;
   onValuesChange: (values: Record<string, string | number | boolean>) => void;
   onClose: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -1639,12 +1641,78 @@ function CommandRunModal(props: {
   const highRisk = commandNeedsHighRiskConfirmation(props.command.riskFlags);
   /** 仅展示本次命令实际声明的风险范围。 */
   const riskLabels = commandRiskLabels(props.command.riskFlags, zh);
-  /** 只渲染必须填写的参数，完整参数值仍沿用既有初始化和提交链路。 */
-  const requiredParameters = props.command.parameters.filter((parameter) => parameter.required);
+  /** 展示全部声明的参数，必填项仍由浏览器和提交校验强制；可选参数使用定义或调用方提供的初始值。 */
+  const parameters = props.command.parameters;
   /** 控件和说明使用同一弹窗内的唯一标识建立可访问关联。 */
   const fieldPrefix = useId();
   /** 整分钟超时使用易读单位，其余仍显示精确秒数。 */
   const timeoutLabel = props.command.timeoutSeconds % 60 === 0 ? `${props.command.timeoutSeconds / 60}${zh ? ' 分钟' : ' min'}` : `${props.command.timeoutSeconds}${zh ? ' 秒' : ' s'}`;
+  const isJenkinsCommand = props.command.id === 'builtin_jenkins-build' || props.command.name === 'jenkins-build';
+  const jenkinsJobValue = typeof props.values.JENKINS_JOB === 'string' ? props.values.JENKINS_JOB.trim() : '';
+  const [jenkinsSchema, setJenkinsSchema] = useState<JenkinsJobParameterSchema | null>(null);
+  const [jenkinsParameterValues, setJenkinsParameterValues] = useState<Record<string, string | string[]>>({});
+  const [jenkinsParsing, setJenkinsParsing] = useState(false);
+  const [jenkinsParseError, setJenkinsParseError] = useState<unknown>(null);
+  const [jenkinsParseMessage, setJenkinsParseMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isJenkinsCommand || !jenkinsSchema) return;
+    if (jenkinsJobValue === jenkinsSchema.jobPath) return;
+    setJenkinsSchema(null);
+    setJenkinsParameterValues({});
+    setJenkinsParseMessage(null);
+    setJenkinsParseError(null);
+    if (props.values.JENKINS_PARAMETERS) props.onValuesChange({ ...props.values, JENKINS_PARAMETERS: '' });
+  }, [isJenkinsCommand, jenkinsSchema, jenkinsJobValue, props.values, props.onValuesChange]);
+
+  async function parseJenkinsLink(): Promise<void> {
+    if (!jenkinsJobValue || jenkinsParsing || props.busy) return;
+    setJenkinsParsing(true);
+    setJenkinsParseError(null);
+    setJenkinsParseMessage(null);
+    try {
+      const schema = await props.client.inspectJenkinsJobParameters(jenkinsJobValue);
+      if (schema.parameters.length === 0) {
+        setJenkinsSchema(null);
+        setJenkinsParameterValues({});
+        props.onValuesChange({ ...props.values, JENKINS_JOB: schema.jobPath, JENKINS_INSTANCE: schema.baseUrl, BASE_VERSION: '', APP_VERSION: '', JENKINS_PARAMETERS: '' });
+        setJenkinsParseMessage(zh ? `已识别 Job「${schema.jobPath}」，但 Jenkins 未返回参数定义，可继续手动填写参数。` : `Job "${schema.jobPath}" found, but Jenkins returned no parameter definitions. Manual parameters remain available.`);
+        return;
+      }
+      const initial: Record<string, string | string[]> = {};
+      for (const parameter of schema.parameters) {
+        if (parameter.type === 'boolean') initial[parameter.name] = parameter.defaultValue === 'true' ? 'true' : 'false';
+        else if (parameter.multiple) initial[parameter.name] = parameter.defaultValues?.length ? [...parameter.defaultValues] : parameter.defaultValue ? [parameter.defaultValue] : [];
+        else initial[parameter.name] = parameter.defaultValue ?? (parameter.type === 'choice' ? (parameter.choices[0] ?? '') : '');
+      }
+      setJenkinsSchema(schema);
+      setJenkinsParameterValues(initial);
+      props.onValuesChange({
+        ...props.values,
+        JENKINS_JOB: schema.jobPath,
+        JENKINS_INSTANCE: schema.baseUrl,
+        BASE_VERSION: '',
+        APP_VERSION: '',
+        JENKINS_PARAMETERS: JSON.stringify(initial),
+      });
+      setJenkinsParseMessage(zh ? `已解析 ${schema.parameters.length} 个构建参数，默认值来自 Jenkins。` : `Loaded ${schema.parameters.length} build parameters using Jenkins defaults.`);
+    } catch (error) {
+      setJenkinsSchema(null);
+      setJenkinsParameterValues({});
+      if (props.values.JENKINS_PARAMETERS) props.onValuesChange({ ...props.values, JENKINS_PARAMETERS: '' });
+      setJenkinsParseError(error);
+    } finally {
+      setJenkinsParsing(false);
+    }
+  }
+
+  function updateJenkinsParameter(name: string, value: string | string[]): void {
+    const next = { ...jenkinsParameterValues, [name]: value };
+    setJenkinsParameterValues(next);
+    props.onValuesChange({ ...props.values, JENKINS_PARAMETERS: JSON.stringify(next) });
+  }
+
+  const displayedParameters = isJenkinsCommand && jenkinsSchema ? parameters.filter((parameter) => !['BASE_VERSION', 'APP_VERSION', 'JENKINS_PARAMETERS'].includes(parameter.key)) : parameters;
   return (
     <FormDialog
       className="command-run-dialog"
@@ -1670,7 +1738,7 @@ function CommandRunModal(props: {
         <small data-icon-tooltip={zh ? '超时上限' : 'Timeout limit'}>{timeoutLabel}</small>
       </div>
       <div className="command-run-parameters">
-        {requiredParameters.map((parameter, index) => (
+        {displayedParameters.map((parameter, index) => (
           <div className="command-run-parameter" data-type={parameter.type} key={parameter.key}>
             <div className="command-run-parameter-heading">
               <label htmlFor={`${fieldPrefix}-${index}`}>
@@ -1709,9 +1777,88 @@ function CommandRunModal(props: {
                 onChange={(event) => props.onValuesChange({ ...props.values, [parameter.key]: parameter.type === 'number' && event.currentTarget.value !== '' ? Number(event.currentTarget.value) : event.currentTarget.value })}
               />
             )}
+            {isJenkinsCommand && parameter.key === 'JENKINS_JOB' ? (
+              <>
+                <div className="command-run-jenkins-parse-row">
+                  <Button type="button" variant="secondary" size="compact" onClick={() => void parseJenkinsLink()} disabled={props.busy || jenkinsParsing || !jenkinsJobValue} busy={jenkinsParsing}>
+                    {zh ? '解析构建参数' : 'Load parameters'}
+                  </Button>
+                  <span className="command-run-jenkins-parse-hint">
+                    {zh ? '粘贴 Jenkins Job 链接后自动读取参数选项；也可以直接填写 Job 名称。' : 'Paste a Jenkins job link to load its parameter choices, or enter the job name directly.'}
+                  </span>
+                </div>
+                {jenkinsParseError ? (
+                  <p className="command-dialog-error" role="alert">
+                    <VisibleApplicationError error={jenkinsParseError} language={props.language} />
+                  </p>
+                ) : null}
+                {jenkinsParseMessage ? <p className="command-parameter-help command-run-jenkins-parse-message">{jenkinsParseMessage}</p> : null}
+              </>
+            ) : null}
           </div>
         ))}
       </div>
+      {isJenkinsCommand && jenkinsSchema ? (
+        <section className="command-run-jenkins-parameters" aria-label={zh ? 'Jenkins 构建参数' : 'Jenkins build parameters'}>
+          <header>
+            <strong>{zh ? 'Jenkins 构建参数' : 'Jenkins build parameters'}</strong>
+            <small>{jenkinsSchema.jobPath}</small>
+          </header>
+          <div className="command-run-parameters">
+            {jenkinsSchema.parameters.map((parameter, index) => {
+              const inputId = `${fieldPrefix}-jenkins-${index}`;
+              const describedBy = parameter.description ? `${inputId}-help` : undefined;
+              const value = jenkinsParameterValues[parameter.name];
+              const singleValue = Array.isArray(value) ? (value[0] ?? '') : String(value ?? '');
+              const multipleValue = Array.isArray(value) ? value : [];
+              return (
+                <div className="command-run-parameter" data-type={parameter.type} key={parameter.name}>
+                  <div className="command-run-parameter-heading">
+                    <label htmlFor={inputId}>{parameter.name}</label>
+                    {parameter.description ? (
+                      <p className="command-parameter-help" id={`${inputId}-help`}>
+                        {parameter.description}
+                      </p>
+                    ) : null}
+                  </div>
+                  {parameter.type === 'boolean' ? (
+                    <input id={inputId} type="checkbox" aria-describedby={describedBy} checked={singleValue === 'true'} onChange={(event) => updateJenkinsParameter(parameter.name, event.currentTarget.checked ? 'true' : 'false')} />
+                  ) : parameter.type === 'choice' ? (
+                    <select
+                      id={inputId}
+                      className="command-run-choice"
+                      aria-describedby={describedBy}
+                      size={Math.min(6, Math.max(2, parameter.choices.length))}
+                      multiple={parameter.multiple}
+                      value={parameter.multiple ? multipleValue : singleValue}
+                      onChange={(event) => {
+                        if (parameter.multiple)
+                          updateJenkinsParameter(
+                            parameter.name,
+                            Array.from(event.currentTarget.selectedOptions).map((option) => option.value),
+                          );
+                        else updateJenkinsParameter(parameter.name, event.currentTarget.value);
+                      }}
+                    >
+                      {parameter.choices.map((choice, choiceIndex) => (
+                        <option key={`${parameter.name}-${choiceIndex}`} value={choice}>
+                          {choice}
+                        </option>
+                      ))}
+                    </select>
+                  ) : parameter.type === 'password' ? (
+                    <input id={inputId} type="password" autoComplete="off" aria-describedby={describedBy} value={singleValue} onChange={(event) => updateJenkinsParameter(parameter.name, event.currentTarget.value)} />
+                  ) : parameter.type === 'text' ? (
+                    <textarea id={inputId} rows={4} aria-describedby={describedBy} value={singleValue} onChange={(event) => updateJenkinsParameter(parameter.name, event.currentTarget.value)} />
+                  ) : (
+                    <input id={inputId} type="text" aria-describedby={describedBy} value={singleValue} onChange={(event) => updateJenkinsParameter(parameter.name, event.currentTarget.value)} />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
       <details className="command-run-details">
         <summary>
           <CaretDown aria-hidden="true" />

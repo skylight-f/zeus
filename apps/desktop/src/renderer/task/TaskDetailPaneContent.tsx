@@ -38,6 +38,7 @@ import type { StructuredToken } from '../session/StructuredComposerInput.js';
 import { AstraSelect } from '../AstraSelect.js';
 import { TaskAttachmentPreviewList } from './TaskAttachmentPreviewList.js';
 import { TaskManagementStatusSelect } from './TaskManagementStatusSelect.js';
+import { TaskProjectSplitSelect } from './TaskProjectSplitSelect.js';
 import {
   mergeTaskAttachments,
   parseTaskAttachments,
@@ -1128,8 +1129,7 @@ export function TaskDetailPaneContent(props: TaskDetailPaneContentProps) {
   /** 会话按创建顺序展示任务的发展时间线。 */
   const conversations = [...props.conversations].sort(compareConversationCreatedAsc);
   /** 重试仍进入原推送流程，避免产生第二套提交状态。 */
-  const pushLabel =
-    props.pushState === 'checking' ? props.copy.taskActionChecking : props.pushState === 'error' ? props.copy.taskActionRetry : props.task.taskType === 'requirement' ? (zh ? '新建会话' : 'New conversation') : props.copy.pushNewConversation;
+  const pushLabel = zh ? '新建会话' : 'New conversation';
   const taskAttachments = parseTaskAttachments(props.task.sourceContextJson);
   /** 任务详情的所有正文与标签字段共用即时预览和场景清理。 */
   const previews = usePendingResourcePreviews(
@@ -1799,7 +1799,17 @@ export function TaskDetailPaneContent(props: TaskDetailPaneContentProps) {
             <dl className="task-detail-provenance">
               <div>
                 <dt>{zh ? '项目' : 'Project'}</dt>
-                <dd>{props.projects.find((project) => project.id === props.task.projectId)?.name ?? props.task.projectId}</dd>
+                <dd className="task-detail-project-split">
+                  <TaskProjectSplitSelect
+                    task={props.task}
+                    projects={props.projects}
+                    zentaoInstances={zentaoInstances}
+                    language={props.language}
+                    className="task-detail-inline-select"
+                    triggerClassName="task-detail-property-trigger"
+                    ariaLabel={zh ? '拆分到代码项目' : 'Split by project'}
+                  />
+                </dd>
               </div>
               <div>
                 <dt>{props.copy.sourceLabel ?? (zh ? '来源' : 'Source')}</dt>

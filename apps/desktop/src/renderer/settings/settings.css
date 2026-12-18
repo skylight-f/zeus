@@ -1680,11 +1680,21 @@
   .codex-usage-table-wrap tbody tr {
     --row-color: light-dark(#cc9818, #efbd4c);
   }
-  .codex-usage-table-wrap tr:nth-child(6n + 2) { --row-color: light-dark(#5296eb, #76aff6); }
-  .codex-usage-table-wrap tr:nth-child(6n + 3) { --row-color: light-dark(#df795e, #ff9379); }
-  .codex-usage-table-wrap tr:nth-child(6n + 4) { --row-color: light-dark(#3065ee, #799aff); }
-  .codex-usage-table-wrap tr:nth-child(6n + 5) { --row-color: light-dark(#8662ec, #ad96ff); }
-  .codex-usage-table-wrap tr:nth-child(6n) { --row-color: light-dark(#c23f90, #ee83ca); }
+  .codex-usage-table-wrap tr:nth-child(6n + 2) {
+    --row-color: light-dark(#5296eb, #76aff6);
+  }
+  .codex-usage-table-wrap tr:nth-child(6n + 3) {
+    --row-color: light-dark(#df795e, #ff9379);
+  }
+  .codex-usage-table-wrap tr:nth-child(6n + 4) {
+    --row-color: light-dark(#3065ee, #799aff);
+  }
+  .codex-usage-table-wrap tr:nth-child(6n + 5) {
+    --row-color: light-dark(#8662ec, #ad96ff);
+  }
+  .codex-usage-table-wrap tr:nth-child(6n) {
+    --row-color: light-dark(#c23f90, #ee83ca);
+  }
   .usage-row-name {
     display: block;
     inline-size: 0;
@@ -1729,11 +1739,21 @@
     background: var(--row-color);
     border-radius: 4px;
   }
-  .usage-speed { --metric-color: light-dark(#df4939, #ff887a); }
-  .usage-input { --metric-color: light-dark(#087bef, #63b2ff); }
-  .usage-cache { --metric-color: light-dark(#8052ec, #b199ff); }
-  .usage-write { --metric-color: light-dark(#008577, #54d5c0); }
-  .usage-output { --metric-color: light-dark(#d77300, #ffb044); }
+  .usage-speed {
+    --metric-color: light-dark(#df4939, #ff887a);
+  }
+  .usage-input {
+    --metric-color: light-dark(#087bef, #63b2ff);
+  }
+  .usage-cache {
+    --metric-color: light-dark(#8052ec, #b199ff);
+  }
+  .usage-write {
+    --metric-color: light-dark(#008577, #54d5c0);
+  }
+  .usage-output {
+    --metric-color: light-dark(#d77300, #ffb044);
+  }
   .codex-usage-table-wrap thead :is(.usage-input, .usage-cache, .usage-write, .usage-output)::before {
     content: '';
     display: inline-block;
@@ -2917,7 +2937,11 @@
   border-radius: 10px;
   background: var(--astra-control-bg);
   color: var(--astra-product-text);
-  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font:
+    12px/1.45 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
   -webkit-text-security: disc;
   resize: vertical;
 }
@@ -3281,4 +3305,88 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* 第三方接入实例页压缩纵向与横向留白；空列表不再保留侧栏占位。 */
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-settings-pane {
+  gap: 14px;
+  max-inline-size: 1120px;
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-settings-pane .settings-page-title {
+  font-size: 24px;
+  line-height: 1.25;
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-instance-section {
+  display: grid;
+  gap: 6px;
+  min-inline-size: 0;
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-instance-section > .model-connections-heading {
+  align-items: center;
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-settings-pane .model-connections-heading strong {
+  font-size: 14px;
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-settings-pane .model-connections-layout {
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 10px;
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-settings-pane .model-connections-layout.is-empty {
+  grid-template-columns: minmax(0, 1fr);
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-settings-pane .model-connection-list {
+  gap: 2px;
+  max-block-size: 460px;
+  padding: 0;
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-settings-pane .model-connection-list > button {
+  min-block-size: 52px;
+  gap: 2px;
+  padding: 6px 8px;
+  justify-items: stretch;
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-settings-pane .model-connection-list > button small {
+  padding-inline-start: 0;
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-settings-pane .model-connection-editor {
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-settings-pane .model-connection-field-grid {
+  gap: 8px 12px;
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-settings-pane .model-connection-field-grid > label {
+  gap: 3px;
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-settings-pane .model-connection-field-grid small {
+  font-size: 11px;
+  line-height: 1.35;
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-instance-empty {
+  margin: 0;
+  color: var(--astra-product-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-settings-pane .model-connection-actions {
+  align-items: center;
+  gap: 6px;
+  padding-block-start: 10px;
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-save-hint {
+  color: var(--astra-product-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-save-hint[data-state='saved'] {
+  color: var(--astra-status-success-text);
+}
+.macos-ai-app.astra-shell .settings-reference-shell .third-party-settings-pane .model-connection-message {
+  padding: 6px 10px;
+}
+@media (max-width: 780px) {
+  .macos-ai-app.astra-shell .settings-reference-shell .third-party-settings-pane .model-connections-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

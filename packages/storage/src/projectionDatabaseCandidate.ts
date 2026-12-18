@@ -90,7 +90,7 @@ export async function createProjectionIndexCandidate(input: { source: AstraDatab
 
   try {
     const conversations = input.source.select<ConversationProjectionRow>(
-      `SELECT id, project_id, task_id, title, status, stage, archived, transport_kind, agent_kind, created_at, updated_at
+      `SELECT id, project_id, work_item_id AS task_id, title, status, stage, archived, transport_kind, agent_kind, created_at, updated_at
          FROM conversations
         ORDER BY id`,
     );

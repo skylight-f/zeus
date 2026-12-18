@@ -551,7 +551,7 @@ async function adoptLegacyExecution(options: DigitalEmployeeRouteOptions, execut
   }
   if (execution.revision !== input.expectedExecutionRevision) throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_REVISION_CONFLICT', '旧版执行已更新，请刷新后重试。', { statusCode: 409 });
   const conversation = options.conversations.getById(execution.conversationId);
-  if (!conversation || conversation.taskId !== execution.taskId || conversation.projectId !== execution.projectId || conversation.stage !== 'completed') {
+  if (!conversation || conversation.workItemId !== execution.taskId || conversation.projectId !== execution.projectId || conversation.stage !== 'completed') {
     throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_LEGACY_OUTPUT_UNAVAILABLE', '旧版执行没有可确认的已完成真实会话输出。', { statusCode: 409 });
   }
   const deliverableOperation = `legacy-adoption-output:${execution.id}`;

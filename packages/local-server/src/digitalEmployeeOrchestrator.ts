@@ -444,7 +444,7 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
     const conversationId = conversationProjection && typeof conversationProjection.id === 'string' ? conversationProjection.id : null;
     if (!conversationId) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_ACCEPTANCE_NOT_DURABLE', '任务推送没有返回耐久会话身份。', true);
     const conversation = options.conversations.getById(conversationId);
-    if (!conversation || conversation.taskId !== task.id || conversation.projectId !== project.id) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_ACCEPTANCE_NOT_DURABLE', '任务推送返回的会话与任务身份不一致。', true);
+    if (!conversation || conversation.workItemId !== task.id || conversation.projectId !== project.id) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_ACCEPTANCE_NOT_DURABLE', '任务推送返回的会话与任务身份不一致。', true);
     const updated = options.executions.update(execution.id, {
       status: 'running',
       conversationId: conversation.id,
@@ -477,7 +477,7 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
   async function monitorConversation(execution: DigitalEmployeeExecutionRecord): Promise<void> {
     if (!execution.conversationId) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_CONVERSATION_MISSING', '数字员工执行缺少关联会话身份。', true);
     const conversation = options.conversations.getById(execution.conversationId);
-    if (!conversation || conversation.taskId !== execution.taskId || conversation.projectId !== execution.projectId) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_CONVERSATION_MISSING', '数字员工关联会话已经不可用。', true);
+    if (!conversation || conversation.workItemId !== execution.taskId || conversation.projectId !== execution.projectId) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_CONVERSATION_MISSING', '数字员工关联会话已经不可用。', true);
     if (execution.executionMode === 'staged' && execution.status === 'waiting') {
       const candidateId = typeof execution.deliveryState.candidateDeliverableId === 'string' ? execution.deliveryState.candidateDeliverableId : null;
       const candidate = candidateId ? options.stages.getDeliverable(candidateId) : null;
@@ -834,7 +834,7 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
     const attempt = accepted ? implementation?.attempts.find((candidate) => candidate.id === accepted.attemptId) : null;
     if (!attempt?.conversationId) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_REVIEW_SOURCE_MISSING', '代码审查阶段缺少已确认实施交付物的精确会话。', false);
     const conversation = options.conversations.getById(attempt.conversationId);
-    if (!conversation || conversation.taskId !== stage.taskId) {
+    if (!conversation || conversation.workItemId !== stage.taskId) {
       throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_REVIEW_SOURCE_MISSING', '代码审查阶段的实施来源会话已经不可用。', false);
     }
     return conversation;

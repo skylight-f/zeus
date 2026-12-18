@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { taskScheduleDay, taskScheduleDate } from '@astra/shared';
-import { setHours, sharedWork, workFor, type Project, type ScheduleData, type ScheduleItem, type Work } from './personalScheduleModel.js';
+import { setHours, sharedWork, splitProjectsFor, workFor, type Project, type ScheduleData, type ScheduleItem, type Work } from './personalScheduleModel.js';
 
 export type DialogState = { type: 'edit'; item: ScheduleItem; work: Work; day: number } | { type: 'split'; item: ScheduleItem } | { type: 'scope'; exclude?: string } | { type: 'confirm'; message: string; apply: () => void };
 
@@ -62,13 +62,7 @@ export function PersonalScheduleDialog(p: Props) {
   const [query, setQuery] = useState('');
   const [onlyIgnored, setOnlyIgnored] = useState(false);
   const [draft, setDraft] = useState(() => ({ ...data.ignored, ...(state.type === 'scope' && state.exclude ? { [state.exclude]: groups.get(state.exclude)! } : {}) }));
-  const [selected, setSelected] = useState(() =>
-    state.type === 'split'
-      ? workFor(state.item, data)
-          .map((w) => w.project)
-          .filter(Boolean)
-      : [],
-  );
+  const [selected, setSelected] = useState(() => (state.type === 'split' ? splitProjectsFor(state.item, data) : []));
   const [destination, setDestination] = useState('');
   const common = { zh, close };
   if (state.type === 'confirm')

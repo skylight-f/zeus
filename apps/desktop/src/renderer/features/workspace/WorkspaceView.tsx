@@ -19,7 +19,7 @@ import type { ProjectSourceContentMatch, SidebarConversationFilters } from '@ast
 import { reportApplicationError, setApplicationErrorContext, VisibleApplicationError } from '../../ui/ApplicationErrorDialog.js';
 import { RuntimeXtermPane } from '../runtime/RuntimeXtermPane.js';
 import { handleInlineRailKeyboardNavigation } from './workspaceSupport.js';
-import { useModelSetup, type TaskModelSetupContext } from '../../settings/useModelSetup.js';
+import { useModelSetup } from '../../settings/useModelSetup.js';
 import { MagnifyingGlassIcon as MagnifyingGlass } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
 import type { Icon } from '@phosphor-icons/react';
 import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/csr/SlidersHorizontal';
@@ -51,7 +51,6 @@ import { useNotifications } from '../notifications/useNotifications.js';
 import type { NativeConversationChoice } from '../../session/sessionTypes.js';
 import { TaskGitReviewModal } from '../../task/TaskGitReviewModal.js';
 import { persistPendingConflictAiStart, TaskGitMergeModal } from '../../task/TaskGitMergeModal.js';
-import { TaskModelPushModal } from '../../task/TaskModelPushModal.js';
 import { ZentaoImportModal } from '../../task/ZentaoSyncModal.js';
 import { useZentaoInstances } from '../../task/useZentaoInstances.js';
 import { SettingsPagination, settingsPage, settingsPageSize } from '../../settings/SettingsPagination.js';
@@ -88,7 +87,6 @@ import {
   taskHierarchyDepth,
   TaskTableLayoutDecisionDialog,
   TaskTerminalCleanupDialog,
-  isTaskModelPushOriginCurrent,
 } from './workspaceSupport.js';
 import type { WorkspaceQueryState } from './useWorkspaceQueryState.js';
 import type { WorkspaceDomainActions } from './useWorkspaceDomainActions.js';
@@ -345,7 +343,6 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     setTaskCreateForm,
     setTaskDeleteDialogTaskId,
     setTaskGitMergeTaskId,
-    setTaskModelPushForm,
     setTaskSearchQuery,
     setTaskTableLayoutDraft,
     setTaskTagFilter,
@@ -373,14 +370,8 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     taskGitDeliveryChangedRef,
     taskGitMergeTaskId,
     taskGitReviewState,
-    taskModelPushAnnouncement,
-    taskModelPushCapabilities,
     taskModelPushError,
     taskModelPushEntry,
-    taskModelPushForm,
-    taskModelPushRefreshingRepositoryId,
-    taskModelPushRuntimeCapabilities,
-    taskModelPushStatus,
     taskModelPushTaskId,
     taskPageViewMode,
     taskSearchQuery,
@@ -410,7 +401,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
       ...faultReportContext(conversation),
       view: activeNavTarget,
       projectId: conversation?.projectId ?? (projectVisible ? activeProjectId : undefined),
-      taskId: conversation?.taskId ?? (projectVisible && activeProjectSection === 'tasks' && state.taskDetail?.id === taskDetailPaneTaskId ? taskDetailPaneTaskId : undefined),
+      taskId: conversation?.workItemId ?? (projectVisible && activeProjectSection === 'tasks' && state.taskDetail?.id === taskDetailPaneTaskId ? taskDetailPaneTaskId : undefined),
       conversationId: conversation?.id,
     });
   }, [activeNavTarget, activeProjectId, activeProjectSection, selectedNativeConversation, sessionDrawerTarget, sessionDrawerReady, state.latestConversationContentVisible, state.taskDetail?.id, taskDetailPaneTaskId]);
@@ -420,7 +411,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     changeConversations,
     archiveConversation,
     renameConversation,
-    assignConversationRequirement,
+    assignConversationWorkItem,
     deleteConversation,
     deleteArchivedConversations,
     authorizeTaskCreateFiles,
@@ -429,7 +420,6 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     closeProjectCreateDialog,
     closeTaskCreateModal,
     closeTaskGitReview,
-    closeTaskModelPush,
     createCurrentProject,
     deleteProject,
     materializeTaskCreateResources,
@@ -442,15 +432,14 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     openTaskDetailPane,
     taskCopyLoading,
     openTaskGitDelivery,
-    openTaskModelPush,
     openThirdPartyLinkInBrowser,
     persistCodeWorkspacePreference,
     prepareNewConversationDraft,
+    startWorkItemConversation,
     readTaskCreateClipboardResources,
     refreshArchivedConversations,
     refreshNativeConversationChoices,
     refreshOpenTaskEvents,
-    refreshTaskModelPushRepository,
     removeTaskCreateAttachment,
     renameProjectDisplayName,
     resolveTaskTerminalCleanupConfirmation,
@@ -459,7 +448,6 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     revealProjectInFinder,
     selectNativeConversation,
     submitTaskCreateModal,
-    submitTaskModelPush,
     taskDetailPaneTask,
     taskPriorityLabels,
     taskStatusSettingsConfig,
@@ -637,35 +625,14 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     if (sourceWorkspaceTarget.directoryPath) projectSourceWorkspaceRef.current?.revealDirectory(sourceWorkspaceTarget.directoryPath);
     else if (sourceWorkspaceTarget.relativePath) void projectSourceWorkspaceRef.current?.openFile(sourceWorkspaceTarget.relativePath, 1);
   }, [sourceReady, sourceWorkspaceTarget, activeProjectId, activeProjectSection, projectSourceWorkspaceRef]);
-  /** 任务详情也可从会话页打开；接入上下文仍由原工作面身份约束，关闭或切换后旧回执失效。 */
-  const modelSetupTask = snapshot.tasks.find((task) => task.id === taskModelPushTaskId);
   /** 团队执行读取最新任务授权与修订，避免授权保存后继续携带旧任务进入下一次操作。 */
   const currentDigitalTeamTask = digitalTeamTask ? (snapshot.tasks.find((task) => task.id === digitalTeamTask.id) ?? digitalTeamTask) : undefined;
-  const taskModelSetupContext: TaskModelSetupContext | undefined =
-    modelSetupTask &&
-    (activeNavTarget === 'projects' || activeNavTarget === 'conversations') &&
-    modelSetupTask.projectId === activeProjectId &&
-    (!state.taskModelPushEntryRef.current || isTaskModelPushOriginCurrent(state.taskModelPushEntryRef.current.origin, state.taskModelPushNavigationRef.current))
-      ? {
-          projectId: modelSetupTask.projectId,
-          taskId: modelSetupTask.id,
-          label: `${snapshot.projects.find((project) => project.id === modelSetupTask.projectId)?.name ?? ''} · ${modelSetupTask.title}`,
-          entry: taskModelPushEntry === 'confirmation' ? 'from_confirmation' : 'before_confirmation',
-          onCancel: taskModelPushEntry === 'confirmation' ? () => undefined : domainActions.closeTaskModelPush,
-          onComplete: domainActions.refreshTaskModelPushModels,
-        }
-      : undefined;
-  /** 接入弹窗留在确认页上方，原表单继续持有输入与附件。 */
   const modelSetup = useModelSetup({
     client: props.nativeConversationClient ?? null,
     settings: appShellSettings,
     onSettingsSaved: state.setAppShellSettings,
     settingsActive: activeNavTarget === 'settings' && settingsCategory === 'models',
-    taskContext: taskModelSetupContext,
-    requestedTaskStep: taskModelPushEntry === 'choose' || taskModelPushEntry === 'custom' ? taskModelPushEntry : undefined,
   });
-  /** 点击后立即展示确认面，模型接入分流完成前由弹窗承载真实加载状态。 */
-  const taskModelPushModalOpen = Boolean(modelSetupTask) && (taskModelPushEntry === 'checking' || taskModelPushEntry === 'confirmation') && !modelSetup.step;
   /** 侧栏选项与当前详情相互关联，键盘和读屏均可定位内容。 */
   const settingsPanelId = useId();
   /** 顶部已打开项目随开关即时保存，重启后按原顺序恢复。 */
@@ -775,7 +742,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     const tasks = new Map(snapshot.tasks.map((task) => [task.id, task]));
     /** 项目名称来自当前项目记录。 */
     const projects = new Map(snapshot.projects.map((project) => [project.id, project]));
-    return archivedConversations.map((conversation) => ({ conversation, task: tasks.get(conversation.taskId ?? ''), project: projects.get(conversation.projectId) }));
+    return archivedConversations.map((conversation) => ({ conversation, task: tasks.get(conversation.workItemId ?? ''), project: projects.get(conversation.projectId) }));
   }, [archivedConversations, snapshot.tasks, snapshot.projects]);
   /** 标题、项目与任务编号使用相同的检索词。 */
   const normalizedArchiveQuery = archiveQuery.trim().toLocaleLowerCase();
@@ -1035,16 +1002,22 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     </nav>
   );
 
-  /** 项目内的需求会话按需求聚合，供计划页直接查看与继续。 */
+  /** 项目内的会话按直接关联的工作项聚合，供计划页查看与继续；与侧栏分组一致。 */
   const planConversationsByTask = useMemo(() => {
-    const map = new Map<string, readonly NativeConversationChoice[]>();
+    const collected = new Map<string, Map<string, NativeConversationChoice>>();
+    const add = (conversation: NativeConversationChoice): void => {
+      if (conversation.archived || !conversation.workItemId) return;
+      const key = conversation.workItemId;
+      const byId = collected.get(key) ?? new Map<string, NativeConversationChoice>();
+      byId.set(conversation.id, conversation);
+      collected.set(key, byId);
+    };
     for (const group of nativeConversationGroups) {
-      for (const task of group.tasks) {
-        const active = task.conversations.filter((conversation) => !conversation.archived);
-        if (active.length > 0) map.set(task.taskId, active);
-      }
+      // 项目目录和任务目录可能有短暂不同步，合并去重才能完整识别已归属会话。
+      for (const conversation of group.conversations ?? []) add(conversation);
+      for (const task of group.tasks) for (const conversation of task.conversations) add(conversation);
     }
-    return map;
+    return new Map([...collected].map(([workItemId, byId]) => [workItemId, [...byId.values()]] as const));
   }, [nativeConversationGroups]);
 
   /** 搜索结果与计划页统一打开需求/任务详情抽屉，不再跳转项目任务列表。 */
@@ -1069,9 +1042,9 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
       await domainActions.openNativeConversationPage(latest);
       return;
     }
-    /** 需求还没有会话时直接进入新建会话流程；其余事项先查看详情。 */
+    /** 事项还没有会话时直接在事项下新建普通会话；不再弹推送任务窗。 */
     if (task.taskType === 'requirement') {
-      void openTaskModelPush(task.id);
+      startWorkItemConversation(task.id);
       return;
     }
     openPlannedTask(task);
@@ -1182,38 +1155,13 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
         ) : null}
       </MotionPresence>
       <MotionPresence>
-        {taskModelPushModalOpen && modelSetupTask ? (
-          <TaskModelPushModal
-            open={taskModelPushModalOpen}
-            language={appShellSettings.appLanguage}
-            task={modelSetupTask}
-            projectName={snapshot.projects.find((project) => project.id === modelSetupTask.projectId)?.name}
-            capabilities={taskModelPushCapabilities}
-            runtimeCapabilities={taskModelPushRuntimeCapabilities}
-            form={taskModelPushForm}
-            status={taskModelPushStatus}
-            refreshingRepositoryId={taskModelPushRefreshingRepositoryId}
-            error={taskModelPushError}
-            skillClient={props.nativeConversationClient ?? null}
-            environmentClient={props.nativeConversationClient ?? null}
-            onChange={setTaskModelPushForm}
-            onRefreshRepository={(repositoryId) => refreshTaskModelPushRepository(repositoryId)}
-            onRefreshLocalRepositories={() => domainActions.refreshTaskModelPushRepositories()}
-            onConnectModel={() => modelSetup.open('choose', taskModelSetupContext ?? null)}
-            onRetryModels={() => domainActions.refreshTaskModelPushModels().catch(() => undefined)}
-            onClose={closeTaskModelPush}
-            onSubmit={(event) => submitTaskModelPush(event)}
-          />
-        ) : null}
-      </MotionPresence>
-      <MotionPresence>
         {Boolean(taskGitMergeTaskId) && (snapshot.tasks.find((task) => task.id === taskGitMergeTaskId) ?? null) ? (
           <TaskGitMergeModal
             open={Boolean(taskGitMergeTaskId)}
             language={appShellSettings.appLanguage}
             task={snapshot.tasks.find((task) => task.id === taskGitMergeTaskId) ?? null}
             projectName={snapshot.projects.find((project) => project.id === snapshot.tasks.find((task) => task.id === taskGitMergeTaskId)?.projectId)?.name}
-            currentConversationWorkspaceId={selectedNativeConversation?.taskId === taskGitMergeTaskId ? selectedNativeConversation.workspaceId : null}
+            currentConversationWorkspaceId={selectedNativeConversation?.workItemId === taskGitMergeTaskId ? selectedNativeConversation.workspaceId : null}
             refreshRevision={taskGitDeliveryRevision}
             client={props.nativeConversationClient ?? null}
             executionReady={executionHostSupportsConversationSource(props.executionHostTransition, 'conflict_resolution')}
@@ -1262,9 +1210,6 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
       </MotionPresence>
 
       <div className="window-drag-strip" aria-hidden="true" />
-      <output className="sr-only" aria-live="polite" aria-atomic="true">
-        {taskModelPushAnnouncement}
-      </output>
       {/* 常规连接和同步不占用全局提示；只有列表可能过期时说明数据新鲜度。 */}
       {nativeConversationStatusSyncState === 'stale' || nativeConversationStatusSyncState === 'reconnecting' ? (
         <output className="conversation-status-sync-indicator" data-state={nativeConversationStatusSyncState} role="status" aria-live="polite" aria-atomic="true">
@@ -1467,6 +1412,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           conversationStates={nativeConversationRuntimeStates}
           automaticUpdateIndicator={automaticUpdateIndicator}
           appLanguage={appShellSettings.appLanguage}
+          appearance={appShellSettings.appearance}
           canCreateProject={projectCreationReady && !creatingProjectBusy}
           createProjectBusy={creatingProjectBusy}
           onCreateProject={openProjectCreateDialog}
@@ -1475,10 +1421,10 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           onPrepareConversation={state.prioritizeConversation}
           onBatchConversations={props.nativeConversationClient ? changeConversations : undefined}
           onArchiveConversation={props.nativeConversationClient ? archiveConversation : undefined}
-          onStartTaskConversation={props.onUpdateTaskManagementStatus ? (taskId) => void openTaskModelPush(taskId) : undefined}
+          onStartWorkItemConversation={startWorkItemConversation}
           onCompleteTask={props.onUpdateTaskManagementStatus ? completeSidebarTask : undefined}
           onRenameConversation={props.nativeConversationClient ? renameConversation : undefined}
-          onAssignRequirement={props.nativeConversationClient ? assignConversationRequirement : undefined}
+          onAssignWorkItem={props.nativeConversationClient ? assignConversationWorkItem : undefined}
           onDeleteConversation={props.nativeConversationClient ? deleteConversation : undefined}
           onOpenAutomaticUpdate={openAutomaticUpdate}
           onOpenProjectSection={openProjectSection}
@@ -1855,7 +1801,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                             onCreateTask={() => openTaskCreateModal()}
                             onOpenZentaoImport={zentaoInstances.length ? () => setZentaoImportOpen(true) : undefined}
                             onOpenTaskDetail={(taskId, mode) => openTaskDetailPane(taskId, mode)}
-                            onPushTaskToNewConversation={(taskId) => openTaskModelPush(taskId)}
+                            onPushTaskToNewConversation={(taskId) => startWorkItemConversation(taskId)}
                             onOpenTaskCodeDelivery={(taskId) => openTaskGitDelivery(taskId)}
                             onDeleteTask={(taskId) => setTaskDeleteDialogTaskId(taskId)}
                             onOpenTaskConversation={(taskId, conversationId) => openTaskConversationDrawer(taskId, conversationId)}

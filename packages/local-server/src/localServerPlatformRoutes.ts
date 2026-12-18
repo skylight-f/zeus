@@ -1696,7 +1696,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       /** 任务归属来自当前会话，禁止按任务名称寻找其他项目材料。 */
       const conversation = conversationId ? conversations.getRecordById(conversationId) : undefined;
       /** 新草稿没有任务身份，不猜测用户当前选中了哪项任务。 */
-      const task = conversation?.taskId ? tasks.getById(conversation.taskId) : undefined;
+      const task = conversation?.workItemId ? tasks.getById(conversation.workItemId) : undefined;
       return {
         agentRules: agentRules.fragment ? redactSensitiveText(agentRules.fragment.content).text : null,
         task:
@@ -4885,6 +4885,19 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     return { origin, dataUrl: await pending };
   });
 
+  server.get('/api/jenkins-instances/job-parameters', async (request: FastifyRequest<{ Querystring: { url?: string } }>, reply) => {
+    try {
+      const jobUrl = typeof request.query.url === 'string' ? request.query.url : '';
+      return await jenkinsCredentials.inspectJobParameters(jobUrl);
+    } catch (error) {
+      const candidate = error as { code?: unknown; statusCode?: unknown; message?: unknown };
+      const code = typeof candidate?.code === 'string' ? candidate.code : 'ASTRA_JENKINS_JOB_PARAMETERS_FAILED';
+      const statusCode = typeof candidate?.statusCode === 'number' && candidate.statusCode >= 400 && candidate.statusCode <= 599 ? candidate.statusCode : 400;
+      const message = typeof candidate?.message === 'string' && candidate.message.trim() ? candidate.message : '解析 Jenkins 构建参数失败。';
+      return reply.code(statusCode).send({ error: code, message });
+    }
+  });
+
   server.get('/api/jenkins-instances', async () => ({ items: await jenkinsCredentials.list() }));
 
   // API Token 查看沿用禅道密码与本机来源校验，不进入缓存、命令回执或审计明文。
@@ -5296,7 +5309,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     resolveConversationExecutionRoot: (projectId, taskId, conversationId) => {
       /** 终端必须绑定界面正在查看的会话，不能任意指定其他任务的工作树。 */
       const conversation = conversations.getRecordById(conversationId);
-      if (!conversation || conversation.projectId !== projectId || (conversation.taskId ?? undefined) !== taskId) return null;
+      if (!conversation || conversation.projectId !== projectId || (conversation.workItemId ?? undefined) !== taskId) return null;
       /** 同时覆盖直接目录、任务环境以及会话独立工作树。 */
       const root = resolveNativeConversationExecutionRoot(conversation);
       return root && existsSync(root) && statSync(root).isDirectory() ? root : null;
