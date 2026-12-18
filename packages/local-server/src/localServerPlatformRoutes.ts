@@ -970,14 +970,30 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
 
   server.get('/api/projects/:projectId/git/commit-models', async (request: FastifyRequest<{ Params: { projectId: string } }>, reply) => {
     if (!projects.getById(request.params.projectId)) return reply.code(404).send({ error: 'ASTRA_PROJECT_NOT_FOUND', message: '项目不存在。' });
+    /** 直接复用会话模型能力目录，不另行维护提交入口的供应商白名单或连接读取。 */
+    const capabilities = await conversationCapabilityQueries.readConversation(request.params.projectId);
+    const items = capabilities.models
+      .filter((model) => model.available !== false)
+      .map((model) => ({
+        id: model.id,
+        model: model.model,
+        label: `${model.sourceName} · ${model.displayName || model.model}`,
+        sourceId: model.sourceId,
+        sourceName: model.sourceName,
+        displayName: model.displayName || model.model,
+        supports1MContext: model.supports1MContext,
+        ...(typeof model.speedLabel === 'string' ? { speedLabel: model.speedLabel } : {}),
+        supportedReasoningEfforts: model.supportedReasoningEfforts,
+        defaultReasoningEffort: model.defaultReasoningEffort ?? null,
+        serviceTiers: model.serviceTiers.map((tier) => ({ id: tier.id, name: tier.name ?? tier.id, description: tier.description ?? '' })),
+      }));
     /** 只有提交模型入口预热提交池，建议目录读取不启动额外提交进程。 */
-    const result = await loadTextGenerationModels();
-    if (codexNativeEnabled && !readOnlyValidation && result.items.some((item) => item.id.startsWith('codex:'))) {
+    if (codexNativeEnabled && !readOnlyValidation && items.some((item) => item.id.startsWith('codex:'))) {
       void commitCodexPool.warm({ commandPath: currentCodexRuntimeCommandPath(), codexHome: options.codexHome ?? dataLayout.codexHome, ...(codexExternalAgentHome ? { externalAgentHome: codexExternalAgentHome } : {}) }).catch(() => {
         console.info(JSON.stringify({ event: 'git_commit_prewarm_failed' }));
       });
     }
-    return result;
+    return { items, warning: items.length ? '' : (capabilities.availabilityReason ?? '') };
   });
 
   /** 提交说明和输入建议共用现有模型目录及登录能力。 */
@@ -1189,7 +1205,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
               onProgress: (stage, elapsedMs) => console.info(JSON.stringify({ event: 'git_commit_generation_stage', requestId: request.id, stage, elapsedMs, prepareMs: Math.round(prepared - started), diffChars: input.stagedDiff.length })),
             });
           }
-          return await generateGitCommitMessage(modelConnections, request.params.projectId, input, controller.signal);
+          return await generateGitCommitMessage(modelConnections, request.params.projectId, input, controller.signal, codeBuddyNativeCoordinator.antigravityDriver);
         };
         const result = await run();
         const generated = performance.now();

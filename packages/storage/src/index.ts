@@ -509,6 +509,7 @@ export class AstraDatabase implements AstraDatabasePort {
   /**
    * 在回调返回前把整个事务提交到 SQLite。
    * 该入口用于 Provider 接纳真实请求及持久维护批次的窄边界，禁止嵌套或异步回调。
+   * WAL NORMAL 下提交只追加 WAL，进程异常退出后仍可恢复已提交事务；不再逐事务强制刷盘阻塞事件循环。
    */
   durableTransactionSync<T>(operation: () => T): T {
     this.assertWritable();
@@ -1139,7 +1140,7 @@ export async function createAstraDatabase(filePath: string, options: CreateAstra
     recordSchemaMigration(astraDb, {
       migrationId: NATIVE_SQLITE_MIGRATION_ID,
       description: '切换为原生 SQLite WAL 增量持久化',
-      checksumSource: 'node:sqlite,WAL,synchronous=FULL,busy_timeout=5000,wal_autocheckpoint=1000',
+      checksumSource: 'node:sqlite,WAL,synchronous=NORMAL,busy_timeout=5000,wal_autocheckpoint=1000',
     });
     if (astraDb.get<{ present: number }>(`SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'conversation_legacy_write_fence'`)) {
       astraDb.execute(`UPDATE conversation_legacy_write_fence SET current_writer_open = 0 WHERE singleton = 1`);
@@ -1292,7 +1293,8 @@ function openNativeSqlite(filePath: string, readOnly: boolean): DatabaseSync {
 function configureNativeSqlite(db: DatabaseSync): void {
   const journalMode = db.prepare('PRAGMA journal_mode = WAL').get();
   if (String(journalMode?.journal_mode ?? '').toLowerCase() !== 'wal') throw new Error('Astra SQLite 无法启用 WAL，已中止启动。');
-  db.exec(`PRAGMA synchronous = FULL`);
+  /** WAL 下 NORMAL 仍保证进程崩溃/强制退出后的已提交事务恢复，仅在 checkpoint 同步落盘；逐事务 FlushFileBuffers 会在 Windows 上阻塞 Core 事件循环。 */
+  db.exec(`PRAGMA synchronous = NORMAL`);
   db.exec(`PRAGMA foreign_keys = ON`);
   db.exec(`PRAGMA busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}`);
   db.exec(`PRAGMA wal_autocheckpoint = 1000`);

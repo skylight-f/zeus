@@ -1,5 +1,5 @@
 import type { CodexServiceTierId } from '@astra/shared';
-import { generateConfiguredModelText, modelRef } from '@astra/ai-runtime';
+import { generateConfiguredModelText, modelRef, parseModelRef, type AntigravityRuntimeDriver } from '@astra/ai-runtime';
 import type { ModelConnectionService } from './modelConnectionService.js';
 
 /** AI 提交说明的总字符上限，包含提交前缀、标点和空格。 */
@@ -36,13 +36,21 @@ export interface GitCommitMessageInput {
 }
 
 /** 仅生成可编辑的文本草稿；不创建会话、不调用工具、不执行 Git 写操作。 */
-export async function generateGitCommitMessage(service: ModelConnectionService, projectId: string, input: GitCommitMessageInput, signal?: AbortSignal): Promise<{ message: string; model: string }> {
+export async function generateGitCommitMessage(
+  service: ModelConnectionService,
+  projectId: string,
+  input: GitCommitMessageInput,
+  signal?: AbortSignal,
+  codeBuddy?: Pick<AntigravityRuntimeDriver, 'generateCodeBuddyText'> | null,
+): Promise<{ message: string; model: string }> {
   if (!input.files.length || !input.stagedDiff.trim()) throw failure(input.scope === 'selection' ? '请先勾选需要提交的文件。' : '请先暂存需要提交的改动。', 400);
+  const requestedModelRef = input.modelRef;
+  const codeBuddyReference = requestedModelRef ? parseModelRef(requestedModelRef) : null;
+  if (codeBuddyReference?.sourceId === 'codebuddy') return generateWithCodeBuddy(codeBuddy, codeBuddyReference.modelId, input, signal);
   const connections = await service.loadRuntimeConnections();
   const available = connections
     .filter((connection) => connection.enabled && connection.apiKey)
     .flatMap((connection) => connection.models.filter((model) => model.enabled).map((model) => ({ connection, model, ref: modelRef(connection.id, model.id) })));
-  const requestedModelRef = input.modelRef;
   // 未记住提交模型时退回第一个可用模型，不再依赖项目级白名单或默认模型配置。
   const selected = requestedModelRef ? available.find((entry) => entry.ref === requestedModelRef) : available[0];
   if (!selected) throw failure('所选模型不可用，请选择已启用且配置 API Key 的模型连接。', 409);
@@ -81,6 +89,33 @@ export async function generateGitCommitMessage(service: ModelConnectionService, 
 /** 生成失败只返回可公开的说明与状态，不附带供应商凭据。 */
 function failure(message: string, statusCode: number): Error & { statusCode: number; code: string } {
   return Object.assign(new Error(message), { statusCode, code: 'ASTRA_GIT_COMMIT_MESSAGE_FAILED' });
+}
+
+/** CodeBuddy 订阅模型沿用官方 CLI 的无状态文本生成，不创建会话或工具调用。 */
+async function generateWithCodeBuddy(driver: Pick<AntigravityRuntimeDriver, 'generateCodeBuddyText'> | null | undefined, modelId: string, input: GitCommitMessageInput, signal?: AbortSignal): Promise<{ message: string; model: string }> {
+  if (!driver) throw failure('CodeBuddy 尚未接入，请先在设置中登录 CodeBuddy。', 409);
+  if (input.serviceTier) throw failure('所选模型不支持该加速档位，请使用标准速度。', 400);
+  if (input.effort) throw failure('所选模型不支持此推理深度，请重新选择。', 400);
+  const { system, prompt } = buildGitCommitPrompt(input);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 80_000);
+  try {
+    const content = await driver.generateCodeBuddyText({
+      model: modelId,
+      system,
+      prepare: async () => ({ prompt, images: [] }),
+      signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
+    });
+    const message = typeof content === 'string' && content.length <= 10_000 ? normalizeGitCommitMessage(content) : '';
+    if (!message) throw failure('模型未返回有效的提交说明，请重试。', 502);
+    return { message, model: `CodeBuddy · ${modelId}` };
+  } catch (error) {
+    if (controller.signal.aborted) throw failure('AI 生成超时，请重试。', 504);
+    if (error instanceof Error && 'statusCode' in error) throw error;
+    throw failure(error instanceof Error && error.message ? error.message : 'AI 生成失败，请检查 CodeBuddy 登录状态后重试。', 502);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** 根据勾选范围和语言生成两个 Provider 共用的短标题提示词。 */
