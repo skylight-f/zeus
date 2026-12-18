@@ -21,6 +21,7 @@ import { reportApplicationError } from '../ui/ApplicationErrorDialog.js';
 import type { NativeConversationChoice } from './sessionTypes.js';
 import type { SessionUiLanguage } from './ThreadItemView.js';
 import { Form } from '../ui/Form.js';
+import { FormDialog } from '../ui/FormDialog.js';
 
 /** 会话菜单使用会话界面的既有语言范围。 */
 export type ConversationContextMenuLanguage = SessionUiLanguage;
@@ -297,11 +298,6 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
     setProjectSubmenu((current) => (current?.row === row ? current : { row, parent }));
   }
 
-  function toggleProjectSubmenu(row: HTMLElement): void {
-    if (projectSubmenu?.row === row) setProjectSubmenu(null);
-    else openProjectSubmenu(row);
-  }
-
   /** 选择项目后立即关闭菜单；失败仍由全局弹窗呈现真实原因。 */
   function handleProjectSelect(projectId: string): void {
     if (projectPending.current || !onMoveConversationToProject) return;
@@ -360,7 +356,7 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
         <MenuSurface ref={contextMenuRef} onClose={onClose} style={{ left: position.x, top: position.y }} className="astra-context-menu conversation-context-menu" aria-label={language === 'zh-CN' ? '会话操作' : 'Conversation actions'}>
           {/* 重命名 */}
           {onRename ? (
-            <Button unstyled type="button" role="menuitem" onClick={handleRename}>
+            <Button unstyled type="button" role="menuitem" onMouseEnter={() => setProjectSubmenu(null)} onClick={handleRename}>
               <PencilSimple aria-hidden="true" />
               <span>{copy.rename}</span>
               <kbd>{copy.renameShortcut}</kbd>
@@ -379,7 +375,7 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
               aria-haspopup="menu"
               aria-expanded={projectSubmenu !== null}
               onMouseEnter={(event) => openProjectSubmenu(event.currentTarget)}
-              onClick={(event) => toggleProjectSubmenu(event.currentTarget)}
+              onClick={(event) => openProjectSubmenu(event.currentTarget)}
               onKeyDown={(event) => {
                 if (event.key !== 'ArrowRight' || event.defaultPrevented) return;
                 event.preventDefault();
@@ -394,7 +390,7 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
           ) : null}
 
           {/* 归属到需求 */}
-          <Button unstyled type="button" role="menuitem" onClick={handleAssignOpen}>
+          <Button unstyled type="button" role="menuitem" onMouseEnter={() => setProjectSubmenu(null)} onClick={handleAssignOpen}>
             <Folder aria-hidden="true" />
             <span>{copy.assign}</span>
           </Button>
@@ -403,7 +399,7 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
 
           {/* 归档/取消归档 */}
           {(onArchive || onRestore) && (
-            <Button unstyled type="button" role="menuitem" onClick={handleArchive}>
+            <Button unstyled type="button" role="menuitem" onMouseEnter={() => setProjectSubmenu(null)} onClick={handleArchive}>
               <Archive aria-hidden="true" />
               <span>{conversation.archived ? copy.archive.replace('归档', '取消归档').replace('Archive', 'Restore') : copy.archive}</span>
               <kbd>{copy.archiveShortcut}</kbd>
@@ -415,6 +411,7 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
               unstyled
               type="button"
               role="menuitem"
+              onMouseEnter={() => setProjectSubmenu(null)}
               onClick={() => {
                 props.onBatch?.();
                 onClose();
@@ -429,7 +426,7 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
           {onDelete ? (
             <>
               <hr />
-              <Button unstyled type="button" role="menuitem" className="conversation-context-menu-danger" onClick={handleDelete}>
+              <Button unstyled type="button" role="menuitem" className="conversation-context-menu-danger" onMouseEnter={() => setProjectSubmenu(null)} onClick={handleDelete}>
                 <Trash aria-hidden="true" />
                 <span>{copy.delete}</span>
               </Button>
@@ -507,144 +504,58 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
         </ModalPortal>
       )}
 
-      {/* 切换项目对话框 */}
-      {projectDialogOpen && (
-        <ModalPortal
-          rootClassName="conversation-rename-dialog-portal-root"
-          backdropClassName="conversation-rename-dialog-backdrop"
-          dismissDisabled={projectBusy}
-          onDismiss={handleProjectCancel}
-          role="dialog"
-          aria-labelledby="conversation-project-dialog-title"
-          aria-describedby="conversation-project-dialog-description"
-        >
-          <Form className="conversation-rename-dialog conversation-assign-dialog astra-solid-form-surface" onSubmit={handleProjectSubmit}>
-            <header className="conversation-rename-dialog-header">
-              <strong id="conversation-project-dialog-title">{copy.switchProjectDialogTitle}</strong>
-              <small id="conversation-project-dialog-description">{copy.switchProjectDialogDescription}</small>
-            </header>
-            <div className="conversation-rename-dialog-body">
-              <div className="conversation-assign-search">
-                <MagnifyingGlass aria-hidden="true" />
-                <input
-                  ref={projectSearchRef}
-                  id="conversation-project-search"
-                  value={projectFilter}
-                  placeholder={copy.switchProjectSearchPlaceholder}
-                  aria-label={copy.switchProjectSearchLabel}
-                  spellCheck={false}
-                  disabled={projectBusy}
-                  onChange={(event) => setProjectFilter(event.currentTarget.value)}
-                />
-              </div>
-              <div className="conversation-assign-options" role="radiogroup" aria-label={copy.switchProjectDialogTitle}>
-                {filteredProjects.map((project) => {
-                  const selected = projectSelection === project.projectId;
-                  const current = conversation.projectId === project.projectId;
-                  return (
-                    <button
-                      key={project.projectId}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      className={`conversation-assign-option${selected ? ' is-selected' : ''}`}
-                      disabled={projectBusy}
-                      onClick={() => setProjectSelection(project.projectId)}
-                    >
-                      <span className="conversation-assign-option-title">{project.name}</span>
-                      {current || project.localPath ? <small className="conversation-assign-option-meta">{[current ? copy.switchProjectCurrent : null, project.localPath].filter(Boolean).join(' · ')}</small> : null}
-                    </button>
-                  );
-                })}
-                {projectOptions.length === 0 ? <p className="conversation-assign-empty">{copy.switchProjectEmpty}</p> : filteredProjects.length === 0 ? <p className="conversation-assign-empty">{copy.switchProjectNoMatches}</p> : null}
-              </div>
-            </div>
-            <footer className="conversation-rename-dialog-footer">
-              <Button variant="secondary" size="regular" onClick={handleProjectCancel} disabled={projectBusy}>
-                {copy.renameCancel}
-              </Button>
-              <Button type="submit" variant="primary" size="regular" busy={projectBusy} disabled={!projectSelection || projectSelection === conversation.projectId || projectBusy}>
-                {projectBusy ? copy.renameSaving : copy.renameSave}
-              </Button>
-            </footer>
-          </Form>
-        </ModalPortal>
-      )}
-
-      {/* 归属到需求对话框 */}
+      {/* 关联工作项对话框：沿用应用统一表单弹窗尺寸与结构 */}
       {assignDialogOpen && (
-        <ModalPortal
-          rootClassName="conversation-rename-dialog-portal-root"
-          backdropClassName="conversation-rename-dialog-backdrop"
-          dismissDisabled={assignBusy}
-          onDismiss={handleAssignCancel}
-          role="dialog"
-          aria-labelledby="conversation-assign-dialog-title"
-          aria-describedby="conversation-assign-dialog-description"
+        <FormDialog
+          className="conversation-assign-dialog"
+          title={copy.assignDialogTitle}
+          description={copy.assignDialogDescription}
+          zh={language === 'zh-CN'}
+          busy={assignBusy}
+          submitLabel={assignBusy ? copy.renameSaving : copy.renameSave}
+          onClose={handleAssignCancel}
+          onSubmit={handleAssignSubmit}
         >
-          <Form className="conversation-rename-dialog conversation-assign-dialog astra-solid-form-surface" onSubmit={handleAssignSubmit}>
-            <header className="conversation-rename-dialog-header">
-              <strong id="conversation-assign-dialog-title">{copy.assignDialogTitle}</strong>
-              <small id="conversation-assign-dialog-description">{copy.assignDialogDescription}</small>
-            </header>
-            <div className="conversation-rename-dialog-body">
-              <div className="conversation-assign-search">
-                <MagnifyingGlass aria-hidden="true" />
-                <input
-                  ref={assignSearchRef}
-                  id="conversation-assign-search"
-                  value={assignFilter}
-                  placeholder={copy.assignSearchPlaceholder}
-                  aria-label={copy.assignSearchLabel}
-                  spellCheck={false}
-                  disabled={assignBusy}
-                  onChange={(event) => setAssignFilter(event.currentTarget.value)}
-                />
-              </div>
-              <div className="conversation-assign-options" role="radiogroup" aria-label={copy.assignDialogTitle}>
+          <div className="conversation-assign-search">
+            <MagnifyingGlass aria-hidden="true" />
+            <input
+              ref={assignSearchRef}
+              id="conversation-assign-search"
+              value={assignFilter}
+              placeholder={copy.assignSearchPlaceholder}
+              aria-label={copy.assignSearchLabel}
+              spellCheck={false}
+              disabled={assignBusy}
+              onChange={(event) => setAssignFilter(event.currentTarget.value)}
+            />
+          </div>
+          <div className="conversation-assign-options" role="radiogroup" aria-label={copy.assignDialogTitle}>
+            <button type="button" role="radio" aria-checked={assignSelection === null} className={`conversation-assign-option${assignSelection === null ? ' is-selected' : ''}`} disabled={assignBusy} onClick={() => setAssignSelection(null)}>
+              <span className="conversation-assign-option-title">{copy.assignNone}</span>
+              <small className="conversation-assign-option-meta">{copy.assignNoneHint}</small>
+            </button>
+            {filteredWorkItems.map((workItem) => {
+              const selected = assignSelection === workItem.workItemId;
+              return (
                 <button
+                  key={workItem.workItemId}
                   type="button"
                   role="radio"
-                  aria-checked={assignSelection === null}
-                  className={`conversation-assign-option${assignSelection === null ? ' is-selected' : ''}`}
+                  aria-checked={selected}
+                  className={`conversation-assign-option${selected ? ' is-selected' : ''}`}
                   disabled={assignBusy}
-                  onClick={() => setAssignSelection(null)}
+                  onClick={() => setAssignSelection(workItem.workItemId)}
                 >
-                  <span className="conversation-assign-option-title">{copy.assignNone}</span>
-                  <small className="conversation-assign-option-meta">{copy.assignNoneHint}</small>
+                  <span className="conversation-assign-option-title">{workItem.title}</span>
+                  {workItem.projectName || workItem.taskCode || workItem.statusLabel ? (
+                    <small className="conversation-assign-option-meta">{[workItem.projectName, workItem.taskCode, workItem.statusLabel].filter(Boolean).join(' · ')}</small>
+                  ) : null}
                 </button>
-                {filteredWorkItems.map((workItem) => {
-                  const selected = assignSelection === workItem.workItemId;
-                  return (
-                    <button
-                      key={workItem.workItemId}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      className={`conversation-assign-option${selected ? ' is-selected' : ''}`}
-                      disabled={assignBusy}
-                      onClick={() => setAssignSelection(workItem.workItemId)}
-                    >
-                      <span className="conversation-assign-option-title">{workItem.title}</span>
-                      {workItem.projectName || workItem.taskCode || workItem.statusLabel ? (
-                        <small className="conversation-assign-option-meta">{[workItem.projectName, workItem.taskCode, workItem.statusLabel].filter(Boolean).join(' · ')}</small>
-                      ) : null}
-                    </button>
-                  );
-                })}
-                {workItemOptions.length === 0 ? <p className="conversation-assign-empty">{copy.assignEmpty}</p> : filteredWorkItems.length === 0 ? <p className="conversation-assign-empty">{copy.assignNoMatches}</p> : null}
-              </div>
-            </div>
-            <footer className="conversation-rename-dialog-footer">
-              <Button variant="secondary" size="regular" onClick={handleAssignCancel} disabled={assignBusy}>
-                {copy.renameCancel}
-              </Button>
-              <Button type="submit" variant="primary" size="regular" busy={assignBusy} disabled={assignBusy}>
-                {assignBusy ? copy.renameSaving : copy.renameSave}
-              </Button>
-            </footer>
-          </Form>
-        </ModalPortal>
+              );
+            })}
+            {workItemOptions.length === 0 ? <p className="conversation-assign-empty">{copy.assignEmpty}</p> : filteredWorkItems.length === 0 ? <p className="conversation-assign-empty">{copy.assignNoMatches}</p> : null}
+          </div>
+        </FormDialog>
       )}
 
       {/* 删除确认对话框 */}

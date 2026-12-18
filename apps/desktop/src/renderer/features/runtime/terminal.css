@@ -375,34 +375,8 @@
   box-shadow: 0 0 0 1px var(--astra-brand-text);
 }
 
-.project-terminal .astra-terminal-toolbar {
-  background: var(--astra-interaction-hover);
-  border: 0;
-  flex-basis: 34px;
-}
-
-.project-terminal .astra-terminal-tabs {
-  align-items: end;
-  gap: 0;
-}
-
-.project-terminal .astra-terminal-tabs .astra-terminal-tab-shell:not([data-active], :hover) {
-  background: transparent;
-}
-
-.project-terminal .astra-terminal-tabs .astra-terminal-tab-shell[data-active],
 .project-terminal-workspace {
   background: var(--astra-code-editor-bg, var(--astra-product-canvas, #fff));
-}
-
-.project-terminal .astra-terminal-tabs .astra-terminal-tab-shell:not([data-active]) + .astra-terminal-tab-shell:not([data-active])::before {
-  content: '';
-  position: absolute;
-  block-size: 16px;
-  border-inline-start: 1px solid var(--astra-control-border);
-}
-
-.project-terminal-workspace {
   display: flex;
   flex: 1;
   min-height: 0;

@@ -206,7 +206,8 @@ export function syncConversationScheduleSplits(data: ScheduleData, items: readon
   for (const { itemId, projectIds } of requirements) {
     const item = byId.get(itemId);
     if (!item || !projectIds.length) continue;
-    const work = entries[itemId]?.work ?? [{ project: '', hours: {} }];
+    /** 尚未单独拆分时，事项所属项目本就是默认勾选项目，补入新项目不能把它覆盖掉。 */
+    const work = entries[itemId]?.work ?? (item.codeProject ? [{ project: item.codeProject, hours: {} }] : [{ project: '', hours: {} }]);
     if (projectIds.every((project) => work.some((entry) => entry.project === project))) continue;
     const kept = work.filter((entry) => entry.project || entry.start != null || Object.keys(entry.hours).length > 0);
     const assigned = kept.filter((entry) => entry.project);

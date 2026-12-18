@@ -13758,6 +13758,55 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   z-index: 100;
 }
 
+/* 会话菜单沿用参考样式：圆角、分组分隔线和选中蓝底，整体保持紧凑。 */
+.astra-context-menu.conversation-context-menu {
+  gap: 1px;
+  padding: 4px;
+  border-radius: 10px;
+}
+
+.astra-context-menu.conversation-context-menu > button {
+  min-block-size: 27px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.astra-context-menu.conversation-context-menu > button > svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.astra-context-menu.conversation-context-menu > button.conversation-context-menu-submenu > svg:last-child {
+  margin-inline-start: auto;
+}
+
+.astra-context-menu.conversation-context-menu > button:focus-visible {
+  outline: none;
+}
+
+.astra-context-menu.conversation-context-menu > button:is(:hover, :focus-visible):not(:disabled):not([aria-disabled='true']) {
+  background: #0a84ff;
+  color: #fff;
+}
+
+.astra-context-menu.conversation-context-menu > button:is(:hover, :focus-visible):not(:disabled):not([aria-disabled='true']) > svg,
+.astra-context-menu.conversation-context-menu > button:is(:hover, :focus-visible):not(:disabled):not([aria-disabled='true']) > kbd {
+  color: #fff;
+}
+
+.astra-context-menu.conversation-context-menu > button > kbd {
+  font-size: 11px;
+}
+
+.conversation-project-submenu-empty {
+  margin: 0;
+  padding: 6px 10px;
+  color: var(--astra-product-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
 /* 删除会话的危险菜单项，与归档等操作区分 */
 .conversation-context-menu .conversation-context-menu-danger {
   color: var(--astra-danger-accent);
@@ -13847,28 +13896,44 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   justify-content: flex-end;
 }
 
-.conversation-assign-dialog {
-  inline-size: min(460px, 100%);
-}
-
 .conversation-assign-search {
   position: relative;
 }
 
-.conversation-assign-search > svg {
+.macos-ai-app .astra-form-fields .conversation-assign-search > svg {
+  block-size: 15px;
   color: var(--astra-product-muted);
   inline-size: 15px;
-  block-size: 15px;
-  inset-inline-start: 10px;
   inset-block-start: 50%;
+  inset-inline-start: 10px;
+  left: 10px;
   pointer-events: none;
   position: absolute;
+  top: 50%;
   transform: translateY(-50%);
+  z-index: 1;
 }
 
-.conversation-assign-dialog .conversation-assign-search input {
+.conversation-assign-search input {
+  background: var(--astra-product-panel);
+  border: 1px solid var(--astra-product-line);
+  border-radius: 8px;
   box-sizing: border-box;
+  color: var(--astra-product-text);
+  font: inherit;
   inline-size: 100%;
+  min-block-size: 36px;
+  padding: 8px 12px;
+  padding-inline-start: 32px;
+}
+
+.conversation-assign-search input:focus {
+  border-color: var(--astra-field-focus-line);
+  box-shadow: var(--astra-field-focus);
+  outline: none;
+}
+
+.macos-ai-app .astra-form-fields .conversation-assign-search input:not([type='checkbox']):not([type='radio']) {
   padding-inline-start: 32px;
 }
 
@@ -13878,7 +13943,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   border-radius: 10px;
   display: grid;
   gap: 2px;
-  max-block-size: 280px;
+  max-block-size: min(420px, calc(var(--astra-dialog-block-size) - 260px));
   overflow-y: auto;
   padding: 4px;
 }

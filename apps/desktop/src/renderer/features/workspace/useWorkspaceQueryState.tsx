@@ -828,6 +828,27 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     // 自动化只在打开专属会话或保留其顶部槽位时进入导航，不加入业务项目目录。
     return automationProject && automationTabOpen && !ordered.some((project) => project.id === automationWorkspaceId) ? [...ordered, automationProject] : ordered;
   }, [visibleProjects, appShellSettings.pinnedProjectIds, appShellSettings.openProjectSlotIds, projectDetail, automationWorkspaceProject]);
+  /** 跨项目工作项选择与分组需要全部项目的任务摘要；启动时按项目补拉尚未进入快照的项目。 */
+  const loadedProjectTasksRef = useRef(new Set<string>());
+  useEffect(() => {
+    const loadTasks = props.onLoadTasks;
+    if (!loadTasks) return;
+    for (const project of orderedProjects) {
+      if (loadedProjectTasksRef.current.has(project.id)) continue;
+      if (snapshot.tasks.some((task) => task.projectId === project.id)) {
+        loadedProjectTasksRef.current.add(project.id);
+        continue;
+      }
+      loadedProjectTasksRef.current.add(project.id);
+      void loadTasks(project.id)
+        .then((tasks) => {
+          if (tasks.length) mergeTaskSummaries(tasks);
+        })
+        .catch(() => {
+          loadedProjectTasksRef.current.delete(project.id);
+        });
+    }
+  }, [mergeTaskSummaries, orderedProjects, props.onLoadTasks, snapshot.tasks]);
   const firstProject = orderedProjects[0];
   const firstProjectId = firstProject?.id;
   const runtime = runtimeStatus ?? {
