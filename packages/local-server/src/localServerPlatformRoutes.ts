@@ -819,6 +819,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     workManagementCommands,
     workspaceGitCommands,
     zentaoCredentials,
+    jenkinsCredentials,
   } = dependencies;
   let closeLocalServerResources: () => Promise<void>;
   let digitalEmployeeOrchestrator: DigitalEmployeeOrchestrator | null = null;
@@ -1889,6 +1890,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     buildRuntimeProcessEnv,
     createReleaseNotesCapability,
     revokeReleaseNotesCapability,
+    resolveJenkinsRuntime: (selector) => jenkinsCredentials.resolveCommandConnection(selector),
     ensureWechatApplication: options.browserAutomation?.ensureWechatApplication?.bind(options.browserAutomation),
     resolveRuntimeSessionLogFiles: (sessionId) => {
       const sessionDirectory = runtimeSessionDataDirectory(sessionId);
@@ -4883,6 +4885,16 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     return { origin, dataUrl: await pending };
   });
 
+  server.get('/api/jenkins-instances', async () => ({ items: await jenkinsCredentials.list() }));
+
+  // API Token 查看沿用禅道密码与本机来源校验，不进入缓存、命令回执或审计明文。
+  server.get('/api/jenkins-instances/:instanceId/token', async (request: FastifyRequest<{ Params: { instanceId: string } }>, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const token = await jenkinsCredentials.revealToken(request.params.instanceId);
+    appendAuditLog({ actorType: 'local_api', action: 'jenkins.instance.token.viewed', resourceType: 'jenkins_instance', resourceId: request.params.instanceId, payload: {} });
+    return { token };
+  });
+
   server.get('/api/zentao-instances', async () => ({ items: await zentaoCredentials.list() }));
 
   // 密码查看沿用本机来源与令牌校验，不进入缓存、命令回执或审计明文。
@@ -4916,6 +4928,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     application: integrationCommands,
     modelConnections,
     zentaoCredentials,
+    jenkinsCredentials,
     projects,
     secretStore,
     refreshModelRuntime: async () => {

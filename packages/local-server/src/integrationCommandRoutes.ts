@@ -1,11 +1,12 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ModelConnectionRecord } from '@astra/ai-runtime';
 import type { SecretPresenceLabel, SecretStore } from './securityCore.js';
-import type { SaveZentaoInstanceRequest, ZentaoInstanceRecord } from '@astra/shared';
+import type { SaveJenkinsInstanceRequest, JenkinsInstanceRecord, SaveZentaoInstanceRequest, ZentaoInstanceRecord } from '@astra/shared';
 import type { AppendAuditLogInput, ProjectRepository } from '@astra/storage';
 import { IntegrationCommandApplication, integrationCommandHttpError, integrationCommandTypes, type IntegrationCommandRequest, type ParsedIntegrationCommand } from './integrationCommandApplication.js';
 import type { ModelCapabilityProbeSummary, ModelCatalogRefreshResult, ModelConnectionDiagnostic, ModelConnectionService, SaveModelConnectionRequest } from './modelConnectionService.js';
 import type { ZentaoCredentialService } from './zentaoCredentialService.js';
+import type { JenkinsCredentialService } from './jenkinsCredentialService.js';
 
 type EmptyInput = Record<string, never>;
 interface SaveExternalApiKeyInput {
@@ -21,6 +22,7 @@ export function registerIntegrationCommandRoutes(options: {
   application: IntegrationCommandApplication;
   modelConnections: ModelConnectionService;
   zentaoCredentials: ZentaoCredentialService;
+  jenkinsCredentials: JenkinsCredentialService;
   projects: Pick<ProjectRepository, 'getById'>;
   secretStore: Pick<SecretStore, 'getSecret' | 'setSecret' | 'deleteSecret'>;
   refreshModelRuntime(): Promise<void>;
@@ -388,6 +390,104 @@ export function registerIntegrationCommandRoutes(options: {
     }
   });
 
+  server.post('/api/jenkins-instances', async (request: FastifyRequest<{ Body: IntegrationCommandRequest<SaveJenkinsInstanceRequest> }>, reply) => {
+    try {
+      const parsed = application.parse<SaveJenkinsInstanceRequest>({
+        value: request.body,
+        commandType: integrationCommandTypes.jenkinsInstanceCreate,
+        scopeKind: 'integration_account',
+        expectedScopeId: ({ operationIdentity }) => operationIdentity,
+      });
+      assertJenkinsInput(parsed.input);
+      requireIdentityPrefix(parsed.operationIdentity, 'jenkins_instance_');
+      const mutation = await application.executeExternal({
+        parsed,
+        destinationId: 'jenkins_account',
+        resourceId: parsed.operationIdentity,
+        externalOperationId: externalOperationId(parsed),
+        sensitiveValues: sensitiveValues(parsed.input.token),
+        invoke: (): Promise<JenkinsInstanceRecord> => options.jenkinsCredentials.createWithId(parsed.operationIdentity, parsed.input),
+        mutateAcceptedBusinessState: (instance) => appendJenkinsAudit(options, 'jenkins.instance.created', instance),
+      });
+      return reply.code(mutation.replayed ? 200 : 201).send(mutation.result);
+    } catch (error) {
+      return sendIntegrationError(reply, error, options.redactSensitiveText, 'Jenkins 实例操作失败。');
+    }
+  });
+
+  server.put('/api/jenkins-instances/:instanceId', async (request: FastifyRequest<{ Params: { instanceId: string }; Body: IntegrationCommandRequest<SaveJenkinsInstanceRequest> }>, reply) => {
+    try {
+      const parsed = parseResourceCommand<SaveJenkinsInstanceRequest>(application, request.body, integrationCommandTypes.jenkinsInstanceUpdate, 'integration_account', request.params.instanceId);
+      assertJenkinsInput(parsed.input);
+      const mutation = await application.executeExternal({
+        parsed,
+        destinationId: 'jenkins_account',
+        resourceId: request.params.instanceId,
+        externalOperationId: externalOperationId(parsed),
+        sensitiveValues: sensitiveValues(parsed.input.token),
+        invoke: (): Promise<JenkinsInstanceRecord> => options.jenkinsCredentials.update(request.params.instanceId, parsed.input),
+        mutateAcceptedBusinessState: (instance) => appendJenkinsAudit(options, 'jenkins.instance.updated', instance),
+      });
+      return mutation.result;
+    } catch (error) {
+      return sendIntegrationError(reply, error, options.redactSensitiveText, 'Jenkins 实例操作失败。');
+    }
+  });
+
+  server.delete('/api/jenkins-instances/:instanceId', async (request: FastifyRequest<{ Params: { instanceId: string }; Body: IntegrationCommandRequest<EmptyInput> }>, reply) => {
+    try {
+      const parsed = parseResourceCommand<EmptyInput>(application, request.body, integrationCommandTypes.jenkinsInstanceDelete, 'integration_account', request.params.instanceId);
+      assertExactKeys(parsed.input, [], parsed.command.commandType);
+      await application.executeExternal({
+        parsed,
+        destinationId: 'jenkins_account',
+        resourceId: request.params.instanceId,
+        externalOperationId: externalOperationId(parsed),
+        invoke: async () => {
+          await options.jenkinsCredentials.remove(request.params.instanceId);
+          return { deleted: true, instanceId: request.params.instanceId };
+        },
+        mutateAcceptedBusinessState: () => {
+          options.appendAuditLog({ actorType: 'local_api', action: 'jenkins.instance.deleted', resourceType: 'jenkins_instance', resourceId: request.params.instanceId, payload: {} });
+        },
+      });
+      return reply.code(204).send();
+    } catch (error) {
+      return sendIntegrationError(reply, error, options.redactSensitiveText, 'Jenkins 实例操作失败。');
+    }
+  });
+
+  server.delete('/api/jenkins-instances/:instanceId/token', async (request: FastifyRequest<{ Params: { instanceId: string }; Body: IntegrationCommandRequest<EmptyInput> }>, reply) => {
+    try {
+      const parsed = parseResourceCommand<EmptyInput>(application, request.body, integrationCommandTypes.jenkinsInstanceTokenClear, 'integration_account', request.params.instanceId);
+      assertExactKeys(parsed.input, [], parsed.command.commandType);
+      const mutation = await application.executeExternal({
+        parsed,
+        destinationId: 'jenkins_account',
+        resourceId: request.params.instanceId,
+        externalOperationId: externalOperationId(parsed),
+        invoke: (): Promise<JenkinsInstanceRecord> => options.jenkinsCredentials.clearToken(request.params.instanceId),
+        mutateAcceptedBusinessState: (instance) => {
+          options.appendAuditLog({ actorType: 'local_api', action: 'jenkins.instance.token.cleared', resourceType: 'jenkins_instance', resourceId: instance.id, payload: {} });
+        },
+      });
+      return mutation.result;
+    } catch (error) {
+      return sendIntegrationError(reply, error, options.redactSensitiveText, 'Jenkins 实例操作失败。');
+    }
+  });
+
+  server.post('/api/jenkins-instances/:instanceId/verify', async (request: FastifyRequest<{ Params: { instanceId: string }; Body: IntegrationCommandRequest<EmptyInput> }>, reply) => {
+    try {
+      const parsed = parseResourceCommand<EmptyInput>(application, request.body, integrationCommandTypes.jenkinsInstanceVerify, 'integration_account', request.params.instanceId);
+      assertExactKeys(parsed.input, [], parsed.command.commandType);
+      const probe = await application.executeReadOnlyProbe({ parsed, invoke: () => options.jenkinsCredentials.verify(request.params.instanceId) });
+      return probe.result;
+    } catch (error) {
+      return sendIntegrationError(reply, error, options.redactSensitiveText, 'Jenkins 实例验证失败。');
+    }
+  });
+
   registerSecretPutRoute(options, {
     path: '/api/security/secrets/external-api-key',
     commandType: integrationCommandTypes.externalApiKeyPut,
@@ -532,6 +632,20 @@ function appendZentaoAudit(options: Pick<Parameters<typeof registerIntegrationCo
 
 function assertModelConnectionInput(input: SaveModelConnectionRequest): void {
   assertAllowedKeys(input, ['name', 'templateId', 'iconDataUrl', 'baseUrl', 'modelsPath', 'pricingUrl', 'pricingProfile', 'pricingAccessToken', 'enabled', 'models', 'apiKey', 'allowInsecureHttp'], 'model connection input');
+}
+
+function appendJenkinsAudit(options: Pick<Parameters<typeof registerIntegrationCommandRoutes>[0], 'appendAuditLog'>, action: 'jenkins.instance.created' | 'jenkins.instance.updated', instance: JenkinsInstanceRecord): void {
+  options.appendAuditLog({
+    actorType: 'local_api',
+    action,
+    resourceType: 'jenkins_instance',
+    resourceId: instance.id,
+    payload: { baseUrl: instance.baseUrl, accountConfigured: Boolean(instance.account), tokenConfigured: instance.tokenConfigured },
+  });
+}
+
+function assertJenkinsInput(input: SaveJenkinsInstanceRequest): void {
+  assertAllowedKeys(input, ['baseUrl', 'account', 'token'], 'Jenkins instance input');
 }
 
 function assertZentaoInput(input: SaveZentaoInstanceRequest): void {

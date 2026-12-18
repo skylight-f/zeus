@@ -37,6 +37,7 @@ import { formatVisibleApplicationError, VisibleApplicationError } from '../ui/Ap
 import { ModalPortal } from '../ui/ModalPortal.js';
 import { useHoverIntent } from '../ui/useHoverIntent.js';
 import { FormDialog } from '../ui/FormDialog.js';
+import { ConfirmPopconfirm } from '../ui/ConfirmPopconfirm.js';
 import { SettingsPagination, settingsPage, settingsPageSize } from './SettingsPagination.js';
 import { ModelProviderMark } from './ModelProviderIdentity.js';
 
@@ -1146,9 +1147,18 @@ export function ModelConnectionsSettingsPane(props: {
               </Button>
             ) : null}
             {draft.id ? (
-              <Button variant="danger" size="compact" onClick={() => removeConnection()} disabled={busy} busy={status === 'deleting'}>
-                {zh ? '删除供应商' : 'Delete provider'}
-              </Button>
+              <ConfirmPopconfirm
+                title={zh ? `删除供应商“${draft.name || current?.name || ''}”？` : `Delete provider “${draft.name || current?.name || ''}”?`}
+                description={zh ? '供应商配置和保存的密钥会被移除，使用它的模型将无法继续调用。' : 'The provider configuration and saved key will be removed; models using it will stop working.'}
+                okText={zh ? '删除' : 'Delete'}
+                cancelText={zh ? '取消' : 'Cancel'}
+                disabled={busy}
+                onConfirm={() => void removeConnection()}
+              >
+                <Button variant="danger" size="compact" disabled={busy} busy={status === 'deleting'}>
+                  {zh ? '删除供应商' : 'Delete provider'}
+                </Button>
+              </ConfirmPopconfirm>
             ) : null}
           </footer>
         </fieldset>

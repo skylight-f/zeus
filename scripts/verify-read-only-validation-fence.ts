@@ -271,6 +271,7 @@ try {
     '/api/model-connections',
     '/api/models/catalog',
     '/api/zentao-instances',
+    '/api/jenkins-instances',
     '/api/usage-overview',
     '/api/release/update',
     '/api/security/secrets',

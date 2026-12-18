@@ -14,6 +14,7 @@ import type { AsyncQuestionAnswer } from '@astra/shared';
 import { redactRuntimeCredentialText as redactSensitiveText, userFacingErrorCause } from '@astra/shared';
 import websocketPlugin from '@fastify/websocket';
 import { installBuiltinWechatCommands } from './builtinWechatCommands.js';
+import { installBuiltinJenkinsCommands } from './builtinJenkinsCommands.js';
 import { installBuiltinReleaseCommand } from './builtinReleaseCommand.js';
 import {
   type AiRuntimeLogEntry,
@@ -218,6 +219,7 @@ import { automationAgentContextFromRelation } from './automationAgentDynamicTool
 import { WorkManagementCommandApplication } from './workManagementCommandApplication.js';
 import { WorkspaceGitCommandApplication } from './workspaceGitCommandApplication.js';
 import { createZentaoCredentialService } from './zentaoCredentialService.js';
+import { createJenkinsCredentialService } from './jenkinsCredentialService.js';
 import { createAstraDataLayoutForDatabase, type AstraDataLayout } from './astraDataLayout.js';
 
 export { inspectReadOnlyValidationManifest, verifyReadOnlyValidationDescriptor, type ReadOnlyValidationApplicationIdentity } from './readOnlyValidation.js';
@@ -726,6 +728,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
   // 仅正常启动安装内置能力；只读验证副本不得修改用户命令。
   if (!readOnlyValidation) {
     installBuiltinWechatCommands(db);
+    installBuiltinJenkinsCommands(db);
     installBuiltinReleaseCommand(db, projects, options.projectRoot ?? process.cwd());
   }
   const commandRuns = new CommandRunRepository(db);
@@ -1463,6 +1466,12 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     return envelope;
   }
   const zentaoCredentials = createZentaoCredentialService({
+    settings,
+    secretStore,
+    save: () => db.save(),
+    now: () => now().toISOString(),
+  });
+  const jenkinsCredentials = createJenkinsCredentialService({
     settings,
     secretStore,
     save: () => db.save(),
@@ -4267,6 +4276,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     workManagementCommands,
     workspaceGitCommands,
     zentaoCredentials,
+    jenkinsCredentials,
   });
   registerMessageAssistantRoutes({
     ocrExecutable: options.knowledgeOcrExecutable,

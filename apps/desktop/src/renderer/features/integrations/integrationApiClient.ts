@@ -1,4 +1,7 @@
 import type {
+  SaveJenkinsInstanceRequest,
+  JenkinsInstanceRecord,
+  JenkinsInstanceVerifyResult,
   SaveZentaoInstanceRequest,
   ZentaoInstanceRecord,
   ZentaoInstanceVerifyResult,
@@ -35,6 +38,8 @@ import { codexCapabilitiesChangedEvent, notifyModelProviderAppearanceChanged } f
 
 /** 禅道配置或认证结果变化后，工作区重新读取同一服务端状态。 */
 export const zentaoInstancesChangedEvent = 'astra-zentao-instances-changed';
+/** Jenkins 实例配置变化后通知相关入口重新读取；命令执行由服务端按实例 ID 解析凭据。 */
+export const jenkinsInstancesChangedEvent = 'astra-jenkins-instances-changed';
 
 export interface IntegrationApiClient {
   /** 自动识别整份价格页面，返回只读结果。 */
@@ -67,6 +72,14 @@ export interface IntegrationApiClient {
   /** 用户主动查看当前实例密码；不得用于列表加载或预取。 */
   revealZentaoInstancePassword: (instanceId: string) => Promise<{ password: string | null }>;
   verifyZentaoInstance: (instanceId: string) => Promise<ZentaoInstanceVerifyResult>;
+  loadJenkinsInstances: () => Promise<JenkinsInstanceRecord[]>;
+  createJenkinsInstance: (input: SaveJenkinsInstanceRequest) => Promise<JenkinsInstanceRecord>;
+  updateJenkinsInstance: (instanceId: string, input: SaveJenkinsInstanceRequest) => Promise<JenkinsInstanceRecord>;
+  deleteJenkinsInstance: (instanceId: string) => Promise<void>;
+  clearJenkinsInstanceToken: (instanceId: string) => Promise<JenkinsInstanceRecord>;
+  /** 用户主动查看当前实例 API Token；不得用于列表加载或预取。 */
+  revealJenkinsInstanceToken: (instanceId: string) => Promise<{ token: string | null }>;
+  verifyJenkinsInstance: (instanceId: string) => Promise<JenkinsInstanceVerifyResult>;
   loadZentaoProjects: (instanceId: string) => Promise<ZentaoRemoteProjectSummary[]>;
   loadZentaoExecutions: (instanceId: string, projectId: string) => Promise<ZentaoRemoteExecutionSummary[]>;
   loadZentaoProducts: (instanceId: string) => Promise<ZentaoRemoteProductSummary[]>;
@@ -178,6 +191,34 @@ export function createIntegrationApiClient(transport: LocalApiTransport): Integr
     }
   };
 
+  const jenkinsCommand = async <TInput extends object>(
+    instanceId: string,
+    commandType: Parameters<typeof buildIntegrationCommandRequest>[0]['commandType'],
+    operation: string,
+    method: 'POST' | 'PUT' | 'DELETE',
+    suffix: string,
+    value: TInput,
+  ) => {
+    try {
+      return await retainedCommand(
+        null,
+        value,
+        () =>
+          buildIntegrationCommandRequest({
+            commandType,
+            scopeKind: 'integration_account',
+            scopeId: () => instanceId,
+            operationPrefix: `jenkins_${operation}`,
+            value,
+          }),
+        `${jenkinsInstancePath(instanceId)}${suffix}`,
+        method,
+      );
+    } finally {
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event(jenkinsInstancesChangedEvent));
+    }
+  };
+
   const secretCommand = async <TInput extends object>(
     account: 'external.apiKey',
     commandType: Parameters<typeof buildIntegrationCommandRequest>[0]['commandType'],
@@ -250,6 +291,27 @@ export function createIntegrationApiClient(transport: LocalApiTransport): Integr
     clearZentaoInstancePassword: (instanceId) =>
       zentaoCommand(instanceId, integrationClientCommandTypes.zentaoInstancePasswordClear, 'password_clear', 'DELETE', '/password', {}) as ReturnType<IntegrationApiClient['clearZentaoInstancePassword']>,
     verifyZentaoInstance: (instanceId) => zentaoCommand(instanceId, integrationClientCommandTypes.zentaoInstanceVerify, 'verify', 'POST', '/verify', {}) as ReturnType<IntegrationApiClient['verifyZentaoInstance']>,
+    loadJenkinsInstances: async () => (await transport.request<{ items: Awaited<ReturnType<IntegrationApiClient['loadJenkinsInstances']>> }>('/api/jenkins-instances')).items,
+    // API Token 响应由服务端禁止缓存，前端只在当前编辑器内短暂保留。
+    revealJenkinsInstanceToken: (instanceId) => transport.request(`${jenkinsInstancePath(instanceId)}/token`),
+    createJenkinsInstance: async (input) => {
+      const body = await buildIntegrationCommandRequest({
+        commandType: integrationClientCommandTypes.jenkinsInstanceCreate,
+        scopeKind: 'integration_account',
+        scopeId: (operationIdentity) => operationIdentity,
+        operationPrefix: 'jenkins_instance',
+        value: input,
+      });
+      try {
+        return await transport.request('/api/jenkins-instances', jsonRequest('POST', body));
+      } finally {
+        if (typeof window !== 'undefined') window.dispatchEvent(new Event(jenkinsInstancesChangedEvent));
+      }
+    },
+    updateJenkinsInstance: (instanceId, input) => jenkinsCommand(instanceId, integrationClientCommandTypes.jenkinsInstanceUpdate, 'instance_update', 'PUT', '', input) as ReturnType<IntegrationApiClient['updateJenkinsInstance']>,
+    deleteJenkinsInstance: (instanceId) => jenkinsCommand(instanceId, integrationClientCommandTypes.jenkinsInstanceDelete, 'instance_delete', 'DELETE', '', {}) as ReturnType<IntegrationApiClient['deleteJenkinsInstance']>,
+    clearJenkinsInstanceToken: (instanceId) => jenkinsCommand(instanceId, integrationClientCommandTypes.jenkinsInstanceTokenClear, 'token_clear', 'DELETE', '/token', {}) as ReturnType<IntegrationApiClient['clearJenkinsInstanceToken']>,
+    verifyJenkinsInstance: (instanceId) => jenkinsCommand(instanceId, integrationClientCommandTypes.jenkinsInstanceVerify, 'verify', 'POST', '/verify', {}) as ReturnType<IntegrationApiClient['verifyJenkinsInstance']>,
     loadZentaoProjects: async (instanceId) => (await zentaoRead<{ items: ZentaoRemoteProjectSummary[] }>(`${zentaoInstancePath(instanceId)}/projects`)).items,
     loadZentaoExecutions: async (instanceId, projectId) => (await zentaoRead<{ items: ZentaoRemoteExecutionSummary[] }>(`${zentaoInstancePath(instanceId)}/projects/${encodeURIComponent(projectId)}/executions`)).items,
     loadZentaoProducts: async (instanceId) => (await zentaoRead<{ items: ZentaoRemoteProductSummary[] }>(`${zentaoInstancePath(instanceId)}/products`)).items,
@@ -301,4 +363,8 @@ function modelConnectionPath(connectionId: string): string {
 
 function zentaoInstancePath(instanceId: string): string {
   return `/api/zentao-instances/${encodeURIComponent(instanceId)}`;
+}
+
+function jenkinsInstancePath(instanceId: string): string {
+  return `/api/jenkins-instances/${encodeURIComponent(instanceId)}`;
 }

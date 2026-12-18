@@ -27,6 +27,7 @@ import type { AstraBrowserCommand, AstraBrowserConversationSnapshot, AstraBrowse
 import { modelSetupRequestedEvent, VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { Form } from '../ui/Form.js';
 import { Button } from '../ui/Button.js';
+import { ConfirmPopconfirm } from '../ui/ConfirmPopconfirm.js';
 import { MenuSurface } from '../ui/MenuSurface.js';
 import { ModelProviderBadge, modelProviderMenuIcons, useModelProviderAppearanceQuery } from '../modelProviderAppearance.js';
 import { BrowserDownloadsPanel } from './BrowserDownloadsPanel.js';
@@ -899,9 +900,17 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                       <strong>{comment.body}</strong>
                       <small>{comment.anchor.accessibleName || comment.anchor.immediateText || comment.anchor.kind}</small>
                     </Button>
-                    <Button unstyled type="button" className="browser-comment-delete" aria-label={labels.delete} data-icon-tooltip={labels.delete} onClick={() => command({ action: 'delete_comment', commentId: comment.id })}>
-                      <Trash aria-hidden="true" weight="regular" />
-                    </Button>
+                    <ConfirmPopconfirm
+                      title={labels.delete}
+                      description={props.language === 'zh-CN' ? '删除后这条评论不会添加到输入框。' : 'It will be removed from unsent comments.'}
+                      okText={props.language === 'zh-CN' ? '删除' : 'Delete'}
+                      cancelText={props.language === 'zh-CN' ? '取消' : 'Cancel'}
+                      onConfirm={() => void command({ action: 'delete_comment', commentId: comment.id })}
+                    >
+                      <Button unstyled type="button" className="browser-comment-delete" aria-label={labels.delete} data-icon-tooltip={labels.delete}>
+                        <Trash aria-hidden="true" weight="regular" />
+                      </Button>
+                    </ConfirmPopconfirm>
                   </li>
                 ))}
               </ol>

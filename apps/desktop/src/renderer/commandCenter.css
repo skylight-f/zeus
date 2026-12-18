@@ -962,6 +962,24 @@
 }
 
 /* 命令弹窗沿用标准表单弹窗的尺寸与头尾结构，各业务区只负责内部布局。 */
+.macos-ai-app .astra-form-dialog.command-editor-dialog {
+  block-size: auto;
+  inline-size: min(720px, calc(100vw - 48px));
+  max-block-size: var(--astra-dialog-block-size);
+}
+
+.macos-ai-app .astra-form-dialog.command-editor-dialog > header {
+  padding-block-end: 8px;
+}
+
+.macos-ai-app .astra-form-dialog.command-editor-dialog > footer {
+  padding-block: 12px 16px;
+}
+
+.macos-ai-app .astra-form-dialog.command-editor-dialog .astra-form-fields {
+  gap: 12px;
+}
+
 .macos-ai-app .astra-form-dialog.command-history-dialog .astra-form-fields {
   display: flex;
   flex-direction: column;
@@ -1005,7 +1023,7 @@
 .command-editor-grid,
 .command-parameter-row {
   display: grid;
-  gap: 12px;
+  gap: 10px 12px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
@@ -1038,27 +1056,42 @@
 
 .command-editor-switches,
 .command-parameter-row {
+  background: var(--astra-product-panel-muted);
   border: 0;
   border-radius: 10px;
   margin: 0;
-  padding: 12px;
+  padding: 10px 12px;
 }
 
 .command-editor-switches {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: 4px 16px;
+}
+
+.command-editor-switches-label {
+  color: var(--astra-control-muted-text);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .command-parameter-editor {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 .command-parameter-editor > header {
   align-items: center;
   justify-content: space-between;
+}
+
+.command-parameter-editor > header > span {
+  align-items: baseline;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 
 .command-parameter-flags {

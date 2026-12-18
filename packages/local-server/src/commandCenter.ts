@@ -66,6 +66,8 @@ interface CommandCenterOptions {
   ensureWechatApplication?: BrowserAutomationPort['ensureWechatApplication'];
   createReleaseNotesCapability?: (input: { runId: string; projectId: string }) => { url: string; token: string };
   revokeReleaseNotesCapability?: (runId: string) => void;
+  /** 内置 Jenkins 命令按已保存实例解析连接信息；解析失败在启动前拒绝。 */
+  resolveJenkinsRuntime?: (selector?: string) => Promise<{ instanceId: string; baseUrl: string; account: string; token: string }>;
   appendAuditLog: (input: Omit<AppendAuditLogInput, 'createdAt'> & { createdAt?: string }) => void;
   publishRealtimeEvent: (type: string, payload: Record<string, unknown>) => unknown;
   save: () => Promise<void>;
@@ -603,6 +605,28 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
         reply,
       });
     }
+    /** 内置 Jenkins 命令先解析已保存实例，缺少或无效配置不进入外部写入标记。 */
+    let jenkinsRuntime: { instanceId: string; baseUrl: string; account: string; token: string } | undefined;
+    if (command.id === 'builtin_jenkins-build') {
+      try {
+        if (!options.resolveJenkinsRuntime) throw new Error('Jenkins 实例服务不可用。');
+        const selector = typeof parameters.values.JENKINS_INSTANCE === 'string' && parameters.values.JENKINS_INSTANCE.trim() ? parameters.values.JENKINS_INSTANCE : undefined;
+        jenkinsRuntime = await options.resolveJenkinsRuntime(selector);
+      } catch (error) {
+        const failureMessage = error instanceof Error ? error.message : String(error);
+        return rejectRunStart({
+          parsed,
+          run: pendingRun,
+          confirmation,
+          externalOperationId,
+          error: 'ASTRA_JENKINS_INSTANCE_UNAVAILABLE',
+          message: failureMessage,
+          statusCode: 400,
+          reason: failureMessage,
+          reply,
+        });
+      }
+    }
     /** 缺少解释器在外部写入前确定拒绝，不把未启动的命令标成结果未知。 */
     let commandInvocation: ReturnType<typeof resolveCommandInvocation>;
     /** 只有固定模板和内置身份都匹配，才可请求 Main 打开微信用户应用。 */
@@ -647,6 +671,13 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       const environment: NodeJS.ProcessEnv = {
         ...options.buildRuntimeProcessEnv(),
         ...parameterEnvironment(command.parameters, parameters.values),
+        ...(jenkinsRuntime
+          ? {
+              JENKINS_URL: jenkinsRuntime.baseUrl,
+              ...(jenkinsRuntime.account ? { JENKINS_USER: jenkinsRuntime.account } : {}),
+              ...(jenkinsRuntime.account && jenkinsRuntime.token ? { JENKINS_TOKEN: jenkinsRuntime.token } : {}),
+            }
+          : {}),
         ASTRA_PROJECT_ROOT: project.localPath,
         ASTRA_COMMAND_SCRIPTS_DIR: options.commandScriptsDirectory,
         ASTRA_COMMAND_RUN_DIR: runDirectory,
@@ -655,6 +686,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
         // 随包的运行时和微信入口使用绝对路径，不依赖用户安装 Node.js 或复制脚本。
         ASTRA_BUILTIN_NODE: process.execPath,
         ASTRA_BUILTIN_WECHAT: fileURLToPath(new URL('./wechatCommandRunner.js', import.meta.url)),
+        ASTRA_BUILTIN_JENKINS: fileURLToPath(new URL('./jenkinsCommandRunner.js', import.meta.url)),
         ...(releaseNotesCapability
           ? {
               ASTRA_RELEASE_NOTES_API_URL: releaseNotesCapability.url,
@@ -681,7 +713,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
         ...(applicationLaunch ? { terminal: false } : {}),
         cwd: project.localPath,
         env: environment,
-        redactValues: [...confirmation.sensitiveValues, ...(releaseNotesCapability ? [releaseNotesCapability.token] : [])],
+        redactValues: [...confirmation.sensitiveValues, ...(releaseNotesCapability ? [releaseNotesCapability.token] : []), ...(jenkinsRuntime?.token ? [jenkinsRuntime.token] : [])],
       });
     } catch (error) {
       options.revokeReleaseNotesCapability?.(runId);

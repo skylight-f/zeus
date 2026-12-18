@@ -1025,6 +1025,54 @@ export function zentaoInstanceApiBase(instance: Pick<ZentaoInstanceRecord, 'host
   return `${instance.host}${instance.basePath}/api.php/v1`;
 }
 
+/** Jenkins 实例元数据；baseUrl 保存规范化后的服务地址，API Token 只存 SecretStore。 */
+export interface JenkinsInstanceRecord {
+  id: string;
+  baseUrl: string;
+  account: string;
+  tokenConfigured: boolean;
+  /** 当前进程验证得到的连接状态，不作为设置持久化，也不包含 API Token。 */
+  authenticationStatus?: 'authenticated' | 'unauthenticated' | 'unavailable';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SaveJenkinsInstanceRequest {
+  baseUrl: string;
+  account: string;
+  token?: string;
+}
+
+export type JenkinsInstanceVerifyCode = 'verified' | 'token_missing' | 'auth_failed' | 'api_unavailable' | 'network_failed' | 'bad_request';
+
+export interface JenkinsInstanceVerifyResult {
+  /** 保留检查失败的实际原因，与禅道验证结果保持同一错误结构。 */
+  cause?: UserFacingErrorCause;
+  ok: boolean;
+  code: JenkinsInstanceVerifyCode;
+  checkedAt: string;
+  message: string;
+}
+
+/** Keychain 记录名；与 local-server 写入时的账号命名保持一致。 */
+export function jenkinsSecretAccount(instanceId: string): string {
+  return `jenkins:${instanceId}`;
+}
+
+/** 规范化 Jenkins 实例地址：只接受 http/https，去除末尾斜杠，保留上下文路径。 */
+export function parseJenkinsInstanceBaseUrl(rawBaseUrl: string): string | null {
+  const trimmed = rawBaseUrl.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) return null;
+  return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/u, '')}`;
+}
+
 /** 数字员工仅使用随应用分发的预置头像，不接受任意路径或网址。 */
 export const digitalEmployeeAvatarIds = ['loki', 'argus', 'eric', 'higgins', 'vidar'] as const;
 /** 头像身份跨模板与项目员工保持一致。 */

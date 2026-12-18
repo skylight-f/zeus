@@ -454,7 +454,7 @@ export function readOnlyValidationCapabilityError(capability: string): Error {
 /** GET/HEAD 也可能启动 Provider、Keychain、Git、Worker 或读取真实进程；只允许明确的复制库查询面。 */
 export function isReadOnlyValidationExternalRead(path: string): boolean {
   const blockedPatterns = [
-    /^\/api\/(?:codex|provider-runtime|runtime|model-connections|models\/catalog|zentao-instances|usage-overview|release)(?:\/|$)/u,
+    /^\/api\/(?:codex|provider-runtime|runtime|model-connections|models\/catalog|zentao-instances|jenkins-instances|usage-overview|release)(?:\/|$)/u,
     /^\/api\/security\/(?:secrets|reset)(?:\/|$)/u,
     /^\/api\/git(?:\/|$)/u,
     /^\/api\/skills(?:\/|$)/u,

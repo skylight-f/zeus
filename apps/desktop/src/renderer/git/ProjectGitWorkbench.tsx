@@ -7,6 +7,7 @@ import { useDeliveryChangelists } from './deliveryChangelists.js';
 import { displayedFilePath } from '../ui/filePathActions.js';
 import { DotsThreeIcon as DotsThree } from '@phosphor-icons/react/dist/csr/DotsThree';
 import { isMacOSPlatform } from '../platform.js';
+import { ConfirmPopconfirm } from '../ui/ConfirmPopconfirm.js';
 import { GitCommitIcon as GitCommit } from '@phosphor-icons/react/dist/csr/GitCommit';
 import { GitDiffIcon as GitDiff } from '@phosphor-icons/react/dist/csr/GitDiff';
 import { GitMergeIcon as GitMerge } from '@phosphor-icons/react/dist/csr/GitMerge';
@@ -3108,9 +3109,18 @@ function StashSurface(props: {
           <Button variant="secondary" size="compact" disabled={props.busy !== null} onClick={() => props.onExecute(repository, { type: 'apply_stash', stashRef: stash.ref, pop: true }, props.zh ? '弹出 Stash' : 'Pop stash')}>
             {props.zh ? '弹出' : 'Pop'}
           </Button>
-          <Button variant="danger" size="compact" disabled={props.busy !== null} onClick={() => props.onExecute(repository, { type: 'drop_stash', stashRef: stash.ref }, props.zh ? '删除 Stash' : 'Drop stash')}>
-            {props.zh ? '删除' : 'Delete'}
-          </Button>
+          <ConfirmPopconfirm
+            title={props.zh ? '删除这个贮藏？' : 'Drop this stash?'}
+            description={props.zh ? '将永久删除该贮藏，无法撤销。' : 'This permanently removes the stash and cannot be undone.'}
+            okText={props.zh ? '删除' : 'Delete'}
+            cancelText={props.zh ? '取消' : 'Cancel'}
+            disabled={props.busy !== null}
+            onConfirm={() => void props.onExecute(repository, { type: 'drop_stash', stashRef: stash.ref }, props.zh ? '删除 Stash' : 'Drop stash')}
+          >
+            <Button variant="danger" size="compact" disabled={props.busy !== null}>
+              {props.zh ? '删除' : 'Delete'}
+            </Button>
+          </ConfirmPopconfirm>
         </span>
       </header>
       {props.loading ? (

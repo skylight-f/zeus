@@ -1,6 +1,7 @@
 import { knowledgeDocumentTextLimit, type KnowledgeTeamConnection, type KnowledgeTeamDocument, type KnowledgeTeamDocumentPreview, type KnowledgeTeamLibrary, type KnowledgeTeamMatch } from '@astra/shared';
 import { useEffect, useState } from 'react';
 import { Button } from '../../ui/Button.js';
+import { ConfirmPopconfirm } from '../../ui/ConfirmPopconfirm.js';
 import { teamRoleLabel, useTeamAction } from './knowledgeTeamUi.js';
 import type { KnowledgeApiClient } from './knowledgeApiClient.js';
 
@@ -132,7 +133,6 @@ function TeamLibrary({ client, connectionId, library, zh, back }: { client: Know
   const [draft, setDraft] = useState<string>();
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState('');
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const { busy, error, run, setError } = useTeamAction(zh);
 
   useEffect(() => {
@@ -154,7 +154,6 @@ function TeamLibrary({ client, connectionId, library, zh, back }: { client: Know
     void run(async () => {
       setCurrent(await client.getTeamDocument(connectionId, library.id, id));
       setDraft(undefined);
-      setConfirmDelete(false);
     });
   }
 
@@ -190,7 +189,6 @@ function TeamLibrary({ client, connectionId, library, zh, back }: { client: Know
             onClick={() => {
               setCurrent(undefined);
               setDraft(undefined);
-              setConfirmDelete(false);
             }}
           >
             {zh ? '返回资料' : 'Back to documents'}
@@ -201,40 +199,32 @@ function TeamLibrary({ client, connectionId, library, zh, back }: { client: Know
               disabled={busy}
               onClick={() => {
                 setDraft(current.text);
-                setConfirmDelete(false);
               }}
             >
               {zh ? '编辑正文' : 'Edit text'}
             </Button>
           ) : null}
-          {current.editable && library.role === 'admin' && draft === undefined && !confirmDelete ? (
-            <Button variant="danger" disabled={busy} onClick={() => setConfirmDelete(true)}>
-              {zh ? '删除资料' : 'Delete document'}
-            </Button>
+          {current.editable && library.role === 'admin' && draft === undefined ? (
+            <ConfirmPopconfirm
+              title={zh ? `删除资料“${current.title}”？` : `Delete document “${current.title}”?`}
+              description={zh ? '资料会从托管主机删除，其他成员将无法再查看。' : 'The document will be removed from the host for all members.'}
+              okText={zh ? '删除' : 'Delete'}
+              cancelText={zh ? '取消' : 'Cancel'}
+              disabled={busy}
+              onConfirm={() =>
+                void run(async () => {
+                  await client.removeTeamDocument(connectionId, library.id, current.id, current.revision);
+                  setCurrent(undefined);
+                  setMatches(undefined);
+                  setDocs(await client.listTeamDocuments(connectionId, library.id));
+                })
+              }
+            >
+              <Button variant="danger" disabled={busy}>
+                {zh ? '删除资料' : 'Delete document'}
+              </Button>
+            </ConfirmPopconfirm>
           ) : null}
-        </div>
-      ) : null}
-      {confirmDelete && current ? (
-        <div className="knowledge-actions knowledge-team-controls">
-          <span>{zh ? '从托管主机删除这份资料？' : 'Delete this document from the host?'}</span>
-          <Button
-            variant="danger"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await client.removeTeamDocument(connectionId, library.id, current.id, current.revision);
-                setCurrent(undefined);
-                setConfirmDelete(false);
-                setMatches(undefined);
-                setDocs(await client.listTeamDocuments(connectionId, library.id));
-              })
-            }
-          >
-            {zh ? '确认删除' : 'Confirm deletion'}
-          </Button>
-          <Button disabled={busy} onClick={() => setConfirmDelete(false)}>
-            {zh ? '取消' : 'Cancel'}
-          </Button>
         </div>
       ) : null}
       {draft !== undefined ? (

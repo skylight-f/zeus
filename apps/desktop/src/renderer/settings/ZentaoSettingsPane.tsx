@@ -5,7 +5,9 @@ import { EyeSlashIcon } from '@phosphor-icons/react/dist/csr/EyeSlash';
 import type { SaveZentaoInstanceRequest, ZentaoInstanceRecord, ZentaoInstanceVerifyResult } from '@astra/shared';
 import type { DashboardClient } from '../apiClient.js';
 import { Button } from '../ui/Button.js';
+import { ConfirmPopconfirm } from '../ui/ConfirmPopconfirm.js';
 import { formatVisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
+import { JenkinsInstancesSection, type JenkinsClient } from './JenkinsInstancesSection.js';
 
 interface ZentaoInstanceDraft {
   id: string | null;
@@ -17,7 +19,7 @@ interface ZentaoInstanceDraft {
 /** 实例编辑器只使用集成接口；密码读取必须由查看按钮触发。 */
 type ZentaoClient = Pick<DashboardClient, 'loadZentaoInstances' | 'createZentaoInstance' | 'updateZentaoInstance' | 'deleteZentaoInstance' | 'clearZentaoInstancePassword' | 'verifyZentaoInstance' | 'revealZentaoInstancePassword'>;
 
-export function ZentaoSettingsPane(props: { language: 'zh-CN' | 'en-US'; client: ZentaoClient | null }) {
+export function ZentaoSettingsPane(props: { language: 'zh-CN' | 'en-US'; client: (ZentaoClient & JenkinsClient) | null }) {
   const zh = props.language === 'zh-CN';
   const [instances, setInstances] = useState<ZentaoInstanceRecord[]>([]);
   const [draft, setDraft] = useState<ZentaoInstanceDraft>(() => emptyDraft());
@@ -29,7 +31,6 @@ export function ZentaoSettingsPane(props: { language: 'zh-CN' | 'en-US'; client:
   const savedDraft = useRef('');
   /** 防止失焦与点击在同一帧重复创建。 */
   const savingRef = useRef(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   /** 保存过的密码与替换草稿分开，查看不会导致密码再次写入。 */
   const [revealedPassword, setRevealedPassword] = useState<string | null>(null);
   /** 页面默认遮挡密码，切换实例和保存后恢复遮挡。 */
@@ -75,7 +76,6 @@ export function ZentaoSettingsPane(props: { language: 'zh-CN' | 'en-US'; client:
     savedDraft.current = JSON.stringify(next);
     setDraft(next);
     setSaveState('idle');
-    setConfirmDelete(false);
     setMessage(null);
   }
 
@@ -195,7 +195,6 @@ export function ZentaoSettingsPane(props: { language: 'zh-CN' | 'en-US'; client:
       setInstances(items);
       hidePassword();
       setDraft(emptyDraft());
-      setConfirmDelete(false);
       setMessage(zh ? '禅道实例已删除。' : 'ZenTao instance deleted.');
     } catch (error) {
       setMessage(formatVisibleApplicationError(error, zh ? 'zh-CN' : 'en'));
@@ -222,7 +221,6 @@ export function ZentaoSettingsPane(props: { language: 'zh-CN' | 'en-US'; client:
           onClick={() => {
             hidePassword();
             setDraft(emptyDraft());
-            setConfirmDelete(false);
             setMessage(null);
           }}
           disabled={busy}
@@ -326,24 +324,21 @@ export function ZentaoSettingsPane(props: { language: 'zh-CN' | 'en-US'; client:
                 {zh ? '清除密码' : 'Clear password'}
               </Button>
             ) : null}
-            {draft.id && !confirmDelete ? (
-              <Button variant="secondary" size="compact" onClick={() => setConfirmDelete(true)} disabled={busy}>
-                {zh ? '删除实例' : 'Delete instance'}
-              </Button>
+            {draft.id ? (
+              <ConfirmPopconfirm
+                title={zh ? '删除禅道实例？' : 'Delete ZenTao instance?'}
+                description={zh ? '删除后会失去该实例配置，任务解析将回退为浏览器登录或手动填写。' : 'Deleting removes this instance configuration; task parsing falls back to browser sign-in or manual entry.'}
+                okText={zh ? '删除' : 'Delete'}
+                cancelText={zh ? '取消' : 'Cancel'}
+                disabled={busy}
+                onConfirm={() => void removeInstance()}
+              >
+                <Button variant="secondary" size="compact" disabled={busy}>
+                  {zh ? '删除实例' : 'Delete instance'}
+                </Button>
+              </ConfirmPopconfirm>
             ) : null}
           </footer>
-
-          {draft.id && confirmDelete ? (
-            <div className="model-connection-enabled" role="alert">
-              <span>{zh ? '删除后会失去该实例配置，任务解析将回退为浏览器登录或手动填写。' : 'Deleting removes this instance configuration; task parsing falls back to browser sign-in or manual entry.'}</span>
-              <Button variant="primary" size="compact" onClick={() => removeInstance()} disabled={busy} busy={status === 'deleting'}>
-                {zh ? '确认删除' : 'Confirm delete'}
-              </Button>
-              <Button variant="secondary" size="compact" onClick={() => setConfirmDelete(false)} disabled={busy}>
-                {zh ? '取消' : 'Cancel'}
-              </Button>
-            </div>
-          ) : null}
 
           {message ? (
             <p className="model-connection-message" role="status">
@@ -352,6 +347,7 @@ export function ZentaoSettingsPane(props: { language: 'zh-CN' | 'en-US'; client:
           ) : null}
         </fieldset>
       </div>
+      <JenkinsInstancesSection language={props.language} client={props.client} />
     </section>
   );
 }

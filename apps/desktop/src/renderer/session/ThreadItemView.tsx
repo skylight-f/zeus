@@ -37,6 +37,7 @@ import { ConversationComposerAttachments, conversationAttachmentIdentity } from 
 import { useConversationInputResources } from './useConversationInputResources.js';
 import { SessionSweepText } from './SessionSweepText.js';
 import { Button } from '../ui/Button.js';
+import { ConfirmPopconfirm } from '../ui/ConfirmPopconfirm.js';
 import { Form } from '../ui/Form.js';
 
 export type SessionUiLanguage = 'zh-CN' | 'en-US';
@@ -961,17 +962,19 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
                 </Button>
               ) : null}
               {props.onDeleteQueuedSubmission ? (
-                <Button
-                  unstyled
-                  type="button"
-                  className="session-queued-thread-delete"
+                <ConfirmPopconfirm
+                  title={props.language === 'zh-CN' ? '删除这条排队消息？' : 'Delete this queued message?'}
+                  description={props.language === 'zh-CN' ? '删除后这条消息不会发送给模型。' : 'It will not be sent to the model.'}
+                  okText={props.language === 'zh-CN' ? '删除' : 'Delete'}
+                  cancelText={props.language === 'zh-CN' ? '取消' : 'Cancel'}
                   disabled={queuedAction !== null}
-                  aria-label={props.language === 'zh-CN' ? '删除排队消息' : 'Delete queued message'}
-                  onClick={() => runQueuedAction('delete', () => props.onDeleteQueuedSubmission?.(props.queuedSubmissionId!))}
+                  onConfirm={() => void runQueuedAction('delete', () => props.onDeleteQueuedSubmission?.(props.queuedSubmissionId!))}
                 >
-                  <Trash aria-hidden="true" weight="regular" />
-                  {queuedAction === 'delete' ? labels.deletingQueued : labels.deleteQueued}
-                </Button>
+                  <Button unstyled type="button" className="session-queued-thread-delete" disabled={queuedAction !== null} aria-label={props.language === 'zh-CN' ? '删除排队消息' : 'Delete queued message'}>
+                    <Trash aria-hidden="true" weight="regular" />
+                    {queuedAction === 'delete' ? labels.deletingQueued : labels.deleteQueued}
+                  </Button>
+                </ConfirmPopconfirm>
               ) : null}
             </div>
           ) : null}

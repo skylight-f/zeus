@@ -40,6 +40,7 @@ import { ModalPortal } from './ui/ModalPortal.js';
 import { MenuSurface } from './ui/MenuSurface.js';
 import { type ApplicationErrorLanguage, VisibleApplicationError } from './ui/ApplicationErrorDialog.js';
 import { FormDialog } from './ui/FormDialog.js';
+import { ConfirmPopconfirm } from './ui/ConfirmPopconfirm.js';
 import './commandCenter.css';
 
 export interface CommandCenterPanelProps {
@@ -510,7 +511,6 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
   const [permissionRequest, setPermissionRequest] = useState<CommandPermissionRequest | null>(null);
   const [runningCommand, setRunningCommand] = useState<CommandDefinition | null>(null);
   const [runParameters, setRunParameters] = useState<Record<string, string | number | boolean>>({});
-  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   /** 历史状态为 null 时弹窗关闭。 */
   const [history, setHistory] = useState<CommandRunHistoryState | null>(null);
   /** 请求和执行回执之间共用最新历史状态，避免 React 渲染前重复翻页。 */
@@ -537,7 +537,6 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
     setError(null);
     setBusy(false);
     setEditing(null);
-    setPendingDeleteId(null);
     void definitionsQuery.load().catch(() => undefined);
   }, [definitionsQuery]);
 
@@ -825,10 +824,7 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
   }
 
   async function removeCommand(command: CommandDefinition): Promise<void> {
-    if (pendingDeleteId !== command.id) {
-      setPendingDeleteId(command.id);
-      return;
-    }
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -838,7 +834,6 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
       definitionsQuery.set((definitionsQuery.getSnapshot().value ?? []).filter((item) => item.id !== command.id));
       void reloadCommands().catch(() => undefined);
       if (currentDefinitionsQuery.current !== definitionsQuery) return;
-      setPendingDeleteId(null);
       setNotice(zh ? '命令定义已删除，历史记录仍保留。' : 'Command deleted; history remains available.');
     } catch (deleteError) {
       invalidateCommandDefinitions(props.client);
@@ -1042,20 +1037,26 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
                             >
                               <PencilSimple aria-hidden="true" />
                             </Button>
-                            <Button
-                              unstyled
-                              data-icon-tooltip={`${pendingDeleteId === command.id ? (zh ? '确认删除命令' : 'Confirm command deletion') : zh ? '删除命令' : 'Delete command'} ${command.title}`}
-                              type="button"
-                              className="command-definition-icon-action"
-                              data-confirm={pendingDeleteId === command.id ? 'true' : undefined}
-                              data-danger="true"
-                              onClick={() => removeCommand(command)}
+                            <ConfirmPopconfirm
+                              title={zh ? `删除“${command.title}”？` : `Delete “${command.title}”?`}
+                              description={zh ? '命令定义删除后无法恢复，历史执行记录仍会保留。' : 'The command definition will be removed. Run history remains available.'}
+                              okText={zh ? '删除' : 'Delete'}
+                              cancelText={zh ? '取消' : 'Cancel'}
                               disabled={busy}
-                              aria-label={`${pendingDeleteId === command.id ? (zh ? '确认删除' : 'Confirm delete') : zh ? '删除' : 'Delete'} ${command.title}`}
+                              onConfirm={() => void removeCommand(command)}
                             >
-                              <Trash aria-hidden="true" />
-                              {pendingDeleteId === command.id ? (zh ? '确认' : 'Confirm') : null}
-                            </Button>
+                              <Button
+                                unstyled
+                                data-icon-tooltip={`${zh ? '删除命令' : 'Delete command'} ${command.title}`}
+                                type="button"
+                                className="command-definition-icon-action"
+                                data-danger="true"
+                                disabled={busy}
+                                aria-label={`${zh ? '删除' : 'Delete'} ${command.title}`}
+                              >
+                                <Trash aria-hidden="true" />
+                              </Button>
+                            </ConfirmPopconfirm>
                           </>
                         ) : null}
                       </span>
@@ -1427,6 +1428,8 @@ function CommandDefinitionModal(props: {
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
   const zh = props.language === 'zh-CN';
+  /** 可用性开关组与标题建立唯一关联。 */
+  const availabilityId = useId();
   const update = <K extends keyof CommandDraft>(key: K, value: CommandDraft[K]) => props.onChange({ ...props.draft, [key]: value });
   const updateParameter = (index: number, patch: Partial<CommandParameterDefinition>) =>
     update(
@@ -1460,13 +1463,13 @@ function CommandDefinitionModal(props: {
           {zh ? '标题' : 'Title'}
           <input required maxLength={80} value={props.draft.title} onChange={(event) => update('title', event.currentTarget.value)} />
         </label>
-        <label className="wide">
+        <label>
           {zh ? '别名（逗号分隔）' : 'Aliases (comma separated)'}
           <input value={props.draft.aliases} onChange={(event) => update('aliases', event.currentTarget.value)} />
         </label>
-        <label className="wide">
+        <label>
           {zh ? '说明' : 'Description'}
-          <textarea maxLength={400} rows={2} value={props.draft.description} onChange={(event) => update('description', event.currentTarget.value)} />
+          <input maxLength={400} value={props.draft.description} onChange={(event) => update('description', event.currentTarget.value)} />
         </label>
         <label className="wide">
           {zh ? '命令' : 'Command'}
@@ -1489,13 +1492,15 @@ function CommandDefinitionModal(props: {
           <input required type="number" min={5} max={3600} value={props.draft.timeoutSeconds} onChange={(event) => update('timeoutSeconds', event.currentTarget.value)} />
         </label>
       </div>
-      <fieldset className="command-editor-switches">
-        <legend>{zh ? '可用性与风险' : 'Availability and risk'}</legend>
+      <div className="command-editor-switches" role="group" aria-labelledby={availabilityId}>
+        <span className="command-editor-switches-label" id={availabilityId}>
+          {zh ? '可用性与风险' : 'Availability and risk'}
+        </span>
         <Check label={zh ? '启用命令' : 'Enable command'} checked={props.draft.enabled} onChange={(checked) => update('enabled', checked)} />
         <Check label={zh ? 'Git 写入' : 'Git write'} checked={props.draft.riskFlags.gitWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, gitWrite: checked })} />
         <Check label={zh ? '项目外写入' : 'Outside-project write'} checked={props.draft.riskFlags.outsideProjectWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, outsideProjectWrite: checked })} />
         <Check label={zh ? '外部服务写入' : 'External service write'} checked={props.draft.riskFlags.externalServiceWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, externalServiceWrite: checked })} />
-      </fieldset>
+      </div>
       <section className="command-parameter-editor" aria-labelledby="command-parameter-heading">
         <header>
           <span>

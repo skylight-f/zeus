@@ -404,7 +404,7 @@ async function runWithRequestTimeout<T>(init: RequestInit, path: string, traceId
             ? localApiAdapterCheckTimeoutMs
             : /^\/api\/projects\/[^/?]+\/codex-task-push-capabilities(?:\?.*)?$/.test(path)
               ? localApiTaskPushCapabilitiesTimeoutMs
-              : /^\/api\/zentao-instances(?:\/|$)/u.test(path)
+              : /^\/api\/(?:zentao|jenkins)-instances(?:\/|$)/u.test(path)
                 ? localApiZentaoReadTimeoutMs
                 : path.startsWith('/api/knowledge/search?')
                   ? 16_000

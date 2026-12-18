@@ -19,6 +19,7 @@ import { useConversationInputResources } from './useConversationInputResources.j
 import { formatAsyncQuestionAnswer } from '@astra/shared';
 import { Form } from '../ui/Form.js';
 import { Button } from '../ui/Button.js';
+import { ConfirmPopconfirm } from '../ui/ConfirmPopconfirm.js';
 import { queuedSubmissionIdentity } from './conversationQueuePresentation.js';
 import { useListReorderMotion } from '../ui/useListReorderMotion.js';
 import { useNewItemMotionIds } from '../ui/useNewItemMotion.js';
@@ -425,18 +426,18 @@ export function QueuedConversationMessages(props: QueuedConversationMessagesProp
                         </Button>
                       ) : null}
                       {props.onDelete ? (
-                        <Button
-                          unstyled
-                          type="button"
-                          className="session-queued-message-delete"
-                          data-busy-behavior="background"
-                          busy={deleting}
-                          data-icon-tooltip={copy.remove}
-                          aria-label={copy.remove}
-                          onClick={() => void runAction(submission, 'delete', () => props.onDelete?.(submission.id))}
+                        <ConfirmPopconfirm
+                          title={props.language === 'zh-CN' ? '删除这条排队消息？' : 'Delete this queued message?'}
+                          description={props.language === 'zh-CN' ? '删除后这条消息不会发送给模型。' : 'It will not be sent to the model.'}
+                          okText={props.language === 'zh-CN' ? '删除' : 'Delete'}
+                          cancelText={props.language === 'zh-CN' ? '取消' : 'Cancel'}
+                          disabled={deleting}
+                          onConfirm={() => void runAction(submission, 'delete', () => props.onDelete?.(submission.id))}
                         >
-                          <Trash aria-hidden="true" />
-                        </Button>
+                          <Button unstyled type="button" className="session-queued-message-delete" data-busy-behavior="background" busy={deleting} data-icon-tooltip={copy.remove} aria-label={copy.remove}>
+                            <Trash aria-hidden="true" />
+                          </Button>
+                        </ConfirmPopconfirm>
                       ) : null}
                       {props.onReorder && grouped ? (
                         <Button unstyled type="button" disabled={!canMoveUp} data-icon-tooltip={copy.moveUp} aria-label={copy.moveUp} onClick={(event) => reorder(submission, -1, event.currentTarget)}>

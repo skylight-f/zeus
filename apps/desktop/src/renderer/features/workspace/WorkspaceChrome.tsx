@@ -50,6 +50,7 @@ import { Button } from '../../ui/Button.js';
 import { AstraSelect } from '../../AstraSelect.js';
 import { ModalPortal } from '../../ui/ModalPortal.js';
 import { formatVisibleApplicationError } from '../../ui/ApplicationErrorDialog.js';
+import { ConfirmPopconfirm } from '../../ui/ConfirmPopconfirm.js';
 import { MenuSurface } from '../../ui/MenuSurface.js';
 import { SourceListRow } from '../../ui/SourceListRow.js';
 import { useNewItemMotionIds } from '../../ui/useNewItemMotion.js';
@@ -863,9 +864,7 @@ export function SidebarNav(props: {
   onToggleProjectCollapsed: (projectId: string) => void;
   onRevealProjectInFinder: (projectPath: string) => Promise<void>;
   onRenameProject: (projectId: string, displayName: string) => Promise<void>;
-  onPrepareProjectDelete: (projectId: string) => void;
   onConfirmProjectDelete: (projectId: string) => void;
-  pendingProjectDeleteId?: string;
 }) {
   /** 项目右键菜单同一时刻只显示一项，退出动画由 MotionPresence 处理。 */
   const [projectContextMenu, setProjectContextMenu] = useState<{ projectId: string; position: { left: number; top: number } } | null>(null);
@@ -1373,26 +1372,21 @@ export function SidebarNav(props: {
                         <span>{copy.renameProject}</span>
                       </Button>
                       <hr />
-                      <Button unstyled type="button" role="menuitem" onClick={() => props.onPrepareProjectDelete(project.id)}>
-                        <Trash aria-hidden="true" />
-                        <span>{copy.deleteProject}</span>
-                      </Button>
-                      {props.pendingProjectDeleteId === project.id ? (
-                        <Button
-                          unstyled
-                          type="button"
-                          role="menuitem"
-                          className="project-menu-confirm-remove-action"
-                          data-danger
-                          onClick={() => {
-                            props.onConfirmProjectDelete(project.id);
-                            closeProjectContextMenu();
-                          }}
-                        >
+                      <ConfirmPopconfirm
+                        title={zh ? `删除项目“${project.name}”？` : `Delete project “${project.name}”?`}
+                        description={copy.deleteProjectHint}
+                        okText={copy.deleteProject}
+                        cancelText={zh ? '取消' : 'Cancel'}
+                        onConfirm={() => {
+                          props.onConfirmProjectDelete(project.id);
+                          closeProjectContextMenu();
+                        }}
+                      >
+                        <Button unstyled type="button" role="menuitem" className="project-menu-confirm-remove-action" data-danger>
                           <Trash aria-hidden="true" />
-                          <span>{copy.confirmDeleteProject}</span>
+                          <span>{copy.deleteProject}</span>
                         </Button>
-                      ) : null}
+                      </ConfirmPopconfirm>
                     </MenuSurface>
                   ) : null;
                 return (

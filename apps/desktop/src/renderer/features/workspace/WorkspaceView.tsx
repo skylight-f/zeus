@@ -277,7 +277,6 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     nativeConversationStatusSyncState,
     nativeConversationTaskRunStatuses,
     orderedProjects,
-    pendingProjectDeleteId,
     projectCodeWorkspaceMode,
     projectCreateDialogOpen,
     projectCreateError,
@@ -327,7 +326,6 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     sessionWorkspaceCopy,
     setAppShellSettings,
     setConversationDrawer,
-    setPendingProjectDeleteId,
     setProjectCreateError,
     setProjectCreateForm,
     setRuntimeConfirmation,
@@ -1488,9 +1486,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           onToggleProjectCollapsed={(projectId) => toggleCollapsedProject(projectId)}
           onRevealProjectInFinder={(projectPath) => revealProjectInFinder(projectPath)}
           onRenameProject={(projectId, displayName) => renameProjectDisplayName(projectId, displayName)}
-          onPrepareProjectDelete={setPendingProjectDeleteId}
           onConfirmProjectDelete={deleteProject}
-          pendingProjectDeleteId={pendingProjectDeleteId}
         />
       ) : null}
       {projectSessionSourceListVisible ? (

@@ -16,6 +16,11 @@ export const integrationClientCommandTypes = {
   zentaoInstanceDelete: 'integration.zentao_instance.delete',
   zentaoInstancePasswordClear: 'integration.zentao_instance.password.clear',
   zentaoInstanceVerify: 'integration.zentao_instance.verify',
+  jenkinsInstanceCreate: 'integration.jenkins_instance.create',
+  jenkinsInstanceUpdate: 'integration.jenkins_instance.update',
+  jenkinsInstanceDelete: 'integration.jenkins_instance.delete',
+  jenkinsInstanceTokenClear: 'integration.jenkins_instance.token.clear',
+  jenkinsInstanceVerify: 'integration.jenkins_instance.verify',
   zentaoTaskSync: 'integration.zentao_task.sync',
   /** 仅创建禅道任务，不产生 Astra 本地任务。 */
   zentaoTaskCreate: 'integration.zentao_task.create',

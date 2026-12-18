@@ -85,7 +85,11 @@ export const httpReadEffectPolicy = Object.freeze({
     Object.freeze({
       id: 'keychain-read-port',
       effect: 'keychain',
-      calleePatterns: Object.freeze(['^(?:secretStore|options\\.secretStore)\\.(?:get|getSecret|hasSecret|list)$', '^(?:readSecuritySecrets)$', '^(?:modelConnections|zentaoCredentials)\\.(?:getCredential|list|readSecret|status)$']),
+      calleePatterns: Object.freeze([
+        '^(?:secretStore|options\\.secretStore)\\.(?:get|getSecret|hasSecret|list)$',
+        '^(?:readSecuritySecrets)$',
+        '^(?:modelConnections|zentaoCredentials|jenkinsCredentials)\\.(?:getCredential|list|readSecret|status|revealToken)$',
+      ]),
     }),
     Object.freeze({
       id: 'process-runtime-read-port',
@@ -338,7 +342,12 @@ export const httpReadEffectPolicy = Object.freeze({
     }),
     Object.freeze({
       id: 'keychain-read-family',
-      operationPatterns: Object.freeze(['^GET /api/security/secrets$', '^GET /api/projects/:projectId/database/secret$', '^GET /api/(?:model-connections|models/catalog|zentao-instances)$', '^GET /api/projects/:projectId/model-selection$']),
+      operationPatterns: Object.freeze([
+        '^GET /api/security/secrets$',
+        '^GET /api/projects/:projectId/database/secret$',
+        '^GET /api/(?:model-connections|models/catalog|zentao-instances|jenkins-instances)$',
+        '^GET /api/projects/:projectId/model-selection$',
+      ]),
       effects: Object.freeze(['copied_db', 'keychain', 'provider_network']),
       externalInValidation: true,
       validation: Object.freeze({
@@ -349,6 +358,7 @@ export const httpReadEffectPolicy = Object.freeze({
           '/api/model-connections',
           '/api/models/catalog',
           '/api/zentao-instances',
+          '/api/jenkins-instances',
           '/api/projects/project_read_only_validation_probe/model-selection',
         ]),
       }),

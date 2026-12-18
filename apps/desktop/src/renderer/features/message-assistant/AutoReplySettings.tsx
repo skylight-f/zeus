@@ -8,6 +8,7 @@ import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown';
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus';
 import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash';
 import { Button } from '../../ui/Button.js';
+import { ConfirmPopconfirm } from '../../ui/ConfirmPopconfirm.js';
 import { AutomationRuleEditor, automationRuleErrors, cooldownSummaryText, cooldownUnitFactor, cooldownUnitOptions, displayCooldown, type CooldownUnit } from './AutomationRuleEditor.js';
 import { AutomationHistoryDialog } from './AutomationHistoryDialog.js';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
@@ -62,7 +63,6 @@ export function AutoReplySettings({
   onChange(next: MessageAutoReplySettings): void;
   onConfigureModel?(): void;
 }) {
-  const [confirmId, setConfirmId] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ rule: MessageAutoReplyRule; isNew: boolean } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [globalCooldown, setGlobalCooldown] = useState(() => displayCooldown(value.cooldownSeconds));
@@ -102,7 +102,6 @@ export function AutoReplySettings({
   }
   function removeRule(id: string) {
     onChange({ ...value, rules: value.rules.filter((rule) => rule.id !== id) });
-    setConfirmId((current) => (current === id ? null : current));
   }
   function moveRule(id: string, offset: -1 | 1) {
     const index = value.rules.findIndex((rule) => rule.id === id);
@@ -111,18 +110,15 @@ export function AutoReplySettings({
     const rules = [...value.rules];
     [rules[index], rules[target]] = [rules[target], rules[index]];
     onChange({ ...value, rules });
-    setConfirmId(null);
   }
   function addRule() {
     setEditor({
       rule: { id: crypto.randomUUID(), enabled: true, name: '', keywords: [], intent: '', match: 'contains', steps: [], mode: 'any', scope: 'all', actions: [] },
       isNew: true,
     });
-    setConfirmId(null);
   }
   function openEditor(rule: MessageAutoReplyRule) {
     setEditor({ rule, isNew: false });
-    setConfirmId(null);
   }
   function saveRule(rule: MessageAutoReplyRule) {
     const next = normalizedRule(rule);
@@ -316,31 +312,19 @@ export function AutoReplySettings({
                     >
                       <CaretDownIcon aria-hidden="true" />
                     </Button>
-                    <Button
-                      unstyled
-                      type="button"
-                      className="ma-rule-icon ma-rule-delete"
-                      title={zh ? '删除自动化' : 'Delete automation'}
-                      aria-label={zh ? `删除自动化 ${index + 1}` : `Delete automation ${index + 1}`}
-                      onClick={() => setConfirmId(rule.id)}
+                    <ConfirmPopconfirm
+                      title={zh ? `删除自动化 ${index + 1}${headingName ? `「${headingName}」` : ''}？` : `Delete automation ${index + 1}${headingName ? ` “${headingName}”` : ''}?`}
+                      description={zh ? '删除后这条自动化规则会从列表移除。' : 'This automation rule will be removed from the list.'}
+                      okText={zh ? '删除' : 'Delete'}
+                      cancelText={zh ? '取消' : 'Cancel'}
+                      onConfirm={() => removeRule(rule.id)}
                     >
-                      <TrashIcon aria-hidden="true" />
-                    </Button>
+                      <Button unstyled type="button" className="ma-rule-icon ma-rule-delete" title={zh ? '删除自动化' : 'Delete automation'} aria-label={zh ? `删除自动化 ${index + 1}` : `Delete automation ${index + 1}`}>
+                        <TrashIcon aria-hidden="true" />
+                      </Button>
+                    </ConfirmPopconfirm>
                   </div>
                 </div>
-                {confirmId === rule.id && (
-                  <div className="ma-rule-confirm" role="group" aria-label={zh ? `确认删除自动化 ${index + 1}` : `Confirm deleting automation ${index + 1}`}>
-                    <span>{zh ? `删除自动化 ${index + 1}${headingName ? `「${headingName}」` : ''}？` : `Delete automation ${index + 1}${headingName ? ` “${headingName}”` : ''}?`}</span>
-                    <div className="ma-rule-confirm-actions">
-                      <Button type="button" size="compact" variant="danger" onClick={() => removeRule(rule.id)}>
-                        {zh ? '删除' : 'Delete'}
-                      </Button>
-                      <Button type="button" size="compact" onClick={() => setConfirmId(null)}>
-                        {zh ? '取消' : 'Cancel'}
-                      </Button>
-                    </div>
-                  </div>
-                )}
               </div>
             );
           })}
