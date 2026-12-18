@@ -62,7 +62,12 @@ export async function resolveComputerNativeBuildInputs(desktopRoot, cacheRoot = 
   /** 工具链摘要与 CI 的操作系统、SDK 和编译器实际身份绑定。 */
   const toolchain = await Promise.all([
     ...(process.platform === 'darwin'
-      ? [executeFile('/usr/bin/sw_vers', ['-productVersion']), executeFile('/usr/bin/xcrun', ['--show-sdk-build-version']), executeFile('/usr/bin/xcrun', ['clang', '--version'])]
+      ? [
+          executeFile('/usr/bin/sw_vers', ['-productVersion']),
+          // 与其他原生助手使用相同的 macOS SDK，避免默认探测误用独立命令行工具的 SDK。
+          executeFile('/usr/bin/xcrun', ['--sdk', 'macosx', '--show-sdk-build-version']),
+          executeFile('/usr/bin/xcrun', ['--sdk', 'macosx', 'clang', '--version']),
+        ]
       : [executeFile('cmd.exe', ['/d', '/c', 'ver'])]),
     executeFile(process.env.RUSTC || 'rustc', ['-vV']),
     executeFile('cargo', ['-V']),
