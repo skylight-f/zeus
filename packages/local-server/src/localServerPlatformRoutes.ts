@@ -975,7 +975,8 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     const items = capabilities.models
       .filter((model) => model.available !== false)
       .map((model) => ({
-        id: model.id,
+        // Codex 目录 ID 由 app-server 提供，提交生成沿用带来源的模型引用。
+        id: model.sourceId === 'codex' ? modelRef('codex', model.model) : model.id,
         model: model.model,
         label: `${model.sourceName} · ${model.displayName || model.model}`,
         sourceId: model.sourceId,
