@@ -1134,15 +1134,64 @@
   align-items: flex-start;
   gap: 8px;
   max-width: min(84%, calc(100% - 88px));
-  margin: 2px 0 6px;
   min-width: 0;
+  margin: 4px 0 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--ma-line);
+  border-radius: 8px;
+  background: var(--ma-soft);
+  color: var(--ma-muted);
+  font-size: 12px;
+  line-height: 1.55;
 }
-.ma-message-analysis > small {
+.ma-message-analysis[data-need='todo'] {
+  border-color: color-mix(in srgb, var(--astra-accent) 30%, var(--ma-line));
+  background: color-mix(in srgb, var(--astra-accent) 6%, var(--ma-soft));
+  color: var(--astra-product-text);
+}
+.ma-analysis-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--astra-product-text) 7%, transparent);
+  color: var(--ma-muted);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.75;
+  white-space: nowrap;
+}
+.ma-message-analysis[data-need='todo'] .ma-analysis-status {
+  background: color-mix(in srgb, var(--astra-accent) 15%, transparent);
+  color: var(--astra-accent);
+}
+.ma-message-analysis[data-need='todo'] .ma-analysis-status::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: currentColor;
+}
+.ma-analysis-intent {
   flex: 1;
   min-width: 0;
-  color: var(--ma-muted);
+  overflow-wrap: anywhere;
 }
-.ma-message-analysis[data-need='todo'] > small {
+.ma-message-analysis .ma-priority-toggle {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 5px;
+  color: var(--ma-muted);
+  white-space: nowrap;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+.ma-message-analysis .ma-priority-toggle:hover {
+  text-decoration: none;
+  background: color-mix(in srgb, var(--astra-accent) 10%, transparent);
   color: var(--astra-accent);
 }
 .ma-message-actions {

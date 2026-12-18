@@ -2923,7 +2923,6 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
 
   /** 会话图片使用弹窗，其余资源进入右侧；显式的系统和编辑器操作按用户选择执行。 */
   async function openConversationResource(resource: ConversationResource, target: ConversationOpenTarget, location?: ConversationFileLocation): Promise<void> {
-    if (target === 'preferred') target = defaultOpenTarget(resource);
     if (resource.kind !== 'website' && target === 'zeus_source') {
       /** 代码和文本保留行评论，其他格式交给通用文件预览。 */
       const path = resource.kind === 'file' ? resource.projectRelativePath : resource.displayName;

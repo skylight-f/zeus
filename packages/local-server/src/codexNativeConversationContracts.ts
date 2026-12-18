@@ -275,6 +275,7 @@ export interface NativeSessionCommandInput<T> {
   invoke(traceIdentity: string | null): Promise<T>;
 
   recoverAccepted?(nativeSessionId: string): Promise<T>;
+  isExplicitRejection?(error: unknown): boolean;
 
   mutateBusinessState?(result: T): void;
 }
@@ -567,6 +568,8 @@ export interface DeleteConversationInput {
   conversationId: string;
   /** 第一次实际外部动作前记录父命令写出标记。 */
   beforeExternalWrite?: () => void;
+  /** 本次用户删除命令身份；用于区分新一次重试与同一次命令恢复。 */
+  operationIdentity?: string;
 }
 
 export interface InterruptNativeTurnInput {

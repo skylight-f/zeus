@@ -460,7 +460,6 @@ export function createPiSdkRuntimeDriver(options: CreatePiSdkRuntimeDriverOption
         compaction: compactionSettingsForModel(model),
         defaultProjectTrust: 'never',
         enableAnalytics: false,
-        enableInstallTelemetry: false,
         // 本次升级不启用额外的后台保温请求，费用与请求接纳仍由 Astra 管理。
         cacheWarming: 'off',
       },

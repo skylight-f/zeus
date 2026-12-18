@@ -161,8 +161,8 @@ export function BranchSwitcher(props: {
   const matchingRepositories = normalizedQuery
     ? props.repositories.filter((repository) => `${repository.name}/${repository.relativePath}`.toLocaleLowerCase().includes(normalizedQuery) || repositoryHasMatchingReference(repository, normalizedQuery))
     : props.repositories;
-  /** 全部仓库范围显示共同分支，选定单仓后显示该仓引用。 */
-  const visibleRepositories = normalizedQuery ? matchingRepositories : props.selectedRepository ? [props.selectedRepository] : sourceMode ? [] : props.repositories.slice(0, 1);
+  /** 级联模式下仓库列表只负责展开子菜单，选中仓库的分支在子菜单里展示。 */
+  const visibleRepositories = normalizedQuery ? matchingRepositories : props.cascadeRepositories ? [] : props.selectedRepository ? [props.selectedRepository] : sourceMode ? [] : props.repositories.slice(0, 1);
   /** Git 的签出范围区分登记的子模块与普通嵌套仓库。 */
   const checkoutRepositories = useMemo(() => branchSwitchRepositories(props.repositories), [props.repositories]);
   /** 批量签出按父子关系收敛范围；工作树来源仍保留逐仓选择。 */
@@ -592,7 +592,7 @@ export function BranchSwitcher(props: {
             <MenuSurface
               key={referenceMenu.row.id}
               id={submenuId}
-              className="project-git-branch-context-menu"
+              className="astra-context-menu project-git-branch-context-menu"
               submenuAnchor={referenceMenu}
               toggleAnchor={referenceMenu.repository === null ? referenceMenu.row : undefined}
               onClose={() => setReferenceMenu(null)}

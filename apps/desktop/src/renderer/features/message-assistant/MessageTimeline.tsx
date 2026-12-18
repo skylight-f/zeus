@@ -283,8 +283,7 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
                 {selected && <input type="checkbox" checked={selected.has(entry.sequence)} disabled={preparing} aria-label={(zh ? '选择消息 ' : 'Select message ') + entry.text.slice(0, 60)} onChange={() => toggle(entry.sequence)} />}
                 <div className="ma-row ma-message-meta">
                   <small>
-                    {entry.delivery ? (zh ? '我' : 'Me') : entry.sender}
-                    {entry.group && ' · ' + entry.group} · <time>{new Date(entry.createdAt).toLocaleString(zh ? 'zh-CN' : 'en-GB', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time>
+                    {entry.delivery ? (zh ? '我' : 'Me') : entry.sender} · <time>{new Date(entry.createdAt).toLocaleString(zh ? 'zh-CN' : 'en-GB', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time>
                     {entry.delivery && ' · ' + deliveryLabels[entry.delivery]}
                   </small>
                 </div>
@@ -344,10 +343,8 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
                     ))}
                 {!selected && !entry.delivery && entry.analysis && (
                   <div className="ma-message-analysis" data-need={entry.analysis.priority !== 'ignore' ? 'todo' : 'none'}>
-                    <small>
-                      {entry.analysis.priority !== 'ignore' ? (zh ? '需处理 · ' : 'To do · ') : zh ? '无需处理 · ' : 'No action · '}
-                      {entry.analysis.intent}
-                    </small>
+                    <span className="ma-analysis-status">{entry.analysis.priority !== 'ignore' ? (zh ? '需处理' : 'To do') : zh ? '无需处理' : 'No action'}</span>
+                    <span className="ma-analysis-intent">{entry.analysis.intent}</span>
                     <Button
                       unstyled
                       type="button"

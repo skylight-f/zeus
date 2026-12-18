@@ -321,12 +321,12 @@ export function createCodexRuntimeGenerationManager(
     return { lease: await acquireRuntimeForThread(officialHistory?.ownsThread(threadId)), needsResume: true };
   }
 
-  function withThreadOwner<T>(threadId: string, cwd: string | undefined, operation: (entry: RuntimeEntry) => Promise<T>): Promise<T> {
+  function withThreadOwner<T>(threadId: string, cwd: string | undefined, operation: (entry: RuntimeEntry) => Promise<T>, options: { resume?: boolean } = {}): Promise<T> {
     return serializeThreadHandoff(threadId, async () => {
       const acquired = await acquireThreadLease(threadId);
       const { entry } = acquired.lease;
       try {
-        if (acquired.needsResume) {
+        if (acquired.needsResume && options.resume !== false) {
           await entry.manager.resumeThread({
             threadId,
             ...(cwd ? { cwd } : {}),
@@ -717,11 +717,17 @@ export function createCodexRuntimeGenerationManager(
       });
     },
     async archiveThread(input) {
-      await withThreadOwner(input.threadId, undefined, async (entry) => {
-        await entry.manager.archiveThread(input);
-        if (entriesByThread.get(input.threadId) === entry) entriesByThread.delete(input.threadId);
-        entry.threads.delete(input.threadId);
-      });
+      // 归档未加载线程无需先恢复；恢复会重新取得 writer 锁，反而被其他连接占用时阻断归档。
+      await withThreadOwner(
+        input.threadId,
+        undefined,
+        async (entry) => {
+          await entry.manager.archiveThread(input);
+          if (entriesByThread.get(input.threadId) === entry) entriesByThread.delete(input.threadId);
+          entry.threads.delete(input.threadId);
+        },
+        { resume: false },
+      );
     },
     async unarchiveThread(input) {
       const active = await routeThread(input.threadId);
@@ -733,12 +739,18 @@ export function createCodexRuntimeGenerationManager(
       return thread;
     },
     async deleteThread(input) {
-      await withThreadOwner(input.threadId, undefined, async (entry) => {
-        if (!entry.manager.deleteThread) throw managerError('ASTRA_CODEX_UNSUPPORTED_METHOD', '当前 Codex 连接不支持删除线程。');
-        await entry.manager.deleteThread(input);
-        if (entriesByThread.get(input.threadId) === entry) entriesByThread.delete(input.threadId);
-        entry.threads.delete(input.threadId);
-      });
+      // 删除未加载线程无需先恢复；恢复写入者锁会在原客户端仍占用线程时把删除挡死。
+      await withThreadOwner(
+        input.threadId,
+        undefined,
+        async (entry) => {
+          if (!entry.manager.deleteThread) throw managerError('ASTRA_CODEX_UNSUPPORTED_METHOD', '当前 Codex 连接不支持删除线程。');
+          await entry.manager.deleteThread(input);
+          if (entriesByThread.get(input.threadId) === entry) entriesByThread.delete(input.threadId);
+          entry.threads.delete(input.threadId);
+        },
+        { resume: false },
+      );
     },
     async readThread(input) {
       return (await routeThread(input.threadId)).manager.readThread(input);

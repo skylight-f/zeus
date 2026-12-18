@@ -166,9 +166,13 @@ export function splitProjectsFor(item: ScheduleItem, data: ScheduleData): string
   if (configured.length > 0) return [...new Set(configured)];
   return item.codeProject ? [item.codeProject] : [];
 }
-/** 从不含工时的占位工作移除后保留真实投入，避免拆分编辑丢掉已记录工时。 */
+/** 不含工时的占位工作移除后，只保留真实投入，避免拆分编辑丢掉已记录工时。 */
 function isPlaceholderWork(work: Work): boolean {
   return !work.project && work.start == null && Object.keys(work.hours).length === 0;
+}
+/** 已安排日期或工时的项目仍属于真实投入，取消勾选时不能直接移除。 */
+function hasPlannedWork(work: Work): boolean {
+  return work.start != null || Object.keys(work.hours).length > 0;
 }
 /** 按勾选项目更新排期拆分，保留已有工时并禁止移除已安排投入的项目。 */
 export function updateScheduleItemProjects(data: ScheduleData, item: ScheduleItem, projectIds: readonly string[]): ScheduleData | null {
@@ -189,7 +193,7 @@ export function updateScheduleItemProjects(data: ScheduleData, item: ScheduleIte
   }
   if (active && !activeUsed) next.push(active);
   for (const entry of work) {
-    if (entry.project && !target.includes(entry.project) && !isPlaceholderWork(entry)) next.push(entry);
+    if (entry.project && !target.includes(entry.project) && hasPlannedWork(entry)) next.push(entry);
   }
   if (next.length === 0) next.push({ project: '', hours: {} });
   const unchanged = next.length === work.length && next.every((entry, index) => entry === work[index]);

@@ -951,11 +951,11 @@ function focusAdjacentDocumentControl(trigger: HTMLButtonElement | null, backwar
   controls[(currentIndex + offset + controls.length) % controls.length]?.focus();
 }
 
-/** 会话文件交由统一入口选择预览容器，网页进入内置浏览器；邮件链接交给邮件应用。 */
+/** 会话文件交由统一入口选择预览容器；网页和本地 HTML 由主进程按浏览器设置解析 `preferred`，邮件链接交给邮件应用。 */
 export function defaultOpenTarget(resource: ConversationResource): ConversationOpenTarget {
-  if (resource.kind === 'website') return resource.url.startsWith('mailto:') ? 'system_default' : 'zeus_browser';
+  if (resource.kind === 'website') return resource.url.startsWith('mailto:') ? 'system_default' : 'preferred';
   if (resource.kind === 'file' && resource.externalReference) return 'system_default';
-  return resource.iconKind === 'html' ? 'zeus_browser' : 'zeus_source';
+  return resource.iconKind === 'html' ? 'preferred' : 'zeus_source';
 }
 
 export function isImageResource(resource: ConversationResource): boolean {

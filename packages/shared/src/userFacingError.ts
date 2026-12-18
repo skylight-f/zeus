@@ -74,7 +74,7 @@ const explanations: ReadonlyArray<readonly [codes: readonly string[], explanatio
   [['ASTRA_NATIVE_SUBMISSION_NOT_DISPATCHED'], ['这条消息尚未发送给 AI。', 'This message has not been sent to the AI.']],
   [
     ['ASTRA_CODEX_THREAD_WRITER_BUSY'],
-    ['Codex 会话仍被另一个连接占用。请在原客户端关闭该会话后，重试这条消息。', 'Another connection is using this Codex conversation. Close the conversation in the original client, then retry this message.', 'retry'],
+    ['Codex 会话仍被另一个连接占用。请在原客户端关闭该会话后，再重试当前操作。', 'Another connection is using this Codex conversation. Close the conversation in the original client, then retry the current action.', 'retry'],
   ],
   // 响应解析失败不能证明发送失败，操作入口必须引导核对结果。
   [['ASTRA_CODEX_RPC_PROTOCOL_ERROR'], ['Codex 的响应无法读取，暂时无法确认发送结果。请先检查会话状态。', 'The Codex response could not be read, so delivery is unconfirmed. Check the conversation status first.', 'check']],

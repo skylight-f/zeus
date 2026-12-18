@@ -73,6 +73,7 @@ import {
   isInsideRoot,
   isProviderThreadAlreadyAvailableError,
   isProviderThreadArchivedError,
+  isProviderThreadLifecycleExplicitRejection,
   isProviderThreadMissingError,
   isProviderTurnAlreadyEndedSteerError,
   isRecord,
@@ -2082,6 +2083,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
         threadId: providerThreadId,
         commandKey: `archive:${providerThreadId}:${conversation.stageUpdatedAt}`,
         requestIdentity: { threadId: providerThreadId },
+        isExplicitRejection: isProviderThreadLifecycleExplicitRejection,
         invoke: (traceIdentity) => {
           input.beforeExternalWrite?.();
           return options.manager.archiveThread({ threadId: providerThreadId, traceIdentity });
@@ -2166,8 +2168,9 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       operation: 'thread_delete',
       conversationId: conversation.id,
       threadId: providerThreadId,
-      commandKey: `delete:${providerThreadId}:${conversation.stageUpdatedAt}`,
+      commandKey: `delete:${providerThreadId}:${conversation.stageUpdatedAt}${input.operationIdentity ? `:${input.operationIdentity}` : ''}`,
       requestIdentity: { threadId: providerThreadId },
+      isExplicitRejection: isProviderThreadLifecycleExplicitRejection,
       invoke: async (traceIdentity) => {
         input.beforeExternalWrite?.();
         if (!options.manager.deleteThread) throw coordinatorError('ASTRA_CODEX_UNSUPPORTED_METHOD', '当前 Codex 连接不支持删除线程，请升级 Codex 后重试。');
@@ -2299,6 +2302,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
           threadId: providerThreadId,
           commandKey: `unarchive:${providerThreadId}:${conversation.stageUpdatedAt}`,
           requestIdentity: { threadId: providerThreadId },
+          isExplicitRejection: isProviderThreadLifecycleExplicitRejection,
           invoke: (traceIdentity) => options.manager.unarchiveThread({ threadId: providerThreadId, traceIdentity }),
         });
       } catch (error) {

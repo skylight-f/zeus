@@ -1427,11 +1427,15 @@ export function createConversationApplicationOperations(dependencies: Conversati
   }
 
   /** 删除前直接删除 Provider 线程（不归档、不降级）；本地记录由路由在资源清理完成后删除。 */
-  async function deleteNativeConversationForDeletion(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void> {
+  async function deleteNativeConversationForDeletion(conversation: AstraConversationRecord, beforeExternalWrite?: () => void, operationIdentity?: string): Promise<void> {
     if (isManagedAgentKind(conversation.agentKind)) {
       await sdkCoordinator(conversation.agentKind).archiveConversation({ conversationId: conversation.id, beforeExternalWrite });
     } else if (conversation.agentKind === null || conversation.agentKind === 'codex') {
-      await codexNativeCoordinator.deleteConversation({ conversationId: conversation.id, beforeExternalWrite });
+      await codexNativeCoordinator.deleteConversation({
+        conversationId: conversation.id,
+        beforeExternalWrite,
+        ...(operationIdentity ? { operationIdentity } : {}),
+      });
     }
     /** pi 与旧版只读会话没有独立的 Provider 线程删除入口，无需外部动作。 */
   }

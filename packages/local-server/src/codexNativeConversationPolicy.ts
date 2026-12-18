@@ -1285,9 +1285,19 @@ export function isProviderThreadAlreadyAvailableError(error: unknown): boolean {
   return /\bno archived rollout found for thread id\b/i.test(error instanceof Error ? error.message : String(error));
 }
 
-/** Provider 线程已不存在（含外部删除后的 "thread not loaded" 回包），删除命令按幂等成功处理。 */
+/**
+ * Provider 线程缺失（含外部删除后的 "thread not loaded" 与找不到 rollout 回包），
+ * 删除命令按幂等成功处理。
+ */
 export function isProviderThreadMissingError(error: unknown): boolean {
-  return /\bthread (is )?(not loaded|not found|missing)\b|\bno such thread\b/i.test(error instanceof Error ? error.message : String(error));
+  return /\bthread (is )?(not loaded|not found|missing)\b|\bno such thread\b|\bno rollout found for thread id\b/i.test(error instanceof Error ? error.message : String(error));
+}
+
+/** 线程生命周期命令被 Provider 明确拒绝：写入者占用或 JSON-RPC 直接拒绝，均未执行外部写入。 */
+export function isProviderThreadLifecycleExplicitRejection(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as { code?: unknown; dispatchDisposition?: unknown };
+  return candidate.code === 'ASTRA_CODEX_THREAD_WRITER_BUSY' || candidate.dispatchDisposition === 'runtime_rejected';
 }
 
 export function isProviderTurnAlreadyEndedSteerError(error: unknown): boolean {

@@ -59,29 +59,29 @@
     "release:distribution:prepare": "node scripts/prepare-distribution-release.mjs"
   },
   "dependencies": {
-    "@fastify/websocket": "^11.3.1",
-    "fastify": "^5.12.5",
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0",
-    "tsx": "^4.23.15",
-    "ws": "^8.22.0"
+    "@fastify/websocket": "^11.3.8",
+    "fastify": "^5.12.10",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.16",
+    "ws": "^8.23.3"
   },
   "devDependencies": {
+    "@astra/distribution": "workspace:*",
     "@eslint/js": "^9.39.5",
     "@types/node": "^24.19.0",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
-    "@vitejs/plugin-react": "^6.1.1",
-    "electron": "42.11.10",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "42.11.18",
     "electron-builder": "^26.15.3",
     "eslint": "^9.39.5",
     "globals": "14.0.0",
-    "prettier": "^3.9.9",
+    "prettier": "^3.10.3",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.71.0",
-    "vite": "^8.3.1",
-    "@astra/distribution": "workspace:*"
+    "typescript-eslint": "^8.76.0",
+    "vite": "^8.4.4"
   },
   "packageManager": "pnpm@10.31.0",
   "engines": {
@@ -101,7 +101,19 @@
     "overrides": {
       "esbuild": "0.28.1",
       "miniprogram-automator>jimp": "0.22.12",
-      "@jimp/core>file-type": "21.3.4"
+      "@jimp/core>file-type": "21.3.4",
+      "cross-spawn": "7.1.2",
+      "dompurify": "3.5.1",
+      "follow-redirects": "1.16.3",
+      "miniprogram-automator>ws": "6.2.8",
+      "ajv>fast-uri": "3.1.9",
+      "@fastify/ajv-compiler>fast-uri": "4.2.4",
+      "node-gyp>undici": "6.29.2",
+      "@electron/get>undici": "7.30.5",
+      "minimatch@^11.0.0": "11.0.18",
+      "semver@^5.7.2": "5.7.3",
+      "semver@^6.3.1": "6.3.2",
+      "semver@^7.0.0": "7.8.6"
     },
     "patchedDependencies": {
       "app-builder-lib@26.15.3": "patches/app-builder-lib@26.15.3.patch",

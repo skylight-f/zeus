@@ -133,8 +133,8 @@ export function registerConversationCommandRoutes(options: {
   archiveNativeConversation(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void>;
   /** Provider 归档前完成目录检查，归档确认后执行同一清理计划。 */
   prepareConversationArchive(conversation: AstraConversationRecord, confirmed: boolean): Promise<(beforeExternalWrite?: () => void) => Promise<void>>;
-  /** 删除前先归档 Provider 线程；本地记录由路由在资源清理完成后删除。 */
-  deleteNativeConversationForDeletion(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void>;
+  /** 删除前直接删除 Provider 线程；本地记录由路由在资源清理完成后删除。 */
+  deleteNativeConversationForDeletion(conversation: AstraConversationRecord, beforeExternalWrite?: () => void, operationIdentity?: string): Promise<void>;
   /** 会话本地存储清理：删除前收集计划，DB 删除后尽力删除文件。 */
   diskCleanup: {
     plan(input: { conversation: AstraConversationRecord }): ConversationDiskPurgePlan;
@@ -535,7 +535,7 @@ export function registerConversationCommandRoutes(options: {
         invoke: async (beforeExternalWrite) => {
           const current = requireConversation(request.params);
           /** 先归档 Provider、清理工作树和待发消息，全部成功后才删除本地记录。 */
-          await options.deleteNativeConversationForDeletion(current, beforeExternalWrite);
+          await options.deleteNativeConversationForDeletion(current, beforeExternalWrite, parsed.operationIdentity);
           await cleanup?.(beforeExternalWrite);
           options.conversations.deleteConversation(current.id);
           /** 磁盘清理尽力而为：失败只写入审计，不撤销已完成的会话删除。 */
@@ -640,15 +640,9 @@ export function registerConversationCommandRoutes(options: {
   }
 
   function isConversationLifecycleExplicitRejection(error: unknown): boolean {
-    return (
-      Boolean(error) &&
-      typeof error === 'object' &&
-      (
-        error as {
-          code?: unknown;
-        }
-      ).code === 'ASTRA_NATIVE_CONVERSATION_IN_PROGRESS'
-    );
+    if (!error || typeof error !== 'object') return false;
+    const candidate = error as { code?: unknown; dispatchDisposition?: unknown };
+    return candidate.code === 'ASTRA_NATIVE_CONVERSATION_IN_PROGRESS' || candidate.code === 'ASTRA_CODEX_THREAD_WRITER_BUSY' || candidate.dispatchDisposition === 'runtime_rejected';
   }
 
   function parseCommand<TInput extends object>(request: FastifyRequest<{ Params: ConversationParams; Body: ConversationMutationRequest<TInput> }>, commandType: (typeof conversationCommandTypes)[keyof typeof conversationCommandTypes]) {

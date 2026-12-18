@@ -1845,11 +1845,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
           // 等待明确回包；宿主交接时由调用方 signal 结束本地等待。
           { timeoutMs: null, ...(input.signal ? { signal: input.signal } : {}) },
         ).catch((error: unknown) => {
-          if (error instanceof Error && error.message === `thread ${input.threadId} already has an active writer`) {
-            // 恢复被拒绝发生在 turn/start 之前，保留原消息供用户在写入者释放后继续。
-            throw Object.assign(new Error(error.message, { cause: error }), { code: 'ASTRA_CODEX_THREAD_WRITER_BUSY' });
-          }
-          throw error;
+          throw providerThreadWriterBusyError(error, input.threadId) ?? error;
         }),
       );
       const thread = parseThread(response.thread);
@@ -1860,7 +1856,11 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
     },
     async archiveThread(input) {
       const capabilities = await awaitCapabilities();
-      await rpc(capabilities.generationId, 'thread/archive', { threadId: input.threadId }, { traceIdentity: input.traceIdentity });
+      try {
+        await rpc(capabilities.generationId, 'thread/archive', { threadId: input.threadId }, { traceIdentity: input.traceIdentity });
+      } catch (error) {
+        throw providerThreadWriterBusyError(error, input.threadId) ?? error;
+      }
       threadModels.delete(input.threadId);
       threadCapacities.delete(input.threadId);
     },
@@ -1871,7 +1871,11 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
     },
     async deleteThread(input) {
       const capabilities = await awaitCapabilities();
-      await rpc(capabilities.generationId, 'thread/delete', { threadId: input.threadId }, { traceIdentity: input.traceIdentity });
+      try {
+        await rpc(capabilities.generationId, 'thread/delete', { threadId: input.threadId }, { traceIdentity: input.traceIdentity });
+      } catch (error) {
+        throw providerThreadWriterBusyError(error, input.threadId) ?? error;
+      }
       threadModels.delete(input.threadId);
       threadCapacities.delete(input.threadId);
     },
@@ -3213,6 +3217,14 @@ function summarizeStderr(value: string): string {
 
 function managerError(code: string, message: string): Error {
   return Object.assign(new Error(message), { code });
+}
+
+/** 线程写入者被其他连接占用时统一为明确错误，不能当作写出结果未知。 */
+function providerThreadWriterBusyError(error: unknown, threadId: string): Error | null {
+  if (error instanceof Error && error.message === `thread ${threadId} already has an active writer`) {
+    return Object.assign(new Error(error.message, { cause: error }), { code: 'ASTRA_CODEX_THREAD_WRITER_BUSY' });
+  }
+  return null;
 }
 
 function isCodexRpcTimeout(error: unknown): boolean {
