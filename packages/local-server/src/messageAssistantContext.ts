@@ -150,5 +150,13 @@ export function createMessageContext(db: AstraDatabase, store: MessageAssistantS
     signal.throwIfAborted();
     return context;
   }
-  return { libraries, retrieve };
+  function lookup(libraryId: string, query: string) {
+    const words = keywords(query);
+    if (!words.length || !libraries().some((library) => library.id === libraryId)) return '';
+    return knowledge
+      .search(libraryId, words.join(' '), 3)
+      .map((hit) => safe(hit.title + '：' + hit.excerpt.slice(0, 650)))
+      .join('\n');
+  }
+  return { libraries, retrieve, lookup };
 }

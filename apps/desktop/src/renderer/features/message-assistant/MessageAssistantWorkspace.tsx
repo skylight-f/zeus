@@ -422,6 +422,7 @@ export function MessageAssistantWorkspace({ zh, client, appearance, projects, in
       )}
       {settings && (
         <MessageAssistantSettings
+          libraries={data?.libraries ?? []}
           zh={zh}
           client={client}
           first={settings}

@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { processingFields, type ExtractedValues, type MessageProcessingStep } from '@astra/shared';
 import type { MessageAiSettings, MessageAutoReplyRule, MessageAutoReplySettings, MessageEntry, MessageReplyRuleAction, MessageTableFieldMapping, MessageTableRuleAction } from '@astra/shared';
 import type { AstraDatabase, MessageAssistantStore } from '@astra/storage';
-import { silent } from './messageAssistantAnalysis.js';
+import { ExtractionError, silent } from './messageAssistantAnalysis.js';
 
 interface IncomingMessage {
+  createdAt: number;
   sequence: number;
   text: string;
   sender: string;
@@ -169,8 +171,9 @@ export function createMessageAutoReply(options: {
   profile(): string;
   settings(): MessageAutoReplySettings;
   ai(): MessageAiSettings;
-  matchIntent(prefs: MessageAiSettings, rule: MessageAutoReplyRule, entries: readonly MessageEntry[], signal: AbortSignal): Promise<boolean>;
-  matchTableIntent(prefs: MessageAiSettings, rule: MessageAutoReplyRule, entries: readonly MessageEntry[], sender: string, signal: AbortSignal): Promise<{ matched: boolean; reason: string; values: Record<string, unknown> }>;
+  matchIntents(rules: MessageAutoReplyRule[], entries: readonly MessageEntry[], sender: string, signal: AbortSignal): Promise<{ rule: MessageAutoReplyRule; values: Record<string, unknown>; reason: string } | null>;
+  processText(step: MessageProcessingStep, input: string, signal: AbortSignal, createdAt: number): Promise<string | ExtractedValues>;
+  lookup(libraryId: string, query: string): string;
   writeTable(input: { profile: string; baseId: string; tableId: string; fields: { fieldId: string; type: string }[]; cells: Record<string, unknown>; clientToken: string }): Promise<TableWriteOutcome>;
   reconcileTable(input: { profile: string; baseId: string; tableId: string; clientToken: string }): Promise<{ status: 'succeeded' | 'pending' | 'failed'; recordId?: string; result?: string; error?: string }>;
   cancel(id: string): void;
@@ -180,7 +183,7 @@ export function createMessageAutoReply(options: {
   const tasks = new Map<string, AbortController>();
   function incoming(profile: string, id: string) {
     return options.db.get<IncomingMessage>(
-      `SELECT e.sequence,e.body AS text,e.sender,e.kind,e.sender_id AS senderId,e.conversation_id AS conversationId
+      `SELECT e.sequence,e.created_at AS createdAt,e.body AS text,e.sender,e.kind,e.sender_id AS senderId,e.conversation_id AS conversationId
        FROM message_assistant_threads t JOIN message_assistant_entries e ON e.sequence=t.latest
        WHERE t.profile=? AND t.id=? AND t.origin='dingtalk' AND e.reply_to IS NULL AND e.original_id IS NOT NULL AND e.sender_id IS NOT NULL
        AND NOT EXISTS (SELECT 1 FROM message_assistant_entries r JOIN message_assistant_deliveries d ON d.sequence=r.sequence WHERE r.reply_to=e.sequence)`,
@@ -199,7 +202,7 @@ export function createMessageAutoReply(options: {
       .slice(-6);
   }
   async function executeReply(config: MessageAutoReplySettings, profile: string, id: string, item: IncomingMessage, rule: MessageAutoReplyRule, action: MessageReplyRuleAction) {
-    const body = action.reply.replaceAll('{sender}', item.sender).trim();
+    const body = action.reply.trim();
     if (!body) return false;
     if (options.store.findAutomation(item.sequence, rule.id, action.id)) return true;
     const requestId = randomUUID();
@@ -342,7 +345,49 @@ export function createMessageAutoReply(options: {
     }
     return ok;
   }
-  /** 按规则顺序评估最新来信；关键词规则同步命中，AI 规则先分析意图再决定是否执行动作。 */
+  async function prepareActions(rule: MessageAutoReplyRule, item: IncomingMessage, signal: AbortSignal) {
+    const vars = new Map([
+      ['消息内容', item.text],
+      ['发送人', item.sender],
+    ]);
+    function render(template: string, reply = false) {
+      return template.replace(/\{\{([^{}]+)\}\}|\{sender\}/g, (token, key: string) => (key ? (rule.steps ? (vars.get(key) ?? token) : token) : reply ? item.sender : token));
+    }
+    for (const step of rule.steps ?? []) {
+      signal.throwIfAborted();
+      try {
+        const input = render(step.input).trim();
+        if (!input || input.length > 32000) throw new Error();
+        const output = step.type === 'knowledge' ? options.lookup(step.libraryId, input) : await options.processText(step, input, AbortSignal.any([signal, AbortSignal.timeout(45000)]), item.createdAt);
+        const value = typeof output === 'string' ? output : JSON.stringify(output);
+        if (!value.trim() || value.length > 16000) throw new Error();
+        vars.set(step.name, value);
+        if (typeof output !== 'string') for (const [key, field] of Object.entries(output)) vars.set(step.name + '.' + key, String(field));
+      } catch (error) {
+        signal.throwIfAborted();
+        if (step.failure === 'stop') throw new Error(error instanceof ExtractionError ? step.name + ' · ' + error.message : step.name);
+        const fallback = step.failure === 'default' ? step.fallback : '';
+        vars.set(step.name, fallback);
+        for (const field of processingFields(step)) vars.set(step.name + '.' + field, fallback);
+      }
+    }
+    return rule.actions.map((action) => {
+      if (action.type === 'reply') {
+        const reply = render(action.reply, true);
+        if (!reply.trim() || reply.length > 4000) throw new Error('回复内容为空或超过 4000 字');
+        return { ...action, reply };
+      }
+      const fields = action.fields.map((field) => {
+        if (field.source !== 'fixed') return field;
+        const value = render(field.value ?? '');
+        if (value.length > 16000) throw new Error('表格内容超过 16000 字');
+        return { ...field, value };
+      });
+      return { ...action, fields };
+    });
+  }
+
+  /** 只合并首条本地命中之前的候选意图，保留列表优先级。 */
   async function evaluate(profile: string, id: string) {
     const config = options.settings();
     if (!config.enabled || !options.active() || profile !== options.profile()) return false;
@@ -354,46 +399,57 @@ export function createMessageAutoReply(options: {
     const controller = new AbortController();
     tasks.set(id, controller);
     try {
+      const candidates: MessageAutoReplyRule[] = [];
+      let local: MessageAutoReplyRule | undefined;
       for (const rule of config.rules) {
-        if (!scopeMatches(rule, item.kind, item.senderId) || !timeRangeMatches(rule)) continue;
-        // 冷却按每条自动化单独计时：未单独设置时沿用全局会话冷却。
-        if (cooling(id, rule.id, rule.cooldownSeconds ?? config.cooldownSeconds)) continue;
-        let extracted: Record<string, unknown> = {};
-        let reason = '';
-        if (rule.match === 'ai') {
-          const entries = intentEntries(profile, id, item);
-          const hasTableActions = (rule.actions ?? []).some((action) => action.type === 'table-record');
-          let matched = false;
-          try {
-            if (hasTableActions) {
-              const result = await options.matchTableIntent(options.ai(), rule, entries, item.sender, AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]));
-              matched = result.matched;
-              extracted = result.values;
-              reason = result.reason;
-            } else {
-              matched = await options.matchIntent(options.ai(), rule, entries, AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]));
-            }
-          } catch {
-            matched = false;
-          }
-          // 更新的来信已接管本会话，交给新一轮评估处理，避免重复触发自动分析。
-          if (controller.signal.aborted) return true;
-          if (!matched) continue;
-          if (!options.active() || profile !== options.profile()) return false;
-          const latestConfig = options.settings();
-          if (!latestConfig.enabled || (latestConfig.respectQuiet && silent(options.ai()))) return false;
-          const latestRule = latestConfig.rules.find((candidate) => candidate.id === rule.id);
-          if (!latestRule || JSON.stringify(latestRule) !== JSON.stringify(rule) || !timeRangeMatches(latestRule)) return false;
-          if (cooling(id, latestRule.id, latestRule.cooldownSeconds ?? latestConfig.cooldownSeconds)) return false;
-          const latestItem = incoming(profile, id);
-          if (!latestItem || latestItem.sequence !== item.sequence) return true;
-          return executeRule(latestConfig, profile, id, item, latestRule, extracted, reason);
+        if (!scopeMatches(rule, item.kind, item.senderId) || !timeRangeMatches(rule) || cooling(id, rule.id, rule.cooldownSeconds ?? config.cooldownSeconds)) continue;
+        if (rule.match === 'ai') candidates.push(rule);
+        else if (rule.match === 'any' || keywordMatches(rule, item.text)) {
+          local = rule;
+          break;
         }
-        if (rule.match === 'any') return executeRule(config, profile, id, item, rule, extracted, reason);
-        if (!keywordMatches(rule, item.text)) continue;
-        return executeRule(config, profile, id, item, rule, extracted, reason);
       }
-      return false;
+      const signal = controller.signal;
+      const match = candidates.length ? await options.matchIntents(candidates, intentEntries(profile, id, item), item.sender, AbortSignal.any([signal, AbortSignal.timeout(45000)])).catch(() => null) : null;
+      if (signal.aborted) return true;
+      const rule = match?.rule ?? local;
+      if (!rule) return false;
+      const current = () =>
+        !signal.aborted &&
+        options.active() &&
+        profile === options.profile() &&
+        config === options.settings() &&
+        !(config.respectQuiet && silent(options.ai())) &&
+        timeRangeMatches(rule) &&
+        !cooling(id, rule.id, rule.cooldownSeconds ?? config.cooldownSeconds) &&
+        incoming(profile, id)?.sequence === item.sequence;
+      if (!current()) return true;
+      let actions;
+      try {
+        actions = await prepareActions(rule, item, signal);
+      } catch (error) {
+        if (!current()) return true;
+        const action = rule.actions[0]!;
+        options.db.durableTransactionSync(() =>
+          options.store.createAutomation({
+            id: randomUUID(),
+            profile,
+            threadId: id,
+            sequence: item.sequence,
+            ruleId: rule.id,
+            ruleName: ruleLabel(rule),
+            actionId: action.id,
+            action: action.type === 'reply' ? 'reply' : 'table_record',
+            status: 'skipped',
+            payload: '',
+            error: '前置处理失败，已停止：' + (error instanceof Error ? error.message : '未知步骤'),
+          }),
+        );
+        options.changed();
+        return true;
+      }
+      if (!current()) return true;
+      return await executeRule(config, profile, id, item, { ...rule, actions }, match?.values ?? {}, match?.reason ?? '');
     } finally {
       if (tasks.get(id) === controller) tasks.delete(id);
     }

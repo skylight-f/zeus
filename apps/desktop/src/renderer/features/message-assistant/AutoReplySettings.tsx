@@ -1,3 +1,5 @@
+import { automationNeedsModel } from '@astra/shared';
+import type { Libraries } from './ProcessingSteps.js';
 import { useState } from 'react';
 import type { MessageAutoReplyRule, MessageAutoReplySettings, MessageReplyRuleAction, MessageTableRuleAction } from '@astra/shared';
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight';
@@ -10,7 +12,7 @@ import { AutomationRuleEditor, automationRuleErrors, cooldownSummaryText, cooldo
 import { AutomationHistoryDialog } from './AutomationHistoryDialog.js';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
 
-type TableClient = Pick<MessageAssistantApiClient, 'searchMessageAutoReplyBases' | 'loadMessageAutoReplyTables' | 'loadMessageAutomationRecords'> | null;
+type TableClient = Pick<MessageAssistantApiClient, 'searchMessageAutoReplyBases' | 'loadMessageAutoReplyTables' | 'previewExtraction' | 'loadMessageAutomationRecords'> | null;
 
 function cleanedKeywords(rule: MessageAutoReplyRule) {
   return rule.keywords.map((keyword) => keyword.trim()).filter(Boolean);
@@ -44,6 +46,7 @@ function normalizedRule(rule: MessageAutoReplyRule): MessageAutoReplyRule {
 }
 
 export function AutoReplySettings({
+  libraries,
   zh,
   client,
   value,
@@ -51,6 +54,7 @@ export function AutoReplySettings({
   onConfigureModel,
   onChange,
 }: {
+  libraries: Libraries;
   zh: boolean;
   client: TableClient;
   value: MessageAutoReplySettings;
@@ -111,7 +115,7 @@ export function AutoReplySettings({
   }
   function addRule() {
     setEditor({
-      rule: { id: crypto.randomUUID(), enabled: true, name: '', keywords: [], intent: '', match: 'contains', mode: 'any', scope: 'all', actions: [] },
+      rule: { id: crypto.randomUUID(), enabled: true, name: '', keywords: [], intent: '', match: 'contains', steps: [], mode: 'any', scope: 'all', actions: [] },
       isNew: true,
     });
     setConfirmId(null);
@@ -129,7 +133,7 @@ export function AutoReplySettings({
     setEditor(null);
   }
   const invalidCount = value.rules.filter((rule) => automationRuleErrors(rule, zh).invalid).length;
-  const needsModel = value.rules.some((rule) => rule.match === 'ai' && rule.enabled) && !model.trim();
+  const needsModel = value.rules.some((rule) => automationNeedsModel(rule) && rule.enabled) && !model.trim();
   return (
     <>
       <p className="ma-hint">
@@ -208,12 +212,12 @@ export function AutoReplySettings({
       </div>
       <p className="ma-hint ma-auto-rules-hint">
         {zh
-          ? '每条自动化先设置触发条件，再主动添加一个或多个执行动作。按列表顺序匹配，命中第一条启用的自动化后停止；每封来信同一自动化最多执行一次。点击列表项打开弹窗配置，用上下箭头调整顺序。'
-          : 'Each automation has trigger conditions plus one or more actions you explicitly add. Automations are checked in order and the first enabled match wins; each incoming message runs an automation at most once. Click an item to configure it in a dialog.'}
+          ? '按列表顺序只执行第一条命中的规则。候选 AI 意图合并判断一次，命中后依次运行前置处理和动作。每个 AI 处理步骤会再调用一次模型。'
+          : 'Only the first matching rule runs. AI intents share one call. Each AI processing step makes one additional call before the actions run.'}
       </p>
       {needsModel && (
         <div className="ma-auto-model-warning" role="status">
-          <span>{zh ? 'AI 意图匹配和 AI 字段提取需要先在「分析与回复」选择全局默认模型。' : 'AI intent matching and field extraction need a default model in “Replies”.'}</span>
+          <span>{zh ? 'AI 匹配和 AI 前置处理需要先在「分析与回复」选择全局默认模型。' : 'AI matching and processing need a default model in “Replies”.'}</span>
           {onConfigureModel && (
             <Button type="button" size="compact" onClick={onConfigureModel}>
               {zh ? '去选择模型' : 'Choose model'}
@@ -343,7 +347,18 @@ export function AutoReplySettings({
         </div>
       )}
       {editor && (
-        <AutomationRuleEditor key={editor.rule.id} zh={zh} client={client} model={model} globalCooldownSeconds={value.cooldownSeconds} initial={editor.rule} isNew={editor.isNew} onCancel={() => setEditor(null)} onSave={saveRule} />
+        <AutomationRuleEditor
+          libraries={libraries}
+          key={editor.rule.id}
+          zh={zh}
+          client={client}
+          model={model}
+          globalCooldownSeconds={value.cooldownSeconds}
+          initial={editor.rule}
+          isNew={editor.isNew}
+          onCancel={() => setEditor(null)}
+          onSave={saveRule}
+        />
       )}
       {historyOpen && <AutomationHistoryDialog zh={zh} client={client} onClose={() => setHistoryOpen(false)} />}
     </>

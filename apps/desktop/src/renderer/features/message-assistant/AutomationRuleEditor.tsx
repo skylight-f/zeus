@@ -1,3 +1,7 @@
+import { validProcessing } from '@astra/shared';
+import { ProcessingSteps, ContentSource } from './ProcessingSteps.js';
+import { automationNeedsModel } from '@astra/shared';
+import type { Libraries } from './ProcessingSteps.js';
 import { useState } from 'react';
 import type { MessageAutoReplyRule, MessageRuleAction, MessageTableRecordAction, MessageTableRuleAction } from '@astra/shared';
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus';
@@ -6,7 +10,7 @@ import { FormDialog } from '../../ui/FormDialog.js';
 import { TableRecordConfig } from './TableRecordConfig.js';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
 
-type TableClient = Pick<MessageAssistantApiClient, 'searchMessageAutoReplyBases' | 'loadMessageAutoReplyTables'> | null;
+type TableClient = Pick<MessageAssistantApiClient, 'searchMessageAutoReplyBases' | 'loadMessageAutoReplyTables' | 'previewExtraction'> | null;
 type RuleField = 'keywords' | 'intent' | 'time' | 'cooldown';
 
 function cleanedKeywords(rule: MessageAutoReplyRule) {
@@ -104,7 +108,7 @@ export function automationRuleErrors(rule: MessageAutoReplyRule, zh: boolean) {
     error: action.type === 'reply' ? (action.reply.trim() ? '' : zh ? '请填写回复内容' : 'Enter a reply') : tableError(rule, action, zh),
   }));
   const actionsMissing = actions.length === 0 ? (zh ? '请至少添加一个执行动作' : 'Add at least one action') : '';
-  return { keyword, intent, time, cooldown, actions, actionsMissing, invalid: Boolean(keyword || intent || time || cooldown || actionsMissing || actions.some((action) => action.error)) };
+  return { keyword, intent, time, cooldown, actions, actionsMissing, invalid: Boolean(!validProcessing(rule) || keyword || intent || time || cooldown || actionsMissing || actions.some((action) => action.error)) };
 }
 
 function cloneRule(rule: MessageAutoReplyRule): MessageAutoReplyRule {
@@ -116,6 +120,7 @@ function cloneRule(rule: MessageAutoReplyRule): MessageAutoReplyRule {
 }
 
 export function AutomationRuleEditor({
+  libraries,
   zh,
   client,
   model,
@@ -125,6 +130,7 @@ export function AutomationRuleEditor({
   onCancel,
   onSave,
 }: {
+  libraries: Libraries;
   zh: boolean;
   client: TableClient;
   model: string;
@@ -213,6 +219,7 @@ export function AutomationRuleEditor({
   }
 
   const keywords = cleanedKeywords(rule);
+  const missingLibrary = rule.steps?.some((step) => step.type === 'knowledge' && !libraries.some((l) => l.id === step.libraryId));
   const isAi = rule.match === 'ai';
   const isAny = rule.match === 'any';
   const timeEnabled = rule.timeFrom !== undefined || rule.timeTo !== undefined;
@@ -227,16 +234,16 @@ export function AutomationRuleEditor({
     <FormDialog
       className="ma-dialog ma-rule-editor"
       title={isNew ? (zh ? '新建自动化' : 'New automation') : zh ? `编辑自动化${headingName ? ' · ' + headingName : ''}` : `Edit automation${headingName ? ' · ' + headingName : ''}`}
-      description={zh ? '配置触发条件和执行动作；确定后更新列表，最后点击「保存偏好」生效。' : 'Configure the trigger and actions. OK updates the list; save preferences to apply.'}
+      description={zh ? '先选哪些消息会触发，再设置处理步骤和执行动作。点「确定」后，记得「保存偏好」。' : 'Configure the trigger and actions. OK updates the list; save preferences to apply.'}
       zh={zh}
       busy={false}
       submitLabel={zh ? '确定' : 'OK'}
-      submitDisabled={errors.invalid}
+      submitDisabled={errors.invalid || missingLibrary}
       onClose={onCancel}
       onSubmit={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (errors.invalid) return;
+        if (errors.invalid || missingLibrary) return;
         onSave(rule);
       }}
     >
@@ -447,6 +454,16 @@ export function AutomationRuleEditor({
             {touched.keywords && errors.keyword && <small className="ma-rule-field-error">{errors.keyword}</small>}
           </label>
         )}
+        <ProcessingSteps
+          client={client}
+          model={model}
+          onPreset={rule.actions.length ? undefined : (steps, reply) => updateRule({ steps, actions: [{ id: crypto.randomUUID(), type: 'reply', reply }] })}
+          zh={zh}
+          libraries={libraries}
+          steps={rule.steps ?? []}
+          onChange={(steps) => updateRule({ steps })}
+        />
+        {!missingLibrary && !validProcessing(rule) && <small className="ma-rule-field-error">{zh ? '请补全处理步骤。若调整了顺序或名称，请重新选择要使用的内容。' : 'Complete each step and check names and variable references.'}</small>}
         <div className="ma-rule-actions-builder">
           <div>
             <span className="ma-rule-field-title">{zh ? '执行动作' : 'Actions'}</span>
@@ -461,18 +478,18 @@ export function AutomationRuleEditor({
                     {zh ? '移除' : 'Remove'}
                   </Button>
                 </div>
-                <label className="ma-rule-field">
-                  <textarea
-                    rows={3}
-                    maxLength={4000}
-                    value={action.reply}
-                    aria-invalid={touchedActions[action.id] && actionErrors.get(action.id) ? true : undefined}
-                    placeholder={zh ? '命中后直接发送给对方的内容，可用 {sender} 代表发送人姓名' : 'Sent automatically. {sender} is replaced with the sender name.'}
-                    onChange={(event) => updateAction(action.id, { reply: event.target.value })}
-                    onBlur={() => touchAction(action.id)}
-                  />
-                  {touchedActions[action.id] && actionErrors.get(action.id) && <small className="ma-rule-field-error">{actionErrors.get(action.id)}</small>}
-                </label>
+                <ContentSource
+                  zh={zh}
+                  label={zh ? '发给对方的内容' : 'What to send'}
+                  steps={rule.steps ?? []}
+                  value={action.reply}
+                  onChange={(reply) => {
+                    updateRule({ steps: rule.steps ?? [] });
+                    updateAction(action.id, { reply });
+                  }}
+                  onBlur={() => touchAction(action.id)}
+                />
+                {touchedActions[action.id] && actionErrors.get(action.id) && <small className="ma-rule-field-error">{actionErrors.get(action.id)}</small>}
               </div>
             ) : (
               <div className="ma-rule-action-card" key={action.id}>
@@ -483,6 +500,8 @@ export function AutomationRuleEditor({
                   </Button>
                 </div>
                 <TableRecordConfig
+                  steps={rule.steps ?? []}
+                  onVariable={() => updateRule({ steps: rule.steps ?? [] })}
                   zh={zh}
                   client={client}
                   value={action}
@@ -515,9 +534,9 @@ export function AutomationRuleEditor({
           </div>
           {rule.actions.length === 0 && <p className="ma-rule-action-empty">{zh ? '请点击「添加执行动作」主动选择并添加至少一个执行动作；可添加多个。' : 'Click “Add action” to add one or more actions.'}</p>}
         </div>
-        {isAi && !model.trim() && (
+        {automationNeedsModel(rule) && !model.trim() && (
           <div className="ma-auto-model-warning" role="status">
-            <span>{zh ? 'AI 意图匹配和 AI 字段提取需要先在「分析与回复」选择全局默认模型。' : 'AI intent matching and field extraction need a default model in “Replies”.'}</span>
+            <span>{zh ? 'AI 匹配和 AI 前置处理需要先在「分析与回复」选择全局默认模型。' : 'AI matching and processing need a default model in “Replies”.'}</span>
           </div>
         )}
       </div>

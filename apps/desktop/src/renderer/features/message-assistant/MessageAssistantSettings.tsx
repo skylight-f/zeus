@@ -1,3 +1,6 @@
+import { TrialModels } from './ExtractionEditor.js';
+import { automationNeedsModel } from '@astra/shared';
+import type { Libraries } from './ProcessingSteps.js';
 import type { MessageModels } from './useMessageModels.js';
 import { defaultMessageAiSettings, validMessageAutoReplySettings } from '@astra/shared';
 import type { MessageAutoReplySettings } from '@astra/shared';
@@ -15,13 +18,17 @@ import { sourceLabel, defaultPreferences, preferenceKey, replyStyles, type Prefe
 
 export type AccountReader =
   | (Pick<PersonalScheduleApiClient, 'loadPersonalScheduleAccounts' | 'loadDwsCliStatus' | 'installDwsCli' | 'cancelDwsCliInstall' | 'loadDwsCliAuthStatus' | 'startDwsCliAuth' | 'cancelDwsCliAuth'> &
-      Pick<MessageAssistantApiClient, 'loadMessageModels' | 'clearReplyHabits' | 'loadMessageAutoReply' | 'saveMessageAutoReply' | 'searchMessageAutoReplyBases' | 'loadMessageAutoReplyTables' | 'loadMessageAutomationRecords'>)
+      Pick<
+        MessageAssistantApiClient,
+        'loadMessageModels' | 'clearReplyHabits' | 'loadMessageAutoReply' | 'saveMessageAutoReply' | 'searchMessageAutoReplyBases' | 'loadMessageAutoReplyTables' | 'previewExtraction' | 'loadMessageAutomationRecords'
+      >)
   | null;
 const sections = ['account', 'filter', 'autoReply', 'reply', 'sources', 'alerts', 'privacy'] as const;
 export type SettingsSection = (typeof sections)[number];
 type Flag = { [K in keyof Preferences]: Preferences[K] extends boolean ? K : never }[keyof Preferences];
 
 export function MessageAssistantSettings({
+  libraries,
   zh,
   client,
   source,
@@ -31,6 +38,7 @@ export function MessageAssistantSettings({
   onClose,
   onSave,
 }: {
+  libraries: Libraries;
   zh: boolean;
   client: AccountReader;
   source: MessageSourceSnapshot | null;
@@ -82,7 +90,7 @@ export function MessageAssistantSettings({
         })),
       }
     : null;
-  const autoReplyNeedsModel = Boolean(preparedAutoReply?.enabled && preparedAutoReply.rules.some((rule) => rule.enabled && rule.match === 'ai') && !prefs.model.trim());
+  const autoReplyNeedsModel = Boolean(preparedAutoReply?.enabled && preparedAutoReply.rules.some((rule) => rule.enabled && automationNeedsModel(rule)) && !prefs.model.trim());
   useEffect(() => {
     if (!client) return;
     let active = true;
@@ -250,7 +258,9 @@ export function MessageAssistantSettings({
           {section === 'autoReply' && (
             <>
               {autoReply ? (
-                <AutoReplySettings zh={zh} client={client} value={autoReply} model={prefs.model} onConfigureModel={() => setSection('reply')} onChange={setAutoReply} />
+                <TrialModels.Provider value={{ models, catalog }}>
+                  <AutoReplySettings libraries={libraries} zh={zh} client={client} value={autoReply} model={prefs.model} onConfigureModel={() => setSection('reply')} onChange={setAutoReply} />
+                </TrialModels.Provider>
               ) : autoReplyFailed ? (
                 <p role="alert">{zh ? '读取自动化设置失败，请重新打开设置。' : 'Could not load automation settings. Reopen settings and retry.'}</p>
               ) : (

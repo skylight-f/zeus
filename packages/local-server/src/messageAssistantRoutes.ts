@@ -6,6 +6,9 @@ import { registerDingTalkReplies } from './dingTalkReply.js';
 import { createMessageContext, learnReply, replyHabits } from './messageAssistantContext.js';
 import { createMessageAutoReply } from './messageAutoReply.js';
 import {
+  validExtractionFields,
+  type ExtractionTrial,
+  automationNeedsModel,
   defaultMessageAiSettings,
   defaultMessageAutoReplySettings,
   isPlaceholderGroupName,
@@ -18,7 +21,7 @@ import {
   type MessageAutomationStatus,
   type MessageDraftImage,
 } from '@astra/shared';
-import { createMessageAnalysis, matchMessageIntent, matchMessageTableIntent, validAi, type MessageGenerationOptions } from './messageAssistantAnalysis.js';
+import { extractMessageFields, ExtractionError, createMessageAnalysis, matchMessageIntents, processMessageText, validAi, type MessageGenerationOptions } from './messageAssistantAnalysis.js';
 import { createDingTalkAiTableRecord, listDingTalkAiTableBases, readDingTalkAiTableCatalog, reconcileDingTalkAiTableRecord } from './dingTalkAiTable.js';
 import { createCodexTextPool } from './gitCommitCodexGeneration.js';
 import { recoverDingTalkMessages } from './dingTalkMessageRecovery.js';
@@ -136,6 +139,7 @@ export function registerMessageAssistantRoutes(
     await Promise.all(fileNames.map((fileName) => unlink(join(options.replyImagesRoot, fileName)).catch(() => {})));
   }
   const intentPool = createCodexTextPool();
+  const runtime = { pool: intentPool, codexOptions: options.codexOptions, codeBuddy: options.codeBuddy, modelConnections: options.modelConnections };
   const autoReply = createMessageAutoReply({
     db,
     store,
@@ -143,9 +147,9 @@ export function registerMessageAssistantRoutes(
     profile: () => config.settings.profile,
     settings: () => autoReplySettings,
     ai: () => ai,
-    matchIntent: (prefs, rule, entries, signal) => matchMessageIntent(prefs, rule, entries, { pool: intentPool, codexOptions: options.codexOptions, codeBuddy: options.codeBuddy, modelConnections: options.modelConnections }, signal),
-    matchTableIntent: (prefs, rule, entries, sender, signal) =>
-      matchMessageTableIntent(prefs, rule, entries, sender, { pool: intentPool, codexOptions: options.codexOptions, codeBuddy: options.codeBuddy, modelConnections: options.modelConnections }, signal),
+    matchIntents: (rules, entries, sender, signal) => matchMessageIntents(ai, rules, entries, sender, runtime, signal),
+    processText: (step, input, signal, timestamp) => processMessageText(ai, step, input, runtime, signal, timestamp),
+    lookup: context.lookup,
     writeTable: async (input) => {
       const cli = findDingTalkCli();
       if (!cli) return { status: 'failed', error: '未找到钉钉 DWS CLI' };
@@ -318,6 +322,36 @@ export function registerMessageAssistantRoutes(
   const invalid = (reply: FastifyReply) => reply.code(400).send({ message: '请检查消息或监听范围。' });
 
   server.get(api + '/status', async () => status());
+  // 试运行只调用字段提取器，不读取会话、不进入动作执行队列。
+  server.post<{ Body: ExtractionTrial }>(api + '/extract-preview', async (req, reply) => {
+    if (!active()) return unavailable(reply);
+    const body = req.body;
+    if (
+      !body ||
+      !validExtractionFields(body.fields) ||
+      typeof body.model !== 'string' ||
+      !body.model.trim() ||
+      body.model.length > 2000 ||
+      typeof body.instruction !== 'string' ||
+      body.instruction.length > 2000 ||
+      typeof body.input !== 'string' ||
+      !body.input.trim() ||
+      body.input.length > 4000
+    )
+      return invalid(reply);
+    const timestamp = Date.now();
+    try {
+      const values = await extractMessageFields({ ...ai, model: body.model }, body.fields, body.instruction, body.input.trim(), runtime, AbortSignal.timeout(45000), timestamp);
+      return { values, baseDate: new Date(timestamp + 8 * 3600000).toISOString().slice(0, 10) };
+    } catch (error) {
+      if (error instanceof ExtractionError) return { error: error.message };
+      const reason = error instanceof Error ? error.message : '';
+      if (/quota|rate[ _-]?limit|429|限流|额度已用尽/i.test(reason)) return { error: '模型额度已用尽或受到限流，请稍后重试或选择其他试运行模型。' };
+      if (/timeout|timed out|超时/i.test(reason)) return { error: '试运行超时，请稍后重试。' };
+      if (error instanceof SyntaxError || reason === '意图判断格式无效') return { error: '模型未返回有效的字段数据，请调整提取要求后重试。' };
+      return { error: '无法完成提取，请检查模型连接和登录状态。' };
+    }
+  });
   server.get(api + '/auto-reply', async () => autoReplySettings);
   server.get<{ Querystring: { query?: string; status?: string; action?: string; limit?: string } }>(api + '/automation-records', async (req, reply) => {
     if (!enabled || !config.settings.profile) return unavailable(reply);
@@ -361,7 +395,7 @@ export function registerMessageAssistantRoutes(
     if (!active()) return unavailable(reply);
     if (!validMessageAutoReplySettings(req.body)) return reply.code(400).send({ message: '请检查自动回复规则。' });
     const next = normalizeMessageAutoReplySettings(req.body);
-    if (next.enabled && next.rules.some((rule) => rule.enabled && rule.match === 'ai') && !ai.model.trim()) return reply.code(400).send({ message: 'AI 意图匹配需要先选择全局默认模型。' });
+    if (next.enabled && next.rules.some((rule) => rule.enabled && automationNeedsModel(rule)) && !ai.model.trim()) return reply.code(400).send({ message: 'AI 意图匹配或前置处理需要先选择全局默认模型。' });
     db.durableTransactionSync(() => settings.setJson(autoReplyKey, next));
     autoReplySettings = next;
     changed();

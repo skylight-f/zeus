@@ -1,3 +1,5 @@
+import type { MessageProcessingStep } from '@astra/shared';
+import { VariablePicker } from './ProcessingSteps.js';
 import { AstraSelect } from '../../AstraSelect.js';
 import { useEffect, useRef, useState } from 'react';
 import type { DingTalkAiTableBase, DingTalkAiTableCatalog, MessageTableFieldMapping, MessageTableFieldSource, MessageTableRecordAction } from '@astra/shared';
@@ -9,7 +11,7 @@ type TableClient = Pick<MessageAssistantApiClient, 'searchMessageAutoReplyBases'
 
 const sourceOptions: { value: MessageTableFieldSource; zh: string; en: string }[] = [
   { value: 'ai', zh: 'AI 提取', en: 'AI extract' },
-  { value: 'fixed', zh: '固定值', en: 'Fixed value' },
+  { value: 'fixed', zh: '固定值或变量', en: 'Value or variable' },
   { value: 'sender', zh: '发送人姓名', en: 'Sender name' },
   { value: 'today', zh: '当前日期（UTC+8）', en: 'Today (UTC+8)' },
   { value: 'now', zh: '当前时间（UTC+8）', en: 'Now (UTC+8)' },
@@ -36,6 +38,8 @@ function defaultInstruction(fieldName: string) {
 }
 
 export function TableRecordConfig({
+  steps,
+  onVariable,
   zh,
   client,
   value,
@@ -43,6 +47,8 @@ export function TableRecordConfig({
   autoOpen = false,
   onAutoOpen,
 }: {
+  steps: MessageProcessingStep[];
+  onVariable(): void;
   zh: boolean;
   client: TableClient;
   value: MessageTableRecordAction | undefined;
@@ -145,7 +151,7 @@ export function TableRecordConfig({
           fieldId,
           fieldName,
           type,
-          source: 'ai',
+          source: 'fixed',
           instruction: defaultInstruction(fieldName),
           value: '',
           ...patch,
@@ -301,15 +307,26 @@ export function TableRecordConfig({
                       />
                     )}
                     {mapping?.source === 'fixed' && (
-                      <input
-                        type="text"
-                        maxLength={2000}
-                        value={mapping.value ?? ''}
-                        aria-label={zh ? `${field.fieldName} 固定值` : `${field.fieldName} fixed value`}
-                        aria-invalid={!mapping.value?.trim() || undefined}
-                        placeholder={zh ? '输入固定值' : 'Enter a fixed value'}
-                        onChange={(event) => update({ value: event.target.value })}
-                      />
+                      <div className="ma-table-value">
+                        {' '}
+                        <input
+                          type="text"
+                          maxLength={2000}
+                          value={mapping.value ?? ''}
+                          aria-label={zh ? `${field.fieldName} 固定值` : `${field.fieldName} fixed value`}
+                          aria-invalid={!mapping.value?.trim() || undefined}
+                          placeholder={zh ? '输入固定值' : 'Enter a fixed value'}
+                          onChange={(event) => update({ value: event.target.value })}
+                        />
+                        <VariablePicker
+                          zh={zh}
+                          steps={steps}
+                          onPick={(token) => {
+                            onVariable();
+                            update({ value: (mapping.value ?? '') + token });
+                          }}
+                        />
+                      </div>
                     )}
                   </div>
                 );

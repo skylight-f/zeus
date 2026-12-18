@@ -952,12 +952,15 @@
 .ma-dialog label > input:not([type='checkbox']) {
   padding: 7px 9px;
   color: var(--astra-product-text);
-  background: var(--astra-product-canvas);
+  background-color: var(--astra-product-canvas);
   font: inherit;
   border: 1px solid var(--ma-line);
   border-radius: 7px;
   max-width: 100%;
   min-width: 0;
+}
+:is(.ma-dialog, .ma-workspace) select {
+  padding-inline-end: 32px;
 }
 :is(.ma-dialog, .ma-workspace) .ma-option :is(select, .astra-select) {
   width: auto;
@@ -1522,7 +1525,17 @@
   width: 100%;
   min-width: 0;
 }
-.macos-ai-app .ma-dialog .ma-auto-rule-body .ma-table-field > :is(input, textarea) {
+.ma-table-value {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.ma-dialog .ma-auto-rule-body .ma-rule-action-head select {
+  width: auto;
+  min-width: 0;
+  max-width: 46%;
+}
+.macos-ai-app .ma-dialog .ma-auto-rule-body .ma-table-field :is(input[type='text'], textarea) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -1549,7 +1562,7 @@
   .ma-table-field {
     grid-template-columns: minmax(0, 1fr) min(55%, 164px);
   }
-  .ma-table-field > :is(input, textarea) {
+  .ma-table-field > :is(.ma-table-value, textarea) {
     grid-column: 1 / -1;
   }
 }
@@ -1597,6 +1610,34 @@
   color: var(--ma-muted);
   font-size: 12px;
   line-height: 1.45;
+}
+.ma-preset {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px;
+  background: var(--ma-soft);
+  border: 1px solid var(--ma-line);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.ma-preset > div {
+  flex: 1 1 230px;
+  display: grid;
+  gap: 4px;
+}
+.ma-step-options {
+  border-top: 1px solid var(--ma-line);
+  padding-top: 8px;
+  font-size: 12px;
+  color: var(--ma-muted);
+}
+.ma-step-options summary {
+  cursor: pointer;
+}
+.ma-step-options[open] > :not(summary) {
+  margin-top: 8px;
 }
 .ma-rule-action-card {
   display: flex;
@@ -1824,4 +1865,38 @@
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.ma-extraction-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(95px, 0.8fr) minmax(0, 1.6fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+.ma-extraction-wide {
+  grid-column: 1/-1;
+}
+.ma-extraction-row input {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.ma-extraction-output {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ma-extraction-output:empty {
+  display: none;
+}
+.ma-extraction-output > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--ma-line);
+}
+@container (max-width:540px) {
+  .ma-extraction-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
 }

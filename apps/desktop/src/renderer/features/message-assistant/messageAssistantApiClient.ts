@@ -5,6 +5,8 @@ import type {
   InputSuggestionModelOption,
   MessageAiSettings,
   MessageAutoReplySettings,
+  ExtractionTrial,
+  ExtractedValues,
   MessageAutomationAction,
   MessageAutomationQueryResult,
   MessageAutomationStatus,
@@ -40,6 +42,7 @@ export interface MessageAssistantApiClient {
   analyzeMessageThread(id: string, profile: string, lastSequence: number): Promise<{ accepted: true }>;
   setMessagePriority(id: string, profile: string, sequence: number, priority: MessageAnalysis['priority']): Promise<{ analysis: MessageAnalysis | null }>;
   configureMessageSource(input: MessageSourceSettings & { ai: MessageAiSettings }): Promise<MessageSourceSnapshot>;
+  previewExtraction(input: ExtractionTrial, signal: AbortSignal): Promise<{ values: ExtractedValues; baseDate: string } | { error: string }>;
   loadMessageAutoReply(): Promise<MessageAutoReplySettings>;
   saveMessageAutoReply(input: MessageAutoReplySettings): Promise<MessageAutoReplySettings>;
   loadMessageAutomationRecords(input: { query?: string; status?: MessageAutomationStatus | 'all'; action?: MessageAutomationAction | 'all'; limit?: number }, signal?: AbortSignal): Promise<MessageAutomationQueryResult>;
@@ -79,6 +82,7 @@ export function createMessageAssistantApiClient(transport: LocalApiTransport): M
     recoverMessages: (profile) => transport.request(base + '/recover', jsonRequest('POST', { profile })),
     loadMessageSource: () => transport.request(base + '/status'),
     configureMessageSource: (input) => transport.request(base + '/source', jsonRequest('PUT', input)),
+    previewExtraction: (input, signal) => transport.request(base + '/extract-preview', { ...jsonRequest('POST', input), signal }),
     loadMessageAutoReply: () => transport.request(base + '/auto-reply'),
     saveMessageAutoReply: (input) => transport.request(base + '/auto-reply', jsonRequest('PUT', input)),
     loadMessageAutomationRecords: (input, signal) => {

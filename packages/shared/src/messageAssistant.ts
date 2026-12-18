@@ -208,7 +208,53 @@ export interface MessageTableRuleAction extends MessageTableRecordAction {
   type: 'table-record';
 }
 export type MessageRuleAction = MessageReplyRuleAction | MessageTableRuleAction;
+export function normalizeMessageDate(value: string, base: string) {
+  const day = new Date(base + 'T00:00:00Z');
+  const offset = ['前天', '昨天', '今天', '明天', '后天', '大后天'].indexOf(value);
+  const week = /^(上|本|这|下|下下)(?:周|星期)([一二三四五六日天])$/.exec(value);
+  if (offset >= 0) day.setUTCDate(day.getUTCDate() + offset - 2);
+  else if (week) {
+    const weeks = week[1] === '上' ? -1 : week[1] === '下' ? 1 : week[1] === '下下' ? 2 : 0;
+    const weekday = '一二三四五六日'.indexOf(week[2] === '天' ? '日' : week[2]!);
+    day.setUTCDate(day.getUTCDate() + 7 * weeks + weekday - ((day.getUTCDay() + 6) % 7));
+  } else {
+    const match = /^(\d{4})[-年/](\d{1,2})[-月/](\d{1,2})日?$/.exec(value);
+    if (!match) return null;
+    const date = match[1] + '-' + match[2]!.padStart(2, '0') + '-' + match[3]!.padStart(2, '0');
+    const parsed = Date.parse(date + 'T00:00:00Z');
+    return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === date ? date : null;
+  }
+  return day.toISOString().slice(0, 10);
+}
+
+export const extractionTypes = ['text', 'date', 'time', 'number', 'amount', 'boolean', 'enum'] as const;
+export interface ExtractionField {
+  name: string;
+  type: (typeof extractionTypes)[number];
+  instruction: string;
+  options: string[];
+}
+export type ExtractedValues = Record<string, string | number | boolean>;
+export interface ExtractionTrial {
+  model: string;
+  fields: ExtractionField[];
+  instruction: string;
+  input: string;
+}
+export interface MessageProcessingStep {
+  schema?: ExtractionField[];
+  name: string;
+  type: 'transform' | 'extract' | 'knowledge' | 'reply';
+  input: string;
+  instruction: string;
+  fields: string;
+  libraryId: string;
+  failure: 'stop' | 'skip' | 'default';
+  fallback: string;
+}
+
 export interface MessageAutoReplyRule {
+  steps?: MessageProcessingStep[];
   id: string;
   enabled: boolean;
   name: string;
@@ -364,6 +410,65 @@ function validRuleAction(value: unknown): value is MessageRuleAction {
 
 const clockTime = (value: unknown): value is string => typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
 
+export function automationNeedsModel(rule: MessageAutoReplyRule) {
+  return rule.match === 'ai' || !!rule.steps?.some((step) => step.type !== 'knowledge');
+}
+
+const validVariableName = (name: string) => typeof name === 'string' && /^[\p{L}\p{N}_-]{1,40}$/u.test(name);
+
+export function validExtractionFields(fields: ExtractionField[]) {
+  return (
+    Array.isArray(fields) &&
+    fields.length > 0 &&
+    fields.length <= 100 &&
+    fields.every(
+      (field) =>
+        field &&
+        validVariableName(field.name) &&
+        extractionTypes.includes(field.type) &&
+        textField(field.instruction, 500) &&
+        Array.isArray(field.options) &&
+        field.options.length <= 50 &&
+        field.options.every((option: string) => textField(option, 100) && !!option.trim() && option === option.trim()) &&
+        new Set(field.options).size === field.options.length &&
+        (field.type !== 'enum' || field.options.length > 0),
+    ) &&
+    new Set(fields.map((field) => field.name)).size === fields.length
+  );
+}
+
+export function extractionFields(step: MessageProcessingStep): ExtractionField[] {
+  if (step.type !== 'extract') return [];
+  return step.schema ?? step.fields.split(/[,，]/).map((name) => ({ name: name.trim(), type: 'text', instruction: '', options: [] }));
+}
+
+export function processingFields(step: MessageProcessingStep) {
+  return extractionFields(step).map((field) => field.name);
+}
+
+export function processingVariables(steps: MessageProcessingStep[]) {
+  return ['消息内容', '发送人', ...steps.flatMap((step) => [step.name, ...processingFields(step).map((field) => step.name + '.' + field)])];
+}
+
+export function validProcessing(rule: MessageAutoReplyRule) {
+  if (rule.steps === undefined) return true;
+  if (!Array.isArray(rule.steps) || rule.steps.length > 10) return false;
+  const keys = new Set(processingVariables([]));
+  const validInput = (input: string) => !/\{\{/.test(input.replace(/\{\{([^{}]+)\}\}/g, (token, key: string) => (keys.has(key) ? '' : token)));
+  for (const step of rule.steps) {
+    if (!step || !validVariableName(step.name) || keys.has(step.name) || !['transform', 'extract', 'knowledge', 'reply'].includes(step.type)) return false;
+    if (!textField(step.input, 4000) || !step.input.trim() || !validInput(step.input) || !textField(step.instruction, 2000) || !textField(step.fields, 500) || !textField(step.libraryId, 256)) return false;
+    if ((step.type === 'knowledge' && !step.libraryId.trim()) || (step.type === 'transform' && !step.instruction.trim())) return false;
+    if (!['stop', 'skip', 'default'].includes(step.failure) || !textField(step.fallback, 2000) || (step.failure === 'default' && !step.fallback.trim())) return false;
+    if (step.schema !== undefined && (step.type !== 'extract' || !validExtractionFields(step.schema))) return false;
+    const fields = processingFields(step);
+    if (!fields.every(validVariableName) || new Set(fields).size !== fields.length) return false;
+    keys.add(step.name);
+    for (const field of fields) keys.add(step.name + '.' + field);
+  }
+  return rule.actions.every((action) => (action.type === 'reply' ? validInput(action.reply) : action.fields.every((field) => field.source !== 'fixed' || validInput(field.value ?? ''))));
+}
+
 export function validMessageAutoReplyRule(value: unknown): value is MessageAutoReplyRule {
   if (!value || typeof value !== 'object') return false;
   const rule = value as Partial<MessageAutoReplyRule>;
@@ -390,6 +495,7 @@ export function validMessageAutoReplyRule(value: unknown): value is MessageAutoR
     timeValid &&
     cooldownValid &&
     actionsValid &&
+    validProcessing(rule as MessageAutoReplyRule) &&
     (!tableNeedsAi || ai) &&
     (ai ? textField(rule.intent, 1000) && !!rule.intent.trim() : any ? true : rule.keywords.length >= 1 && rule.keywords.every((keyword) => !!keyword.trim()) && (rule.match !== 'regex' || rule.keywords.every(validAutoReplyRegex)))
   );
