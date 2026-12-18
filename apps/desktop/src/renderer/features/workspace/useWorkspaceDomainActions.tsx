@@ -725,9 +725,12 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
           void refreshArchivedConversations();
         }
         if (event.type === 'conversation.project.changed') {
+          const conversationId = typeof event.payload.conversationId === 'string' ? event.payload.conversationId : null;
           const previousProjectId = typeof event.payload.previousProjectId === 'string' ? event.payload.previousProjectId : null;
           const projectId = typeof event.payload.projectId === 'string' ? event.payload.projectId : null;
           const previousWorkItemId = typeof event.payload.previousWorkItemId === 'string' ? event.payload.previousWorkItemId : null;
+          if (previousProjectId && conversationId) nativeProjectConversationChoiceLoadCoordinator.forget(previousProjectId, conversationId);
+          if (previousWorkItemId && conversationId) nativeConversationChoiceLoadCoordinator.forget(previousWorkItemId, conversationId);
           if (previousProjectId) void refreshNativeProjectConversationChoices(previousProjectId).catch((error: unknown) => recordRealtimeSynchronizationError('conversation-project-realtime-refresh', error));
           if (projectId) void refreshNativeProjectConversationChoices(projectId).catch((error: unknown) => recordRealtimeSynchronizationError('conversation-project-realtime-refresh', error));
           if (previousWorkItemId) void refreshNativeConversationChoices(previousWorkItemId).catch((error: unknown) => recordRealtimeSynchronizationError('conversation-project-realtime-refresh', error));
@@ -1938,6 +1941,9 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     const previousWorkItemId = conversation.workItemId;
     const wasSelected = selectedNativeConversationIdRef.current === resolveConversationNavigationId(conversation);
     const updated = await client.conversations.moveConversationToProject(previousProjectId, conversation.id, targetProjectId);
+    /** 原项目可能仍保留创建期接纳覆盖，切换后必须移除，避免旧目录快照把会话补回来。 */
+    nativeProjectConversationChoiceLoadCoordinator.forget(previousProjectId, conversation.id);
+    if (previousWorkItemId) nativeConversationChoiceLoadCoordinator.forget(previousWorkItemId, conversation.id);
     setNativeConversationChoicesByProject((current) => {
       const next = { ...current };
       for (const [projectId, snapshot] of Object.entries(current)) {

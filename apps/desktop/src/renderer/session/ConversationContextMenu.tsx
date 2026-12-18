@@ -8,12 +8,13 @@ import { platformShortcutLabel } from '../platform.js';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ArchiveIcon as Archive } from '@phosphor-icons/react/dist/csr/Archive';
+import { CaretRightIcon as CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight';
 import { FolderIcon as Folder } from '@phosphor-icons/react/dist/csr/Folder';
 import { FoldersIcon as Folders } from '@phosphor-icons/react/dist/csr/Folders';
 import { MagnifyingGlassIcon as MagnifyingGlass } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
 import { PencilSimpleIcon as PencilSimple } from '@phosphor-icons/react/dist/csr/PencilSimple';
 import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
-import { MenuSurface } from '../ui/MenuSurface.js';
+import { MenuSurface, type MenuSubmenuAnchor } from '../ui/MenuSurface.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
 import { Button } from '../ui/Button.js';
 import { reportApplicationError } from '../ui/ApplicationErrorDialog.js';
@@ -79,7 +80,7 @@ const labels = {
   'zh-CN': {
     rename: '重命名',
     renameShortcut: platformShortcutLabel('⌥⌘R'),
-    assign: '关联工作项…',
+    assign: '关联工作项',
     assignDialogTitle: '关联工作项',
     assignDialogDescription: '选择该会话关联的工作项（任务/需求/bug，可跨项目）；不关联时按时间平铺显示。',
     assignSearchPlaceholder: '搜索工作项',
@@ -88,13 +89,8 @@ const labels = {
     assignNoneHint: '按时间平铺显示',
     assignNoMatches: '没有匹配的工作项',
     assignEmpty: '还没有可关联的工作项',
-    switchProject: '切换项目…',
-    switchProjectDialogTitle: '切换项目',
-    switchProjectDialogDescription: '选择该会话要归入的项目；切换后会话会从当前项目移动到目标项目，原关联工作项会解除。',
-    switchProjectSearchPlaceholder: '搜索项目',
-    switchProjectSearchLabel: '搜索项目',
+    switchProject: '切换项目',
     switchProjectEmpty: '没有可用的项目',
-    switchProjectNoMatches: '没有匹配的项目',
     switchProjectCurrent: '当前项目',
     archive: '归档',
     archiveShortcut: platformShortcutLabel('⇧⌘A'),
@@ -114,7 +110,7 @@ const labels = {
   'en-US': {
     rename: 'Rename',
     renameShortcut: platformShortcutLabel('⌥⌘R'),
-    assign: 'Assign to work item…',
+    assign: 'Assign to work item',
     assignDialogTitle: 'Assign to work item',
     assignDialogDescription: 'Choose the work item (task/requirement/bug, across projects) for this conversation; unassigned conversations are listed by time.',
     assignSearchPlaceholder: 'Search work items',
@@ -123,13 +119,8 @@ const labels = {
     assignNoneHint: 'List by time',
     assignNoMatches: 'No matching work items',
     assignEmpty: 'No work items to associate yet',
-    switchProject: 'Switch project…',
-    switchProjectDialogTitle: 'Switch project',
-    switchProjectDialogDescription: 'Choose the project this conversation belongs to. It will move from the current project and its current work item assignment will be cleared.',
-    switchProjectSearchPlaceholder: 'Search projects',
-    switchProjectSearchLabel: 'Search projects',
+    switchProject: 'Switch project',
     switchProjectEmpty: 'No projects available',
-    switchProjectNoMatches: 'No matching projects',
     switchProjectCurrent: 'Current project',
     archive: 'Archive',
     archiveShortcut: platformShortcutLabel('⇧⌘A'),
@@ -179,16 +170,11 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
   const workItemOptions = props.workItems ?? [];
   const normalizedAssignFilter = assignFilter.trim().toLocaleLowerCase();
   const filteredWorkItems = workItemOptions.filter((workItem) => !normalizedAssignFilter || `${workItem.projectName ?? ''} ${workItem.taskCode ?? ''} ${workItem.title}`.toLocaleLowerCase().includes(normalizedAssignFilter));
-  /** 切换项目弹窗的筛选、选择和提交状态。 */
-  const [projectDialogOpen, setProjectDialogOpen] = useState(false);
-  const [projectBusy, setProjectBusy] = useState(false);
-  const [projectSelection, setProjectSelection] = useState<string | null>(null);
-  const [projectFilter, setProjectFilter] = useState('');
+  /** 切换项目级联子菜单状态。 */
+  const [projectSubmenu, setProjectSubmenu] = useState<MenuSubmenuAnchor | null>(null);
   const projectPending = useRef(false);
-  const projectSearchRef = useRef<HTMLInputElement>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
   const projectOptions = props.projects ?? [];
-  const normalizedProjectFilter = projectFilter.trim().toLocaleLowerCase();
-  const filteredProjects = projectOptions.filter((project) => !normalizedProjectFilter || `${project.name} ${project.localPath ?? ''}`.toLocaleLowerCase().includes(normalizedProjectFilter));
 
   // 打开重命名对话框时聚焦输入框
   useEffect(() => {
@@ -207,13 +193,6 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
     return () => window.cancelAnimationFrame(frame);
   }, [assignDialogOpen]);
 
-  // 打开切换项目弹窗时聚焦搜索框
-  useEffect(() => {
-    if (!projectDialogOpen) return;
-    const frame = window.requestAnimationFrame(() => projectSearchRef.current?.focus());
-    return () => window.cancelAnimationFrame(frame);
-  }, [projectDialogOpen]);
-
   // 对话关闭时重置重命名状态
   useEffect(() => {
     if (!open) {
@@ -227,10 +206,7 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
       setAssignSelection(null);
       setAssignFilter('');
       assignPending.current = false;
-      setProjectDialogOpen(false);
-      setProjectBusy(false);
-      setProjectSelection(null);
-      setProjectFilter('');
+      setProjectSubmenu(null);
       projectPending.current = false;
     }
   }, [open, conversation.title]);
@@ -314,42 +290,35 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
       });
   }
 
-  /** 打开切换项目弹窗，默认选中当前项目。 */
-  function handleProjectOpen(): void {
-    setProjectSelection(conversation.projectId);
-    setProjectFilter('');
-    setProjectDialogOpen(true);
+  /** 打开项目子菜单，避免把项目选择压缩成省略号或弹窗。 */
+  function openProjectSubmenu(row: HTMLElement): void {
+    const parent = contextMenuRef.current;
+    if (!parent || !onMoveConversationToProject) return;
+    setProjectSubmenu((current) => (current?.row === row ? current : { row, parent }));
   }
 
-  function handleProjectCancel(): void {
-    if (projectBusy) return;
-    setProjectDialogOpen(false);
-    setProjectFilter('');
+  function toggleProjectSubmenu(row: HTMLElement): void {
+    if (projectSubmenu?.row === row) setProjectSubmenu(null);
+    else openProjectSubmenu(row);
   }
 
-  /** 保存项目切换；失败时保留弹窗，错误由全局弹窗呈现。 */
-  function handleProjectSubmit(event: FormEvent<HTMLFormElement>): void | Promise<void> {
-    event.preventDefault();
+  /** 选择项目后立即关闭菜单；失败仍由全局弹窗呈现真实原因。 */
+  function handleProjectSelect(projectId: string): void {
     if (projectPending.current || !onMoveConversationToProject) return;
-    const nextProjectId = projectSelection;
-    if (!nextProjectId || nextProjectId === conversation.projectId) {
-      setProjectDialogOpen(false);
+    if (projectId === conversation.projectId) {
+      setProjectSubmenu(null);
       onClose();
       return;
     }
     projectPending.current = true;
-    setProjectBusy(true);
-    return Promise.resolve(onMoveConversationToProject(conversation, nextProjectId))
-      .then(() => {
-        setProjectDialogOpen(false);
-        onClose();
-      })
+    setProjectSubmenu(null);
+    onClose();
+    void Promise.resolve(onMoveConversationToProject(conversation, projectId))
       .catch((error: unknown) => {
         reportApplicationError(error, { language: language === 'zh-CN' ? 'zh-CN' : 'en' });
       })
       .finally(() => {
         projectPending.current = false;
-        setProjectBusy(false);
       });
   }
 
@@ -388,7 +357,7 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
   return (
     <>
       {createPortal(
-        <MenuSurface onClose={onClose} style={{ left: position.x, top: position.y }} className="astra-context-menu conversation-context-menu" aria-label={language === 'zh-CN' ? '会话操作' : 'Conversation actions'}>
+        <MenuSurface ref={contextMenuRef} onClose={onClose} style={{ left: position.x, top: position.y }} className="astra-context-menu conversation-context-menu" aria-label={language === 'zh-CN' ? '会话操作' : 'Conversation actions'}>
           {/* 重命名 */}
           {onRename ? (
             <Button unstyled type="button" role="menuitem" onClick={handleRename}>
@@ -398,11 +367,29 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
             </Button>
           ) : null}
 
-          {/* 切换项目 */}
+          <hr />
+
+          {/* 切换项目：级联项目子菜单 */}
           {onMoveConversationToProject ? (
-            <Button unstyled type="button" role="menuitem" onClick={handleProjectOpen}>
+            <Button
+              unstyled
+              type="button"
+              role="menuitem"
+              className="conversation-context-menu-submenu"
+              aria-haspopup="menu"
+              aria-expanded={projectSubmenu !== null}
+              onMouseEnter={(event) => openProjectSubmenu(event.currentTarget)}
+              onClick={(event) => toggleProjectSubmenu(event.currentTarget)}
+              onKeyDown={(event) => {
+                if (event.key !== 'ArrowRight' || event.defaultPrevented) return;
+                event.preventDefault();
+                event.stopPropagation();
+                openProjectSubmenu(event.currentTarget);
+              }}
+            >
               <Folders aria-hidden="true" />
               <span>{copy.switchProject}</span>
+              <CaretRight aria-hidden="true" />
             </Button>
           ) : null}
 
@@ -411,6 +398,8 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
             <Folder aria-hidden="true" />
             <span>{copy.assign}</span>
           </Button>
+
+          <hr />
 
           {/* 归档/取消归档 */}
           {(onArchive || onRestore) && (
@@ -438,14 +427,55 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
 
           {/* 彻底删除，与其余操作分隔 */}
           {onDelete ? (
-            <Button unstyled type="button" role="menuitem" className="conversation-context-menu-danger" onClick={handleDelete}>
-              <Trash aria-hidden="true" />
-              <span>{copy.delete}</span>
-            </Button>
+            <>
+              <hr />
+              <Button unstyled type="button" role="menuitem" className="conversation-context-menu-danger" onClick={handleDelete}>
+                <Trash aria-hidden="true" />
+                <span>{copy.delete}</span>
+              </Button>
+            </>
           ) : null}
         </MenuSurface>,
         menuPortalHost,
       )}
+
+      {/* 切换项目子菜单 */}
+      {projectSubmenu && onMoveConversationToProject
+        ? createPortal(
+            <MenuSurface
+              onClose={() => setProjectSubmenu(null)}
+              submenuAnchor={projectSubmenu}
+              style={{ left: 0, top: 0 }}
+              className="astra-context-menu conversation-context-menu conversation-project-submenu"
+              aria-label={copy.switchProject}
+            >
+              {projectOptions.length === 0 ? (
+                <p className="conversation-project-submenu-empty">{copy.switchProjectEmpty}</p>
+              ) : (
+                projectOptions.map((project) => {
+                  const current = project.projectId === conversation.projectId;
+                  return (
+                    <Button
+                      key={project.projectId}
+                      unstyled
+                      type="button"
+                      role="menuitem"
+                      aria-current={current ? 'true' : undefined}
+                      disabled={current}
+                      title={project.localPath || undefined}
+                      onClick={() => handleProjectSelect(project.projectId)}
+                    >
+                      <Folder aria-hidden="true" />
+                      <span>{project.name}</span>
+                      {current ? <kbd>{copy.switchProjectCurrent}</kbd> : null}
+                    </Button>
+                  );
+                })
+              )}
+            </MenuSurface>,
+            menuPortalHost,
+          )
+        : null}
 
       {/* 重命名对话框 */}
       {renameDialogOpen && (

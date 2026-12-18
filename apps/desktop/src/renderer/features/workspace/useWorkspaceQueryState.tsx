@@ -1288,46 +1288,57 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
   useEffect(() => {
     selectedNativeConversationIdRef.current = selectedNativeConversationId;
   }, [selectedNativeConversationId]);
-  const nativeConversationGroups = useMemo<ProjectConversationGroup[]>(
-    () =>
-      orderedProjects.map((project) => {
-        const statusConfig = resolveTaskManagementStatusConfig(appShellSettings);
-        return {
-          projectId: project.id,
-          projectName: project.name,
-          conversations: [...(nativeConversationChoicesByProject[project.id]?.choices ?? [])].filter((conversation) => !conversation.archived).sort(compareConversationWorkStartedDesc),
-          taskStatuses: statusConfig.statuses.map((status) => ({
-            id: status.id,
-            label: formatConfiguredTaskManagementStatus(status, statusConfig, appShellSettings.appLanguage),
+  const nativeConversationGroups = useMemo<ProjectConversationGroup[]>(() => {
+    /** 跨项目关联的会话仍归在自身项目目录下展示，但按其关联工作项分组；任务所属项目不再重复收录。 */
+    const taskIdsByProject = new Map<string, Set<string>>();
+    for (const task of snapshot.tasks) {
+      const ids = taskIdsByProject.get(task.projectId) ?? new Set<string>();
+      ids.add(task.id);
+      taskIdsByProject.set(task.projectId, ids);
+    }
+    const crossProjectConversationsByProject = new Map<string, Map<string, NativeConversationChoice>>();
+    for (const task of snapshot.tasks) {
+      for (const conversation of projectedTaskConversationChoices[task.id] ?? []) {
+        if (conversation.archived || !conversation.workItemId) continue;
+        if (conversation.projectId === task.projectId) continue;
+        if (taskIdsByProject.get(conversation.projectId)?.has(conversation.workItemId)) continue;
+        const bucket = crossProjectConversationsByProject.get(conversation.projectId) ?? new Map<string, NativeConversationChoice>();
+        bucket.set(conversation.id, conversation);
+        crossProjectConversationsByProject.set(conversation.projectId, bucket);
+      }
+    }
+    return orderedProjects.map((project) => {
+      const statusConfig = resolveTaskManagementStatusConfig(appShellSettings);
+      const projectConversations = new Map<string, NativeConversationChoice>();
+      for (const conversation of nativeConversationChoicesByProject[project.id]?.choices ?? []) projectConversations.set(conversation.id, conversation);
+      for (const conversation of crossProjectConversationsByProject.get(project.id)?.values() ?? []) projectConversations.set(conversation.id, conversation);
+      return {
+        projectId: project.id,
+        projectName: project.name,
+        conversations: [...projectConversations.values()].filter((conversation) => !conversation.archived).sort(compareConversationWorkStartedDesc),
+        taskStatuses: statusConfig.statuses.map((status) => ({
+          id: status.id,
+          label: formatConfiguredTaskManagementStatus(status, statusConfig, appShellSettings.appLanguage),
+        })),
+        tasks: snapshot.tasks
+          .filter((task) => task.projectId === project.id)
+          .map(projectTaskModelPushManagementStatus)
+          .map((task) => ({
+            taskId: task.id,
+            taskCode: task.taskCode?.trim() || task.id,
+            taskTitle: task.title,
+            managementStatus: resolveTaskManagementStatus(task),
+            taskType: task.taskType,
+            parentTaskId: task.parentTaskId ?? null,
+            updatedAt: task.updatedAt,
+            canComplete: !terminalTaskIds.has(task.id),
+            conversations: conversationTreeHiddenTaskIds.has(task.id)
+              ? []
+              : [...(projectedTaskConversationChoices[task.id] ?? [])].filter((conversation) => !conversation.archived && conversation.projectId === task.projectId).sort(compareConversationWorkStartedDesc),
           })),
-          tasks: snapshot.tasks
-            .filter((task) => task.projectId === project.id)
-            .map(projectTaskModelPushManagementStatus)
-            .map((task) => ({
-              taskId: task.id,
-              taskCode: task.taskCode?.trim() || task.id,
-              taskTitle: task.title,
-              managementStatus: resolveTaskManagementStatus(task),
-              taskType: task.taskType,
-              parentTaskId: task.parentTaskId ?? null,
-              updatedAt: task.updatedAt,
-              canComplete: !terminalTaskIds.has(task.id),
-              conversations: conversationTreeHiddenTaskIds.has(task.id) ? [] : [...(projectedTaskConversationChoices[task.id] ?? [])].filter((conversation) => !conversation.archived).sort(compareConversationWorkStartedDesc),
-            })),
-        };
-      }),
-    [
-      appShellSettings.appLanguage,
-      appShellSettings.taskManagementStatusTemplate,
-      conversationTreeHiddenTaskIds,
-      nativeConversationChoicesByProject,
-      orderedProjects,
-      projectTaskModelPushManagementStatus,
-      projectedTaskConversationChoices,
-      snapshot.tasks,
-      terminalTaskIds,
-    ],
-  );
+      };
+    });
+  }, [appShellSettings, conversationTreeHiddenTaskIds, nativeConversationChoicesByProject, orderedProjects, projectTaskModelPushManagementStatus, projectedTaskConversationChoices, snapshot.tasks, terminalTaskIds]);
   /** 会话投影只更新状态，项目顺序由独立的小时统计决定。 */
   const reconcileNativeConversationProjectionStates = useCallback((choices: readonly NativeConversationChoice[]): void => {
     if (choices.length === 0) return;
