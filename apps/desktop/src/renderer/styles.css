@@ -25816,7 +25816,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   position: absolute;
 }
 
-.astra-modal-portal-root.macos-ai-app[data-astra-primitive='modal'] :is(.tl-popover, .tl-popconfirm) {
+.astra-modal-portal-root.macos-ai-app[data-astra-primitive='modal'] :is(.tl-popover, .tl-popconfirm, .ant-popover, .ant-popconfirm, .astra-confirm-popconfirm) {
   pointer-events: auto;
 }
 

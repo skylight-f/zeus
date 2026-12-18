@@ -63,6 +63,8 @@ import { ClockCounterClockwiseIcon as ClockCounterClockwise } from '@phosphor-ic
 import { CopyIcon as Copy } from '@phosphor-icons/react/dist/csr/Copy';
 import { EyeIcon as Eye } from '@phosphor-icons/react/dist/csr/Eye';
 import { FolderIcon as Folder } from '@phosphor-icons/react/dist/csr/Folder';
+import { GearSixIcon as GearSix } from '@phosphor-icons/react/dist/csr/GearSix';
+import { TreeStructureIcon as TreeStructure } from '@phosphor-icons/react/dist/csr/TreeStructure';
 import { GitBranchIcon as GitBranch } from '@phosphor-icons/react/dist/csr/GitBranch';
 import { MagnifyingGlassIcon as MagnifyingGlass } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
 import { PencilSimpleIcon as PencilSimple } from '@phosphor-icons/react/dist/csr/PencilSimple';
@@ -226,8 +228,8 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
   const [commitGenerationFeedback, setCommitGenerationFeedback] = useState<Record<string, string>>({});
   const [searchQuery, setSearchQuery] = useState(() => projectGitViewPreferences.get(props.project.id)?.searchQuery ?? '');
   /** 分支筛选独立于提交历史搜索。 */
-  const [branchQuery, setBranchQuery] = useState('');
-  const branchSearch = useDeferredValue(branchQuery.trim().toLocaleLowerCase());
+  const [expandedRefGroups, setExpandedRefGroups] = useState<Set<string>>(() => new Set(['local']));
+  const [stashExpanded, setStashExpanded] = useState(true);
   const [operationsOpen, setOperationsOpen] = useState(false);
   /** 打开次数同时用于唤回已存在的系统窗口。 */
   const [pushOpen, setPushOpen] = useState(0);
@@ -1217,73 +1219,99 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
       const owners = new Map<string, ProjectGitRepositoryWorkbenchItem[]>();
       for (const repository of repositories) {
         for (const ref of repository.snapshot[field]) {
-          if (branchSearch && !ref.toLocaleLowerCase().includes(branchSearch)) continue;
           const previous = owners.get(ref);
           if (previous) previous.push(repository);
           else owners.set(ref, [repository]);
         }
       }
-      if (branchSearch && !owners.size) return null;
+      if (!owners.size) return null;
       return (
-        <details key={branchSearch ? kind + ':search' : kind} open={kind === 'local' || Boolean(branchSearch)}>
-          <summary className="project-git-reference-section-heading">{title}</summary>
+        <details
+          key={kind}
+          open={expandedRefGroups.has(kind)}
+          onToggle={(event) => {
+            const open = event.currentTarget.open;
+            setExpandedRefGroups((current) => {
+              if (current.has(kind) === open) return current;
+              const next = new Set(current);
+              if (open) next.add(kind);
+              else next.delete(kind);
+              return next;
+            });
+          }}
+        >
+          <summary className="project-git-reference-section-heading">
+            <span>{title}</span>
+            <small>{owners.size}</small>
+          </summary>
           <BranchDirectoryTree
             branches={[...owners.keys()]}
-            searchQuery={branchSearch}
             current=""
             kind={kind === 'remote' ? kind : 'local'}
             zh={zh}
             renderBranch={(ref, name, depth) =>
-              owners.get(ref)?.map((repository, _, matches) => {
+              owners.get(ref)?.map((repository) => {
                 const revision = 'refs/' + namespace + '/' + ref;
                 const current = kind === 'local' && !repository.snapshot.detached && repository.snapshot.branch === ref;
                 const selected = tab === 'log' && selectedRepository?.id === repository.id && (historyRef === revision || (current && (!historyRef || historyRef === 'HEAD')));
                 const divergence = kind === 'local' ? (current ? repository.snapshot : repository.snapshot.branchDivergences?.[ref]) : undefined;
                 const tracking = [divergence?.ahead ? '↑' + divergence.ahead : '', divergence?.behind ? '↓' + divergence.behind : ''].filter(Boolean).join(' ');
                 return (
-                  <Button
-                    key={repository.id}
-                    type="button"
-                    unstyled
-                    className={selected ? 'is-current' : ''}
-                    data-checked-out={current || undefined}
-                    aria-current={selected ? 'true' : undefined}
-                    aria-keyshortcuts={kind === 'local' ? 'F2' : undefined}
-                    data-icon-tooltip={repository.relativePath + ' · ' + revision}
-                    style={{ paddingInlineStart: depth * 20 + 21 }}
-                    onClick={() => {
-                      setTab('log');
-                      setLogScope((scope) => ({ ...scope, roots: [repository.id] }));
-                      setHistoryRef(revision);
-                      selectCommit(repository, revision);
-                    }}
-                    onDoubleClick={() => {
-                      if (busy || kind === 'tag') return;
-                      if (kind === 'remote') setRemoteCheckoutTarget({ repositoryId: repository.id, remoteRef: ref });
-                      else
-                        void execute(repository, { type: 'checkout', branchName: ref }, 'Checkout').then((outcome) => {
-                          if (outcome !== 'completed') return;
-                          setHistoryRef('');
-                          setSelectedCommit(null);
-                        });
-                    }}
-                    onContextMenu={(event) => showGitContextMenu(event, { kind, repositoryId: repository.id, ref })}
-                    onKeyDown={(event) => {
-                      if (kind !== 'local' || event.key !== 'F2') return;
-                      event.preventDefault();
-                      openBranchRename(repository, ref);
-                    }}
-                  >
-                    {kind === 'tag' ? <Tag aria-hidden="true" /> : <GitBranch aria-hidden="true" />}
-                    <span>{name}</span>
-                    {matches.length > 1 ? <small title={repository.relativePath}>{repository.name}</small> : null}
-                    {current ? (
-                      <small className="git-checked-out-mark" aria-label="Checked out branch">
-                        ✓
-                      </small>
-                    ) : null}
-                    {tracking ? <small className="git-tracking-badge">{tracking}</small> : null}
-                  </Button>
+                  <div key={repository.id} className={`git-navigation-ref-row${selected ? ' is-current' : ''}`}>
+                    <Button
+                      type="button"
+                      unstyled
+                      className={selected ? 'is-current' : ''}
+                      data-checked-out={current || undefined}
+                      aria-current={selected ? 'true' : undefined}
+                      aria-keyshortcuts={kind === 'local' ? 'F2' : undefined}
+                      data-icon-tooltip={repository.relativePath + ' · ' + revision}
+                      style={{ paddingInlineStart: depth * 20 + 21 }}
+                      onClick={() => {
+                        setTab('log');
+                        setLogScope((scope) => ({ ...scope, roots: [repository.id] }));
+                        setHistoryRef(revision);
+                        selectCommit(repository, revision);
+                      }}
+                      onDoubleClick={() => {
+                        if (busy || kind === 'tag') return;
+                        if (kind === 'remote') setRemoteCheckoutTarget({ repositoryId: repository.id, remoteRef: ref });
+                        else
+                          void execute(repository, { type: 'checkout', branchName: ref }, 'Checkout').then((outcome) => {
+                            if (outcome !== 'completed') return;
+                            setHistoryRef('');
+                            setSelectedCommit(null);
+                          });
+                      }}
+                      onContextMenu={(event) => showGitContextMenu(event, { kind, repositoryId: repository.id, ref })}
+                      onKeyDown={(event) => {
+                        if (kind !== 'local' || event.key !== 'F2') return;
+                        event.preventDefault();
+                        openBranchRename(repository, ref);
+                      }}
+                    >
+                      {kind === 'tag' ? (
+                        <Tag aria-hidden="true" />
+                      ) : kind === 'remote' ? (
+                        <GitBranch aria-hidden="true" />
+                      ) : (
+                        <span className="git-branch-ref-indicator" aria-hidden="true">
+                          {current ? <i className="git-current-branch-dot" /> : null}
+                        </span>
+                      )}
+                      <span>{name}</span>
+                      {tracking ? <small className="git-tracking-badge">{tracking}</small> : null}
+                    </Button>
+                    <button
+                      type="button"
+                      className="git-branch-row-actions"
+                      aria-label={label(`${ref} · 引用操作`, `${ref} · Reference actions`)}
+                      title={label('引用操作', 'Reference actions')}
+                      onClick={(event) => showGitContextMenu(event, { kind, repositoryId: repository.id, ref })}
+                    >
+                      <DotsThree aria-hidden="true" />
+                    </button>
+                  </div>
                 );
               })
             }
@@ -1291,13 +1319,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
         </details>
       );
     });
-    return groups.some(Boolean) ? (
-      groups
-    ) : (
-      <p className="git-branch-no-matches" role="status">
-        {label('没有匹配的分支', 'No matching branches')}
-      </p>
-    );
+    return groups.some(Boolean) ? groups : null;
   }
 
   /** 提交、分支和标签入口共用显式选择，后台刷新不再自动选中首条提交。 */
@@ -1657,48 +1679,6 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
         {/* 工具栏跨越整个 Git 工作区，底线与左右工作面同时衔接。 */}
         <header className="project-git-toolbar git-command-toolbar" aria-label={zh ? 'Git 工具栏' : 'Git toolbar'}>
           <strong className="git-workspace-heading">{zh ? '工作区' : 'Workspace'}</strong>
-          {selectedRepository ? (
-            <GitToolbarMenu
-              label="Repositories"
-              caption={selectedRepository.name}
-              items={[
-                { label: 'Repositories' },
-                ...repositories.map((repository) => ({
-                  label: repository.relativePath === '.' ? repository.name : repository.relativePath,
-                  color: repositoryColor(repository.id),
-                  checked: selectedRepository.id === repository.id,
-                  run: () => {
-                    setSelectedRepositoryId(repository.id);
-                    setSelectedFilePath('');
-                    setSelectedCommit(null);
-                    setHistoryRef('');
-                    setLogScope((scope) => ({ ...scope, roots: [repository.id], paths: {} }));
-                  },
-                })),
-                { label: 'Repository Actions' },
-                ...gitContextItems({ kind: 'repository', repositoryId: selectedRepository.id, ref: selectedRepository.name }).map((item) => ({
-                  label: item.label,
-                  disabled: item.disabled,
-                  run: () => {
-                    void Promise.resolve(item.run()).catch((reason: unknown) => setError(errorMessage(reason, zh)));
-                  },
-                })),
-                ...(selectedRepository.snapshot.submodules?.length
-                  ? [
-                      { label: 'Submodule Actions' },
-                      ...selectedRepository.snapshot.submodules.map((module) => ({
-                        label: (module.initialized ? 'Update ' : 'Initialize ') + module.path,
-                        disabled: busy !== null,
-                        run: () => {
-                          void execute(selectedRepository, { type: 'submodule_update', path: module.path }, 'Update Submodule');
-                        },
-                      })),
-                    ]
-                  : []),
-                ...(selectedRepository.subtreePaths?.length ? [{ label: 'Subtrees' }, ...selectedRepository.subtreePaths.map((path) => ({ label: path, run: () => openDelivery(selectedRepository.id, path) }))] : []),
-              ]}
-            />
-          ) : null}
           <Button
             unstyled
             type="button"
@@ -1712,7 +1692,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
             onClick={openCommit}
           >
             <GitCommit aria-hidden="true" />
-            {changedCount > 0 ? <small aria-hidden="true">{changedCount}</small> : null}
+            <span>{zh ? '提交' : 'Commit'}</span>
           </Button>
           <i />
           <Button
@@ -1725,6 +1705,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
             onClick={() => setPullOpen(true)}
           >
             <ArrowDown aria-hidden="true" />
+            <span>{zh ? '拉取' : 'Pull'}</span>
             {selectedRepository?.snapshot.behind ? <small>{selectedRepository.snapshot.behind}</small> : null}
           </Button>
           <Button
@@ -1737,6 +1718,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
             onClick={() => openPush()}
           >
             <ArrowUp aria-hidden="true" />
+            <span>{zh ? '推送' : 'Push'}</span>
             {selectedRepository?.snapshot.ahead ? <small>{selectedRepository.snapshot.ahead}</small> : null}
           </Button>
           <Button
@@ -1751,6 +1733,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
             }}
           >
             <ArrowsClockwise aria-hidden="true" />
+            <span>{zh ? '抓取' : 'Fetch'}</span>
           </Button>
           <i />
           <Button
@@ -1766,6 +1749,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
             }}
           >
             <GitBranch aria-hidden="true" />
+            <span>{zh ? '分支' : 'Branch'}</span>
           </Button>
           <Button
             unstyled
@@ -1777,6 +1761,28 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
             onClick={() => setMergeOpen(true)}
           >
             <GitMerge aria-hidden="true" />
+            <span>{zh ? '合并' : 'Merge'}</span>
+          </Button>
+          <Button
+            unstyled
+            type="button"
+            aria-label={zh ? '标签' : 'Tag'}
+            data-icon-tooltip={zh ? '标签' : 'Tag'}
+            disabled={!selectedRepository || busy !== null}
+            onClick={() => {
+              if (!selectedRepository) return;
+              const revision = selectedRepository.snapshot.headSha || 'HEAD';
+              setMenuConfirmation({
+                title: zh ? '新建标签' : 'New Tag...',
+                description: `${selectedRepository.name} · ${revision.slice(0, 12)}`,
+                field: zh ? '标签名称' : 'Tag name',
+                messageField: zh ? '标签说明（可选，默认使用标签名称）' : 'Tag message (optional, defaults to tag name)',
+                run: async (tagName, message) => (await execute(selectedRepository, { type: 'create_tag', tagName, revision, message }, zh ? '新建标签' : 'New Tag')) === 'completed',
+              });
+            }}
+          >
+            <Tag aria-hidden="true" />
+            <span>{zh ? '标签' : 'Tag'}</span>
           </Button>
           <Button
             unstyled
@@ -1790,6 +1796,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
             }}
           >
             <Archive aria-hidden="true" />
+            <span>{zh ? '贮藏' : 'Stash'}</span>
           </Button>
           <span className="project-git-menu-anchor">
             <Button
@@ -1805,6 +1812,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
               onClick={() => setOperationsOpen((current) => !current)}
             >
               <DotsThree aria-hidden="true" />
+              <span>{zh ? '操作' : 'Actions'}</span>
             </Button>
             <MotionPresence>
               {operationsOpen ? (
@@ -1845,6 +1853,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
             onClick={() => loadWorkbench(true)}
           >
             <ArrowsClockwise aria-hidden="true" />
+            <span>{zh ? '刷新' : 'Refresh'}</span>
           </Button>
           {props.toolbarActions}
         </header>
@@ -1948,6 +1957,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
         </nav>
         <div className="project-git-browser-layout" data-single-pane={tab === 'console' || tab === 'update' || undefined}>
           <aside className="project-git-navigator" aria-label={zh ? 'Git 导航' : 'Git navigation'}>
+            <header className="project-git-navigation-heading is-first">{label('仓库', 'Repositories')}</header>
             {selectedRepository ? (
               <div className="project-git-navigator-branch-actions">
                 <BranchSwitcher
@@ -2008,6 +2018,21 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
               <summary className="project-git-reference-section-heading">
                 <span>{label('子模块', 'Submodules')}</span>
                 <small>{selectedRepository?.snapshot.submodules?.length ?? 0}</small>
+                {selectedRepository ? (
+                  <button
+                    type="button"
+                    className="project-git-submodule-settings"
+                    aria-label={label('子模块操作', 'Submodule actions')}
+                    title={label('子模块操作', 'Submodule actions')}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      showGitContextMenu(event, { kind: 'repository', repositoryId: selectedRepository.id, ref: selectedRepository.name });
+                    }}
+                  >
+                    <GearSix aria-hidden="true" />
+                  </button>
+                ) : null}
               </summary>
               {(selectedRepository?.snapshot.submodules ?? []).map((module) => (
                 <Button
@@ -2029,15 +2054,16 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
                 </Button>
               ))}
             </details>
-            <label className="git-branch-tree-search">
-              <MagnifyingGlass aria-hidden="true" />
-              <input type="search" aria-label={label('搜索分支', 'Search branches')} placeholder={label('搜索分支', 'Search branches')} value={branchQuery} onChange={(event) => setBranchQuery(event.currentTarget.value)} />
-            </label>
             {selectedRepository ? (
               <>
                 <header className="project-git-navigation-heading">{label('分支与引用', 'Branches and refs')}</header>
                 {renderBranchGroups()}
-                <details open={tab === 'stash' || undefined}>
+                <details
+                  open={tab === 'stash' || stashExpanded}
+                  onToggle={(event) => {
+                    if (tab !== 'stash') setStashExpanded(event.currentTarget.open);
+                  }}
+                >
                   <summary className="project-git-reference-section-heading">
                     <span>{label('贮藏区', 'Stashes')}</span>
                     <small>{selectedRepository.snapshot.stashes.length}</small>
@@ -2058,6 +2084,20 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
                     >
                       <Archive aria-hidden="true" />
                       <span>{stash.subject}</span>
+                    </Button>
+                  ))}
+                </details>
+                <details className="git-navigation-subtrees">
+                  <summary className="project-git-reference-section-heading">
+                    <span>{label('子树', 'Subtrees')}</span>
+                    {selectedRepository.subtreePaths?.length ? <small>{selectedRepository.subtreePaths.length}</small> : null}
+                  </summary>
+                  {(selectedRepository.subtreePaths ?? []).map((path) => (
+                    <Button key={path} unstyled type="button" className="project-git-navigation-repository" data-icon-tooltip={path} onClick={() => openDelivery(selectedRepository.id, path)}>
+                      <TreeStructure aria-hidden="true" />
+                      <span className="project-git-navigation-repository-label">
+                        <strong>{path}</strong>
+                      </span>
                     </Button>
                   ))}
                 </details>

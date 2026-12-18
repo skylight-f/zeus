@@ -38,7 +38,7 @@ const minimumTerminalWidthShare = 0.38;
 const maximumTerminalWidthShare = 0.72;
 /** 保留终端基本可读宽度。 */
 const minimumTerminalWidth = 240;
-/** 位置偏好按项目隔离，未选择时从右侧打开。 */
+/** 位置偏好按项目隔离，未选择时从底部打开。 */
 type TerminalPosition = 'right' | 'bottom';
 const minimumTerminalHeight = 160;
 const maximumTerminalTabs = 8;
@@ -1099,12 +1099,12 @@ export function isSessionTerminalShortcut(event: Pick<KeyboardEvent, 'altKey' | 
   return event.ctrlKey && !event.metaKey && !event.altKey && (event.code === 'Backquote' || event.key === '`');
 }
 
-/** 只接受明确保存的底部选择；缺失、损坏或不可读取时默认右侧。 */
+/** 只接受明确保存的右侧选择；缺失、损坏或不可读取时默认底部。 */
 function readStoredTerminalPosition(storageKey: string): TerminalPosition {
   try {
-    return window.localStorage.getItem(storageKey) === 'bottom' ? 'bottom' : 'right';
+    return window.localStorage.getItem(storageKey) === 'right' ? 'right' : 'bottom';
   } catch {
-    return 'right';
+    return 'bottom';
   }
 }
 

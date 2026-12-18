@@ -62,8 +62,10 @@ export function ProjectToolsWorkspace(props: ProjectToolsWorkspaceProps) {
   const returnFocusRef = useRef<HTMLElement | null>(null);
   /** 在关闭后的布局阶段恢复焦点，避免依赖后台窗口的动画帧。 */
   const closingToolRef = useRef(false);
-  /** 展开只改变覆盖高度，不重建工作台。 */
-  const [expanded, setExpanded] = useState(false);
+  /** 默认全屏展开；展开只改变覆盖高度，不重建工作台。 */
+  const [expanded, setExpanded] = useState(true);
+  /** 每次从入口重新打开 Git 时回到默认的展开状态。 */
+  const wasOpenRef = useRef(false);
   /** 没有项目时工具状态不能占用页面空间。 */
   const open = Boolean(props.project && props.open);
   /** 全屏只改变显示，不卸载会话控制器或编辑器。 */
@@ -90,6 +92,10 @@ export function ProjectToolsWorkspace(props: ProjectToolsWorkspaceProps) {
   useLayoutEffect(() => {
     if (fullWidth && layoutRef.current?.querySelector('.project-main-content')?.contains(document.activeElement)) panelRef.current?.focus({ preventScroll: true });
   }, [fullWidth]);
+  useLayoutEffect(() => {
+    if (open && !wasOpenRef.current) setExpanded(true);
+    wasOpenRef.current = open;
+  }, [open]);
   /** 明确关闭时恢复入口焦点；会话内容主动接管时由会话恢复自身焦点。 */
   function closePanel(): void {
     closingToolRef.current = true;

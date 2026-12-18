@@ -63,7 +63,7 @@ export function MenuSurface({
       // 开关按钮自行处理再次点击，避免先在 pointerdown 收起、后在 click 重新展开。
       if (event.type === 'pointerdown' && toggleAnchor?.contains(event.target as Node)) return;
       // 菜单项上的气泡确认独立于菜单，点击气泡本身不提前卸载确认。
-      if (event.type === 'pointerdown' && (event.target as Element | null)?.closest?.('.tl-popconfirm, .tl-popover')) return;
+      if (event.type === 'pointerdown' && (event.target as Element | null)?.closest?.('.tl-popconfirm, .tl-popover, .ant-popconfirm, .ant-popover, .astra-confirm-popconfirm')) return;
       if (activeMenus.at(-1) === element && !element.closest('[inert]') && !element.contains(event.target as Node)) closeRef.current();
     };
     /** 页面滚动或尺寸变化后关闭旧定位，菜单内滚动不关闭。 */

@@ -158,3 +158,17 @@
   pointer-events: auto;
   box-shadow: 0 -8px 28px rgb(0 0 0 / 10%);
 }
+
+/* 非全屏的 Git 面板与终端一致占用真实布局空间，会话等内容向上收缩而不是被覆盖。 */
+.project-tools-layout[data-tool-open='true'][data-tool-full-width='false'] {
+  flex-direction: column;
+}
+.project-tools-layout[data-tool-open='true'][data-tool-full-width='false'] > .project-main-content {
+  flex: 1 1 0;
+}
+.project-tools-layout[data-tool-open='true'][data-tool-full-width='false'] > .project-tools-panel {
+  position: relative;
+  inset: auto;
+  flex: 0 0 auto;
+  max-height: 75%;
+}
