@@ -5,7 +5,7 @@
 /* 全局视觉基础值。使用规则见仓库根目录 STYLE_GUIDE.md。 */
 :root {
   /* 危险操作与挂载到文档根的菜单共用此色。 */
-  --astra-danger-accent: #FF2E00;
+  --astra-danger-accent: #ff2e00;
 
   /* 字体与紧凑桌面表单。 */
   --astra-font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
