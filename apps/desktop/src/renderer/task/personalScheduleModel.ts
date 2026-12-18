@@ -79,6 +79,31 @@ export function scheduleIdentity(instances: readonly ZentaoInstanceRecord[]) {
   };
 }
 type Identity = ReturnType<typeof scheduleIdentity>;
+/** 本地事项在排期数据中的稳定键，供归属需求后的项目拆分同步复用。 */
+export function localScheduleItemId(item: PlanItem, identity: Identity): string {
+  return item.source ? identity.issue(item.source.instanceId, item.source.kind, item.source.objectId) : 'local:' + item.task.id;
+}
+/** 把已归属需求的会话所在项目补入计划拆分，保留既有工时与手动拆分。 */
+export function syncRequirementScheduleSplits(data: ScheduleData, items: readonly ScheduleItem[], requirements: readonly { itemId: string; projectIds: readonly string[] }[]): ScheduleData | null {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  let changed = false;
+  const entries = { ...data.entries };
+  for (const { itemId, projectIds } of requirements) {
+    const item = byId.get(itemId);
+    if (!item || !projectIds.length) continue;
+    const work = entries[itemId]?.work ?? [{ project: '', hours: {} }];
+    if (projectIds.every((project) => work.some((entry) => entry.project === project))) continue;
+    const kept = work.filter((entry) => entry.project || entry.start != null || Object.keys(entry.hours).length > 0);
+    const assigned = kept.filter((entry) => entry.project);
+    const unassigned = kept.filter((entry) => !entry.project);
+    const next = [...assigned];
+    for (const project of projectIds) if (!next.some((entry) => entry.project === project)) next.push({ project, hours: {} });
+    next.push(...unassigned);
+    entries[itemId] = { item, work: next };
+    changed = true;
+  }
+  return changed ? { ...data, entries } : null;
+}
 export function buildScheduleItems(
   local: readonly PlanItem[],
   remote: readonly ZentaoPlanItem[],
@@ -94,7 +119,7 @@ export function buildScheduleItems(
   const result = new Map<string, ScheduleItem>();
   const day = (date?: string) => (date ? (taskScheduleDay(date) ?? undefined) : undefined);
   const unknown = zh ? '项目待确认' : 'Unassigned project';
-  const localKey = (i: PlanItem) => (i.source ? identity.issue(i.source.instanceId, i.source.kind, i.source.objectId) : 'local:' + i.task.id);
+  const localKey = (i: PlanItem) => localScheduleItemId(i, identity);
   const localGroups = new Map(local.map((i) => [i.task.id, i.source ? identity.project(i.source.instanceId, i.source.projectId) : undefined]));
   for (const i of local) {
     const { source, task } = i;

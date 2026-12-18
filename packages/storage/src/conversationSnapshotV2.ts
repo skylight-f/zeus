@@ -1403,18 +1403,25 @@ export class ConversationSnapshotV2Repository {
     const items = this.db
       .select<{ kind: string; detail_json: string }>(`SELECT kind, detail_json FROM conversation_process_items WHERE conversation_id = ? AND kind IN ('tool', 'command') ORDER BY process_sequence`, [conversationId])
       .map((row) => conversationProcessPresentation(row.kind, parseJsonRecordOrNull(row.detail_json)));
-    /** 活动轮次和未保留采集证据的历史都不能确认空清单。 */
+    /** 活动轮次和未保留采集证据的历史都不能确认空清单；ACP 正常完成轮次始终经结构化事件进入过程记录。 */
     const capture = this.db.get<{ complete: number }>(
       `WITH observed_turns AS (
          SELECT id AS turn_id FROM conversation_turns WHERE conversation_id = ? AND provider_turn_id IS NOT NULL
          UNION
          SELECT turn_id FROM conversation_model_history WHERE conversation_id = ? AND role = 'assistant'
+       ),
+       captured_turns AS (
+         SELECT CASE WHEN capture.id IS NOT NULL
+           OR (turn.agent_kind IN ('antigravity', 'codebuddy', 'doubao') AND turn.status = 'completed')
+         THEN 1 END AS captured
+         FROM observed_turns
+         LEFT JOIN conversation_timeline_events AS capture
+           ON capture.id = ? || observed_turns.turn_id AND capture.conversation_id = ? AND capture.event_kind = 'resource_usage_captured'
+         LEFT JOIN conversation_turns AS turn
+           ON turn.id = observed_turns.turn_id AND turn.conversation_id = ?
        )
-       SELECT COUNT(*) > 0 AND COUNT(*) = COUNT(capture.id) AS complete
-       FROM observed_turns
-       LEFT JOIN conversation_timeline_events AS capture
-         ON capture.id = ? || observed_turns.turn_id AND capture.conversation_id = ? AND capture.event_kind = 'resource_usage_captured'`,
-      [conversationId, conversationId, conversationResourceCapturePrefix, conversationId],
+       SELECT COUNT(*) > 0 AND COUNT(*) = COUNT(captured) AS complete FROM captured_turns`,
+      [conversationId, conversationId, conversationResourceCapturePrefix, conversationId, conversationId],
     );
     return { cost: conversationCostBreakdown(requests), resources: conversationUsedResources(items, selectedSkills, capture?.complete === 1) };
   }

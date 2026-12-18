@@ -7,7 +7,7 @@ export interface ConversationSystemMessageInput {
   /** 客户端首次记录时生成；重连、草稿迁移和恢复沿用同一身份。 */
   id: string;
   /** 产生提示的操作种类，不接受任意可执行指令。 */
-  operation: 'navigation' | 'navigation_body' | 'input_resource' | 'message_send' | 'conversation_start' | 'model_capabilities' | 'browser_close' | 'input_validation';
+  operation: 'navigation' | 'navigation_body' | 'input_resource' | 'message_send' | 'conversation_start' | 'model_switch' | 'model_capabilities' | 'browser_close' | 'input_validation';
   /** 可操作的简短说明。 */
   summary: string;
   /** 经脱敏的原始诊断，仅在详情中展示。 */
@@ -62,7 +62,8 @@ export function parseConversationSystemMessage(value: unknown): ConversationSyst
   if (!/^astra-system-[a-zA-Z0-9-]+$/.test(input.id as string)) throw new Error('系统消息身份无效。');
   if (input.errorCode !== undefined && (typeof input.errorCode !== 'string' || !/^[A-Z][A-Z0-9_]{1,159}$/u.test(input.errorCode))) throw new Error('系统消息错误码无效。');
   if (input.traceId !== undefined && !normalizePerformanceTraceIdentity(input.traceId)) throw new Error('系统消息请求身份无效。');
-  if (!['navigation', 'navigation_body', 'input_resource', 'message_send', 'conversation_start', 'model_capabilities', 'browser_close', 'input_validation'].includes(String(input.operation))) throw new Error('系统消息操作无效。');
+  if (!['navigation', 'navigation_body', 'input_resource', 'message_send', 'conversation_start', 'model_switch', 'model_capabilities', 'browser_close', 'input_validation'].includes(String(input.operation)))
+    throw new Error('系统消息操作无效。');
   for (const key of ['occurredAt', 'recoveredAt'] as const) {
     if (key === 'recoveredAt' && input[key] === null) continue;
     if (typeof input[key] !== 'string' || !Number.isFinite(Date.parse(input[key])) || new Date(input[key]).toISOString() !== input[key]) throw new Error('系统消息时间无效。');

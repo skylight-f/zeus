@@ -147,7 +147,6 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
   const assignPending = useRef(false);
   const assignSearchRef = useRef<HTMLInputElement>(null);
   const requirementOptions = props.requirements ?? [];
-  const canAssignRequirement = Boolean(onAssignRequirement && (requirementOptions.length > 0 || props.currentRequirementId));
   const normalizedAssignFilter = assignFilter.trim().toLocaleLowerCase();
   const filteredRequirements = requirementOptions.filter((requirement) => !normalizedAssignFilter || `${requirement.taskCode ?? ''} ${requirement.title}`.toLocaleLowerCase().includes(normalizedAssignFilter));
 
@@ -309,12 +308,10 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
           ) : null}
 
           {/* 归属到需求 */}
-          {canAssignRequirement ? (
-            <Button unstyled type="button" role="menuitem" onClick={handleAssignOpen}>
-              <Folder aria-hidden="true" />
-              <span>{copy.assign}</span>
-            </Button>
-          ) : null}
+          <Button unstyled type="button" role="menuitem" onClick={handleAssignOpen}>
+            <Folder aria-hidden="true" />
+            <span>{copy.assign}</span>
+          </Button>
 
           {/* 归档/取消归档 */}
           {(onArchive || onRestore) && (

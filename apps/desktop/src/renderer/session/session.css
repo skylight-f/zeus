@@ -858,6 +858,33 @@
   margin-inline: max(0px, calc((100cqw - 2 * var(--session-gutter) - var(--session-thread-max)) / 2)) 0;
 }
 
+.session-codex-parity-v1 .session-model-switch {
+  align-items: center;
+  color: var(--session-text-muted);
+  display: flex;
+  font-size: 12px;
+  gap: 8px;
+  inline-size: min(100%, 560px);
+  line-height: 1.6;
+  margin: 12px auto;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.session-codex-parity-v1 .session-model-switch::before,
+.session-codex-parity-v1 .session-model-switch::after {
+  background: currentColor;
+  content: '';
+  flex: 1 0 16px;
+  height: 1px;
+  opacity: 0.24;
+}
+
+.session-codex-parity-v1 .session-model-switch svg {
+  display: inline;
+  vertical-align: -2px;
+}
+
 .session-codex-parity-v1 .session-thread-item-notice {
   color: var(--session-text-muted);
   padding-inline: 2px;
@@ -6031,8 +6058,9 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   z-index: 6;
 }
 
+/* 计划条与详情弹层跟随输入框列宽，不再单独收窄。 */
 .session-codex-parity-v1 .session-plan-progress {
-  inline-size: min(36rem, 100%);
+  inline-size: 100%;
   margin-inline: auto;
   position: relative;
 }

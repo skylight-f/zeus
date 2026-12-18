@@ -4,7 +4,7 @@ import { type HomebrewInstalledUpdate, type HomebrewPreparedUpdate, type Homebre
 import { createNativeUpdateProgressHost, type NativeUpdateProgressHost, type NativeUpdateProgressState } from './nativeUpdateProgress.js';
 
 /** 已校验等待安装与已确认需要手动安装是两个不同状态。 */
-export type HomebrewUpdateIndicatorPhase = 'idle' | 'available' | 'manual' | 'downloaded' | 'preparing' | 'retrying' | 'ready' | 'failed';
+export type HomebrewUpdateIndicatorPhase = 'idle' | 'available' | 'manual' | 'downloaded' | 'preparing' | 'retrying' | 'ready' | 'installing' | 'failed';
 
 /** Renderer 更新弹窗可触发与原生窗口相同的更新动作。 */
 export type HomebrewUpdateAction = 'download' | 'restart' | 'check';
@@ -291,6 +291,7 @@ export function createHomebrewUpdateController(options: CreateHomebrewUpdateCont
       if (homebrew && prepared.method === 'direct') {
         options.canInstall();
         phase = 'installing';
+        setIndicator(indicatorForInstalling(options.language(), prepared.update));
         await publish(copyFor(options.language(), 'installing', options.currentVersion, prepared.update));
         /** 已下载文件再次复验后交给 Homebrew，安装时不重复下载。 */
         const artifactPath = await options.direct.downloadedArtifactPath(prepared.update);
@@ -302,6 +303,7 @@ export function createHomebrewUpdateController(options: CreateHomebrewUpdateCont
       }
       options.canInstall();
       phase = 'installing';
+      setIndicator(indicatorForInstalling(options.language(), prepared.update));
       await publish(copyFor(options.language(), 'installing', options.currentVersion, prepared.update));
       /** 用户取消退出时保留下载结果；直接安装由原安装器完成退出后的替换。 */
       let accepted: boolean;
@@ -592,6 +594,17 @@ function indicatorForReady(language: 'zh-CN' | 'en-US', update: DesktopReleaseUp
   };
 }
 
+/** 用户确认安装后立即广播，让更新弹窗在退出前持续显示安装反馈。 */
+function indicatorForInstalling(language: 'zh-CN' | 'en-US', update: DesktopReleaseUpdateStatus): Omit<HomebrewUpdateIndicatorState, 'updatedAt'> {
+  return {
+    phase: 'installing',
+    currentVersion: update.currentVersion,
+    latestVersion: update.latestVersion,
+    detail: language === 'zh-CN' ? `正在安装 Astra ${update.latestVersion}，即将重启。` : `Installing Astra ${update.latestVersion}. Astra will restart shortly.`,
+    progress: 1,
+  };
+}
+
 /** 外部手动安装保留平台操作差异，不能把无法原位升级的位置标成可重启安装。 */
 function manualCopy(language: 'zh-CN' | 'en-US', update: DesktopReleaseUpdateStatus, downloaded: boolean): NativeUpdateProgressState {
   const zh = language === 'zh-CN';
@@ -769,6 +782,7 @@ function nativeStateFromIndicator(language: 'zh-CN' | 'en-US', state: HomebrewUp
       present: false,
     };
   }
+  if (state.phase === 'installing') return { state: 'installing', title: zh ? '正在安装更新' : 'Installing Update', detail: state.detail, present: false };
   if (state.phase === 'failed')
     return {
       state: 'failed',
@@ -790,7 +804,7 @@ function nativeStateFromIndicator(language: 'zh-CN' | 'en-US', state: HomebrewUp
 function isIndicatorState(value: HomebrewUpdateIndicatorState): boolean {
   return (
     Boolean(value) &&
-    ['idle', 'available', 'manual', 'downloaded', 'preparing', 'retrying', 'ready', 'failed'].includes(value.phase) &&
+    ['idle', 'available', 'manual', 'downloaded', 'preparing', 'retrying', 'ready', 'installing', 'failed'].includes(value.phase) &&
     typeof value.currentVersion === 'string' &&
     (value.latestVersion === null || typeof value.latestVersion === 'string') &&
     typeof value.detail === 'string' &&

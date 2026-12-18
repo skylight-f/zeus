@@ -99,6 +99,21 @@ export function setSystemMessageAnchor(scope: string, entryId: string | null): v
   anchors.set(scope, entryId);
 }
 
+/** 每次主动切换都有独立位置，即使用户稍后再次切换到同一模型。 */
+export function recordModelSwitch(scope: string, from: string, to: string, zh: boolean): void {
+  const message: ConversationSystemMessageInput = {
+    id: `astra-system-${crypto.randomUUID()}`,
+    operation: 'model_switch',
+    summary: zh ? `模型已从 ${from} 更改为 ${to}` : `Model changed from ${from} to ${to}`,
+    detail: zh ? '新模型从下一轮对话开始使用。' : 'The new model will be used starting with the next turn.',
+    occurredAt: new Date().toISOString(),
+    recoveredAt: null,
+    relatedEntryId: anchors.get(scope) ?? null,
+    targetTurnId: null,
+  };
+  write(scope, [...read(scope), message]);
+}
+
 /** 同一未恢复故障合并；恢复后再次发生可生成新的系统消息。 */
 export function recordSystemMessage(scope: string, error: unknown, operation: ConversationSystemMessageInput['operation'], summary: string, target?: { entryId?: string | null; turnId?: string | null }): string {
   /** 保留脱敏原文和上报所需的请求身份，支持仍在本机草稿中的故障。 */

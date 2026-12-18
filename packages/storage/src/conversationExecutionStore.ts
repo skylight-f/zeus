@@ -2428,6 +2428,19 @@ interface ModelRequestRow {
   occurred_at: string;
 }
 
+interface AcpUsageLedgerFallbackRow {
+  turn_id: string | null;
+  provider_turn_id: string;
+  total_tokens: number;
+  input_tokens: number;
+  cached_input_tokens: number;
+  cache_write_input_tokens: number;
+  output_tokens: number;
+  reasoning_output_tokens: number;
+  usage_complete: number;
+  estimate_json: string;
+}
+
 interface PersistentWarningRow {
   id: string;
   conversation_id: string;
@@ -2643,6 +2656,25 @@ function mapConfigEvidence(row: ConfigEvidenceRow): ConversationConfigEvidenceRe
 
 export function readConversationUsageSnapshot(db: AstraDatabasePort, conversationId: string, turnId?: string | null): ConversationUsageSnapshot {
   const rows = db.select<ModelRequestRow>(`SELECT * FROM conversation_model_requests WHERE conversation_id = ? ORDER BY request_sequence`, [conversationId]);
+  /** ACP 运行时按整轮上报用量，未产生逐请求观测的轮次仍由账本补齐累计值。 */
+  const ledgerRows = db.select<AcpUsageLedgerFallbackRow>(
+    `SELECT t.id AS turn_id, l.provider_turn_id, l.total_tokens, l.input_tokens,
+            l.cached_input_tokens, l.cache_write_input_tokens, l.output_tokens,
+            l.reasoning_output_tokens, l.usage_complete, l.estimate_json
+       FROM codex_usage_ledger l
+       LEFT JOIN conversation_turns t
+         ON t.conversation_id = l.conversation_id
+        AND t.provider_thread_id = l.provider_thread_id
+        AND t.provider_turn_id = l.provider_turn_id
+      WHERE l.conversation_id = ?
+        AND l.provider_id IN ('antigravity', 'codebuddy', 'doubao')
+        AND NOT EXISTS (
+          SELECT 1 FROM conversation_model_requests r
+           WHERE r.conversation_id = l.conversation_id
+             AND (r.turn_id = t.id OR r.turn_id = l.provider_turn_id)
+        )`,
+    [conversationId],
+  );
   // 压缩请求自身的 token 用量不是当前产品会话上下文规模，不能覆盖最新 inference/tool continuation 基线。
   const latest = [...rows].reverse().find((row) => row.request_kind !== 'context_compaction');
   const estimateRow = db
@@ -2659,9 +2691,11 @@ export function readConversationUsageSnapshot(db: AstraDatabasePort, conversatio
       ORDER BY process_sequence DESC LIMIT 1`,
     [conversationId],
   );
+  const turnRequests = turnId ? rows.filter((row) => row.turn_id === turnId) : [];
+  const turnLedgerRows = turnId ? ledgerRows.filter((row) => row.turn_id === turnId || row.provider_turn_id === turnId) : [];
   return {
-    conversationTotal: aggregateUsage(rows),
-    turnTotal: turnId ? aggregateUsage(rows.filter((row) => row.turn_id === turnId)) : emptyNullableUsage(),
+    conversationTotal: mergeNullableUsage(aggregateUsage(rows), rows.length > 0, aggregateAcpLedgerUsage(ledgerRows), ledgerRows.length > 0),
+    turnTotal: turnId ? mergeNullableUsage(aggregateUsage(turnRequests), turnRequests.length > 0, aggregateAcpLedgerUsage(turnLedgerRows), turnLedgerRows.length > 0) : emptyNullableUsage(),
     latestModelRequest: latest ? mapModelRequest(latest) : null,
     preflightEstimate: estimateRow ? parsePreflightEstimate(estimateRow) : null,
     latestContextCompaction: latestCompaction ? mapContextCompactionStatus(latestCompaction) : null,
@@ -3078,6 +3112,48 @@ function aggregateUsage(rows: ModelRequestRow[]): NullableUsage {
     totalTokens: totals.total_tokens,
     estimatedUsd: totals.estimated_usd,
     complete: rows.every((row) => row.usage_complete === 1),
+  };
+}
+
+/** 只按账本实际声明的分类汇总缺失字段，兼容未声明分类的旧记录。 */
+function aggregateAcpLedgerUsage(rows: AcpUsageLedgerFallbackRow[]): NullableUsage {
+  if (rows.length === 0) return emptyNullableUsage();
+  const parsed = rows.map((row) => {
+    const estimate = parseRecord(row.estimate_json);
+    const reported = Array.isArray(estimate?.reportedTokenFields)
+      ? new Set(estimate.reportedTokenFields.filter((field): field is keyof TokenUsageBreakdown => typeof field === 'string' && (tokenUsageFields as readonly string[]).includes(field)))
+      : null;
+    const estimatedUsd = typeof estimate?.apiEquivalentUsd === 'number' && Number.isFinite(estimate.apiEquivalentUsd) ? estimate.apiEquivalentUsd : null;
+    return { row, reported, estimatedUsd };
+  });
+  const sumField = (field: keyof TokenUsageBreakdown, column: 'total_tokens' | 'input_tokens' | 'cached_input_tokens' | 'cache_write_input_tokens' | 'output_tokens' | 'reasoning_output_tokens'): number | null =>
+    parsed.some((item) => item.reported !== null && !item.reported.has(field)) ? null : parsed.reduce((sum, item) => sum + item.row[column], 0);
+  return {
+    totalTokens: sumField('totalTokens', 'total_tokens'),
+    inputTokens: sumField('inputTokens', 'input_tokens'),
+    cachedInputTokens: sumField('cachedInputTokens', 'cached_input_tokens'),
+    cacheWriteInputTokens: sumField('cacheWriteInputTokens', 'cache_write_input_tokens'),
+    outputTokens: sumField('outputTokens', 'output_tokens'),
+    reasoningOutputTokens: sumField('reasoningOutputTokens', 'reasoning_output_tokens'),
+    estimatedUsd: parsed.every((item) => item.estimatedUsd !== null) ? parsed.reduce((sum, item) => sum + (item.estimatedUsd ?? 0), 0) : null,
+    complete: parsed.every((item) => item.row.usage_complete === 1),
+  };
+}
+
+/** 逐请求观测与轮级账本按分类合并，任一侧缺失的字段保持未知。 */
+function mergeNullableUsage(request: NullableUsage, hasRequest: boolean, ledger: NullableUsage, hasLedger: boolean): NullableUsage {
+  if (!hasLedger) return request;
+  if (!hasRequest) return ledger;
+  const combine = (left: number | null, right: number | null): number | null => (left === null || right === null ? null : left + right);
+  return {
+    totalTokens: combine(request.totalTokens, ledger.totalTokens),
+    inputTokens: combine(request.inputTokens, ledger.inputTokens),
+    cachedInputTokens: combine(request.cachedInputTokens, ledger.cachedInputTokens),
+    cacheWriteInputTokens: combine(request.cacheWriteInputTokens, ledger.cacheWriteInputTokens),
+    outputTokens: combine(request.outputTokens, ledger.outputTokens),
+    reasoningOutputTokens: combine(request.reasoningOutputTokens, ledger.reasoningOutputTokens),
+    estimatedUsd: combine(request.estimatedUsd, ledger.estimatedUsd),
+    complete: request.complete && ledger.complete,
   };
 }
 

@@ -287,7 +287,7 @@ export function isAutomaticCodexUpdateTarget(value: unknown): value is Automatic
 function isIndicatorState(value: unknown, currentVersion: string): value is HomebrewUpdateIndicatorState {
   if (!isRecord(value)) return false;
   return (
-    ['idle', 'available', 'manual', 'downloaded', 'preparing', 'retrying', 'ready', 'failed'].includes(String(value.phase)) &&
+    ['idle', 'available', 'manual', 'downloaded', 'preparing', 'retrying', 'ready', 'installing', 'failed'].includes(String(value.phase)) &&
     value.currentVersion === currentVersion &&
     (value.latestVersion === null || typeof value.latestVersion === 'string') &&
     typeof value.detail === 'string' &&

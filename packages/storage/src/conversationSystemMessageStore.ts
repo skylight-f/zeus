@@ -45,6 +45,7 @@ export class ConversationSystemMessageRepository {
         `SELECT id, conversation_id, metadata_json FROM conversation_messages
          WHERE conversation_id = ? AND source = ? AND (id = ? OR (
            json_extract(metadata_json, '$.recoveredAt') IS NULL
+           AND json_extract(metadata_json, '$.operation') <> 'model_switch'
            AND json_extract(metadata_json, '$.operation') = ?
            AND json_extract(metadata_json, '$.targetTurnId') IS ?
            AND json_extract(metadata_json, '$.commandDelivery.outboxId') IS ?

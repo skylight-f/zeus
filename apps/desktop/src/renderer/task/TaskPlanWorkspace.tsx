@@ -19,7 +19,7 @@ import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGl
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
 import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn.js';
-import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppShellSettings } from '../features/settings/settingsContracts.js';
 import { TLDesignScope } from '../ui/TLDesignScope.js';
 import { PopoverSurface } from '../ui/MotionPresence.js';
@@ -32,7 +32,7 @@ import { buildPlanItems, formatPlanRange, planPeriod, todayForPlan, type PlanIte
 import { resolveTaskManagementStatus } from './taskWorkspaceModel.js';
 import { useZentaoPlanFeed, type ZentaoPlanClient } from './useZentaoPlanFeed.js';
 import { usePlanTasks } from './usePlanTasks.js';
-import { buildScheduleItems, scheduleIdentity, usePersonalSchedule } from './personalScheduleModel.js';
+import { buildScheduleItems, localScheduleItemId, scheduleIdentity, syncRequirementScheduleSplits, usePersonalSchedule } from './personalScheduleModel.js';
 import { PersonalSchedule } from './PersonalSchedule.js';
 import './task-plan.css';
 
@@ -154,6 +154,22 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
     () => buildScheduleItems(items, feed.items, identity, feed.instanceId, projectNames, directory, props.completedStatusId, schedule.data, zh, feed.confirmedKinds),
     [items, feed.items, identity, feed.instanceId, projectNames, directory, props.completedStatusId, schedule.data, zh, feed.confirmedKinds],
   );
+  /** 会话归属需求后，把会话所在代码项目同步拆入该需求的计划工作。 */
+  useEffect(() => {
+    const conversationsByTask = props.conversationsByTask;
+    if (!conversationsByTask?.size) return;
+    const requirements: { itemId: string; projectIds: string[] }[] = [];
+    for (const item of items) {
+      if (item.kind !== 'requirement') continue;
+      const conversations = conversationsByTask.get(item.task.id);
+      if (!conversations?.length) continue;
+      const projectIds = [...new Set(conversations.map((conversation) => conversation.projectId).filter((projectId) => projectNames.has(projectId)))];
+      if (projectIds.length) requirements.push({ itemId: localScheduleItemId(item, identity), projectIds });
+    }
+    if (!requirements.length) return;
+    const next = syncRequirementScheduleSplits(schedule.data, scheduleItems, requirements);
+    if (next) schedule.save(next);
+  }, [identity, items, projectNames, props.conversationsByTask, schedule.data, scheduleItems]);
   const excluded = new Set(scheduleItems.filter((i) => schedule.data.ignored[i.group]).map((i) => i.id));
   const scopedItems = items.filter((i) => (!scope || i.task.projectId === scope) && !excluded.has(i.source ? identity.issue(i.source.instanceId, i.source.kind, i.source.objectId) : 'local:' + i.task.id));
   const remoteKeyOf = (item: PlanItem) => (item.source?.instanceId === feed.instanceId ? zentaoPlanKey(item.source) : '');

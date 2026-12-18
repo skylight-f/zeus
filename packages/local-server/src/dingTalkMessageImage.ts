@@ -119,7 +119,7 @@ export function createMessageImageReader(store: MessageAssistantStore, activePro
 
 export type MessageImageReader = ReturnType<typeof createMessageImageReader>;
 
-/** 图片只从当前会话已经筛选的来信中取得。先保留最近的图片，再按来信顺序编号。 */
+/** 图片只从当前会话已经筛选的来信中取得。优先保留引用的消息，再保留最近的图片，按来信顺序编号。 */
 export async function prepareMessageImages(
   history: Pick<MessageEntry, 'createdAt' | 'text' | 'sequence' | 'imageParts' | 'delivery'>[],
   supportsImages: boolean,
@@ -127,49 +127,65 @@ export async function prepareMessageImages(
   profile: string,
   id: string,
   signal: AbortSignal,
+  quotedSequence?: number | null,
 ) {
   const images: AgentImageInput[] = [];
   const sources: string[] = [];
-  const messages = history.map((entry) => ({ role: entry.delivery ? 'me' : 'incoming', time: new Date(entry.createdAt).toISOString(), text: entry.text.slice(0, 1800) }));
+  const messages = history.map((entry) => ({
+    role: entry.delivery ? 'me' : 'incoming',
+    time: new Date(entry.createdAt).toISOString(),
+    text: entry.text.slice(0, 1800),
+    ...(quotedSequence != null && entry.sequence === quotedSequence ? { quoted: true } : {}),
+  }));
   const targets = history.flatMap((entry, row) => entry.imageParts?.slice(1).map((_, index) => ({ row, sequence: entry.sequence, index })) ?? []);
-  const inputs = new Map<number, Array<{ position: number; attachment?: number; recognizedText?: string; unavailable?: boolean }>>();
+  const quoted = quotedSequence == null ? [] : targets.filter((target) => target.sequence === quotedSequence).slice(0, 8);
+  const others = targets.filter((target) => target.sequence !== quotedSequence);
+  const budget = Math.max(0, 8 - quoted.length);
+  const ordered = [...quoted, ...(budget > 0 ? others.slice(-budget).reverse() : [])];
+  type Part = { position: number; attachment?: number; recognizedText?: string; unavailable?: boolean };
+  const records: Array<{ row: number; index: number; part: Part; image?: AgentImageInput }> = [];
   let remaining = 16 * 1024 * 1024;
   let textBudget = 16000;
   let recognized = 0;
   const limit = AbortSignal.any([signal, AbortSignal.timeout(45000)]);
-  for (const { row, sequence, index } of targets.slice(-8).reverse()) {
+  for (const { row, sequence, index } of ordered) {
     if (limit.aborted) break;
-    const parts = inputs.get(row) ?? [];
-    inputs.set(row, parts);
     const position = index + 1;
     try {
       const image = await reader.read(profile, id, sequence, index, limit);
       if (supportsImages && image.extension !== 'bmp' && image.bytes.length <= remaining) {
         remaining -= image.bytes.length;
-        images.unshift({ mimeType: 'image/' + image.extension, data: image.bytes.toString('base64') });
-        parts.unshift({ position, attachment: 0 });
+        records.push({ row, index, part: { position, attachment: 0 }, image: { mimeType: 'image/' + image.extension, data: image.bytes.toString('base64') } });
         continue;
       }
       const text = textBudget > 0 && (await reader.recognize(image, limit));
       if (text) {
         const recognizedText = redactRuntimeCredentialText(text).text.slice(0, textBudget);
         textBudget -= recognizedText.length;
-        parts.unshift({ position, recognizedText });
+        records.push({ row, index, part: { position, recognizedText } });
         recognized++;
         continue;
       }
     } catch {
       signal.throwIfAborted();
     }
-    parts.unshift({ position, unavailable: true });
+    records.push({ row, index, part: { position, unavailable: true } });
   }
   signal.throwIfAborted();
-  let ordinal = 0;
+  records.sort((a, b) => a.row - b.row || a.index - b.index);
+  const inputs = new Map<number, Part[]>();
+  for (const record of records) {
+    if (record.image) {
+      record.part.attachment = images.length + 1;
+      images.push(record.image);
+    }
+    const parts = inputs.get(record.row) ?? [];
+    parts.push(record.part);
+    inputs.set(record.row, parts);
+  }
   const entries = messages.map((message, row) => {
     const parts = inputs.get(row);
-    if (!parts) return message;
-    for (const part of parts) if (part.attachment !== undefined) part.attachment = ++ordinal;
-    return { ...message, pictures: parts };
+    return parts ? { ...message, pictures: parts } : message;
   });
   if (images.length) sources.push(`来信原图 · ${images.length} 张`);
   if (recognized) sources.push(`本机识别文字 · ${recognized} 张`);

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { codeBuddyCreditModelId, codeBuddyFreeModelId, tokenUsageFields } from '@astra/shared';
 import type {
   AcceptedAgentRun,
@@ -574,7 +574,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     try {
       const config = record(await connection.request('session/new', { cwd: input.cwd, mcpServers: [] }));
       if (typeof config.sessionId !== 'string' || !config.sessionId) throw agyError('ASTRA_AGY_PROTOCOL', `${acpRuntimeIdentities[this.kind].displayName} CLI 未返回会话 ID。`);
-      return this.bind(connection, config.sessionId, config);
+      return this.bind(connection, config.sessionId, config, input.cwd);
     } catch (error) {
       if (this.kind === 'codebuddy') connection.close();
       throw error;
@@ -597,7 +597,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       }
       try {
         const config = record(await connection.request('session/load', { sessionId: input.nativeSessionId, cwd: input.cwd, mcpServers: [] }));
-        return this.bind(connection, input.nativeSessionId, config);
+        return this.bind(connection, input.nativeSessionId, config, input.cwd);
       } catch (error) {
         if (this.kind === 'codebuddy') connection.close();
         throw error;
@@ -1589,13 +1589,13 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   }
 
   /** 保存官方原生身份，避免重启后把桌面端会话发给旧 CLI 目录。 */
-  private bind(connection: AcpConnection, nativeSessionId: string, config: Record<string, unknown>): AgentSessionIdentity {
+  private bind(connection: AcpConnection, nativeSessionId: string, config: Record<string, unknown>, cwd?: string | null): AgentSessionIdentity {
     const directory = connection.historyStore === 'antigravity' ? this.desktopHistoryDirectory : null;
     const identity = {
       agentKind: this.kind,
       runtimeInstanceId: connection.generationId,
       nativeSessionId,
-      nativeSessionPath: directory && isAntigravitySessionId(nativeSessionId) ? join(directory, `${nativeSessionId}.db`) : null,
+      nativeSessionPath: directory && isAntigravitySessionId(nativeSessionId) ? join(directory, `${nativeSessionId}.db`) : this.kind === 'codebuddy' ? codeBuddyNativeSessionPath(cwd, nativeSessionId) : null,
     };
     this.sessions.set(nativeSessionId, { identity, connection, config, unfinished: new Map() });
     return identity;
@@ -1817,7 +1817,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     const usage = readAntigravityTurnUsage(this.kind === 'codebuddy' ? summarizeCodeBuddyUsage(run.codeBuddyUsage) : run.usage);
     if (error instanceof CodeBuddyQuotaError) error = error.forModel(run.modelId);
     if (error) this.emit(session, 'runtime_error', { ...context, code: record(error).code ?? 'ASTRA_AGY_RUN_FAILED', message: error.message }, run.id, usage);
-    else this.emit(session, 'agent_settled', { ...context, cancelled }, run.id, usage);
+    else this.emit(session, 'agent_settled', { ...context, cancelled }, run.id, usage, cancelled ? undefined : true);
     session.run = undefined;
     run.completeCancellation?.();
   }
@@ -1839,7 +1839,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   }
 
   /** 按原生会话与轮次的稳定身份提交事件。 */
-  private emit(session: SessionBinding, type: string, payload: unknown, nativeRunId = session.run?.id ?? null, turnUsage?: AgentTurnUsage): void {
+  private emit(session: SessionBinding, type: string, payload: unknown, nativeRunId = session.run?.id ?? null, turnUsage?: AgentTurnUsage, resourceCaptureComplete?: true): void {
     for (const listener of this.listeners)
       listener({
         agentKind: this.kind,
@@ -1850,6 +1850,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         type,
         payload,
         ...(turnUsage ? { turnUsage } : {}),
+        ...(resourceCaptureComplete ? { resourceCaptureComplete } : {}),
         createdAt: this.now(),
       });
   }
@@ -1857,6 +1858,17 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
 
 function isAntigravitySessionId(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(value);
+}
+
+/** CodeBuddy CLI 将项目目录编码为 ~/.codebuddy/projects 下的目录并保存会话 JSONL。 */
+export function codeBuddyNativeSessionPath(cwd: string | null | undefined, sessionId: string | null | undefined): string | null {
+  if (!cwd || !sessionId || !/^[A-Za-z0-9_-]+$/u.test(sessionId)) return null;
+  const encodedCwd = resolve(cwd)
+    .replace(/^[/\\]+/u, '')
+    .replace(/[/\\:]+/gu, '-');
+  if (!encodedCwd) return null;
+  const sessionPath = join(homedir(), '.codebuddy', 'projects', encodedCwd, `${sessionId}.jsonl`);
+  return existsSync(sessionPath) ? sessionPath : null;
 }
 
 /** 汇总同轮 ACP 用量事件，按服务端消息标识覆盖重复通知。 */

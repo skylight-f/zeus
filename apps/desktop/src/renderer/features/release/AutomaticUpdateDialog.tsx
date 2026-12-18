@@ -24,20 +24,21 @@ export function AutomaticUpdateDialog(props: { state: AutomaticUpdateIndicatorSt
   const state = props.state;
   const version = state.latestVersion ?? state.currentVersion;
   const ready = state.phase === 'ready';
+  const installing = state.phase === 'installing';
   const downloading = state.phase === 'preparing' || state.phase === 'retrying';
   const failed = state.phase === 'failed';
   const [busy, setBusy] = useState<DialogBusyAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fallbackNotes, setFallbackNotes] = useState<{ version: string; markdown: string; releaseUrl: string | null } | null>(null);
-  const providedNotes = state.releaseNotes ? extractReleaseNotes(state.releaseNotes) || state.releaseNotes : '';
+  const providedNotes = state.releaseNotes ? stripFullChangelogLink(extractReleaseNotes(state.releaseNotes) || state.releaseNotes) : '';
   const fallbackMatches = fallbackNotes?.version === version ? fallbackNotes : null;
-  const notes = providedNotes || fallbackMatches?.markdown || '';
+  const notes = providedNotes || stripFullChangelogLink(fallbackMatches?.markdown ?? '') || '';
   const notesLoading = !providedNotes && !fallbackMatches;
   const releaseUrl = fallbackMatches?.releaseUrl ?? `${props.releaseBaseUrl}/tag/${encodeURIComponent(`${props.releaseTagPrefix}${version}`)}`;
-  const title = ready ? text(`新版 ${version} 已就绪`, `Version ${version} is ready`) : `Astra ${version}`;
+  const title = ready || installing ? text(`新版 ${version} 已就绪`, `Version ${version} is ready`) : `Astra ${version}`;
   const detail = failed ? null : state.detail;
   const failure = error ?? (failed ? state.detail : null);
-  const locked = busy !== null;
+  const locked = busy !== null || installing;
 
   useEffect(() => {
     if (providedNotes) return;
@@ -85,23 +86,30 @@ export function AutomaticUpdateDialog(props: { state: AutomaticUpdateIndicatorSt
     }
   }
 
-  const primary = ready ? (
-    <Button variant="primary" busy={busy === 'restart'} busyLabel={text('正在安装更新…', 'Installing update…')} disabled={locked && busy !== 'restart'} onClick={() => void performAction('restart')}>
-      {text('立即重启更新', 'Restart to update')}
-    </Button>
-  ) : state.phase === 'available' ? (
-    <Button variant="primary" busy={busy === 'download'} busyLabel={text('正在准备更新…', 'Preparing update…')} disabled={locked && busy !== 'download'} onClick={() => void performAction('download')}>
-      {text('下载更新', 'Download update')}
-    </Button>
-  ) : state.phase === 'manual' || state.phase === 'downloaded' ? (
-    <Button variant="primary" busy={busy === 'details'} busyLabel={text('正在打开…', 'Opening…')} disabled={locked && busy !== 'details'} onClick={() => void performAction('details')}>
-      {text('查看安装方式', 'Installation options')}
-    </Button>
-  ) : failed ? (
-    <Button variant="primary" busy={busy === 'check'} busyLabel={text('正在检查…', 'Checking…')} disabled={locked && busy !== 'check'} onClick={() => void performAction('check')}>
-      {text('重新检查', 'Check again')}
-    </Button>
-  ) : null;
+  const primary =
+    ready || installing ? (
+      <Button
+        variant="primary"
+        busy={busy === 'restart' || installing}
+        busyLabel={text('正在安装更新，即将重启…', 'Installing update, restarting shortly…')}
+        disabled={locked && busy !== 'restart'}
+        onClick={() => void performAction('restart')}
+      >
+        {text('立即重启更新', 'Restart to update')}
+      </Button>
+    ) : state.phase === 'available' ? (
+      <Button variant="primary" busy={busy === 'download'} busyLabel={text('正在准备更新…', 'Preparing update…')} disabled={locked && busy !== 'download'} onClick={() => void performAction('download')}>
+        {text('下载更新', 'Download update')}
+      </Button>
+    ) : state.phase === 'manual' || state.phase === 'downloaded' ? (
+      <Button variant="primary" busy={busy === 'details'} busyLabel={text('正在打开…', 'Opening…')} disabled={locked && busy !== 'details'} onClick={() => void performAction('details')}>
+        {text('查看安装方式', 'Installation options')}
+      </Button>
+    ) : failed ? (
+      <Button variant="primary" busy={busy === 'check'} busyLabel={text('正在检查…', 'Checking…')} disabled={locked && busy !== 'check'} onClick={() => void performAction('check')}>
+        {text('重新检查', 'Check again')}
+      </Button>
+    ) : null;
 
   return (
     <ModalPortal
@@ -111,7 +119,7 @@ export function AutomaticUpdateDialog(props: { state: AutomaticUpdateIndicatorSt
       rootClassName="astra-update-dialog-portal"
       backdropClassName="astra-update-dialog-backdrop"
       onDismiss={props.onClose}
-      dismissDisabled={busy === 'restart' || busy === 'details'}
+      dismissDisabled={busy === 'restart' || busy === 'details' || installing}
     >
       <div className="astra-update-dialog" data-modal-surface="dialog">
         <header className="astra-update-dialog-heading">
@@ -156,7 +164,7 @@ export function AutomaticUpdateDialog(props: { state: AutomaticUpdateIndicatorSt
             </p>
           ) : null}
           <div className="astra-update-dialog-actions">
-            <Button variant="secondary" autoFocus disabled={busy === 'restart' || busy === 'details'} onClick={props.onClose}>
+            <Button variant="secondary" autoFocus disabled={busy === 'restart' || busy === 'details' || installing} onClick={props.onClose}>
               {text('稍后', 'Later')}
             </Button>
             {primary}
@@ -165,6 +173,11 @@ export function AutomaticUpdateDialog(props: { state: AutomaticUpdateIndicatorSt
       </div>
     </ModalPortal>
   );
+}
+
+/** 更新弹窗直接展示完整日志，不保留跳到 compare 页的“查看完整变更”入口。 */
+function stripFullChangelogLink(markdown: string): string {
+  return markdown.replace(/\[(?:查看完整变更|查看完整日志|View full changelog|Full Changelog)\]\([^)\s]+\)/gu, '').trim();
 }
 
 function renderNotes(markdown: string, baseUrl: string, repository: string): ReactNode[] {

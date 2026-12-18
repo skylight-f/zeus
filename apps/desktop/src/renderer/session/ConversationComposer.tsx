@@ -35,7 +35,7 @@ import { normalizeServiceTierSelection, selectionFromEffectiveServiceTier, servi
 import { browserProjectModelPreferenceStorage, readProjectModelPreferences } from './projectModelPreferences.js';
 import { contextCapacitySelectionAllowed } from './contextCapacitySelection.js';
 import { presentModelOptions } from '../modelOptionPresentation.js';
-import { systemMessageScope, recordSystemMessage, recoverSystemMessage, useConversationSystemMessages, handledMessageDeliveryErrors } from './conversationSystemMessages.js';
+import { systemMessageScope, recordModelSwitch, recordSystemMessage, recoverSystemMessage, useConversationSystemMessages, handledMessageDeliveryErrors } from './conversationSystemMessages.js';
 import { StructuredComposerInput, type StructuredComposerSelection } from './StructuredComposerInput.js';
 import type { ComposerInputHandle } from './MarkdownComposerEditor.js';
 import { useInputSuggestion } from './useInputSuggestion.js';
@@ -703,6 +703,13 @@ export function ConversationComposer(props: ConversationComposerProps) {
                       'message_send',
                       '模型配置恢复失败。',
                     );
+                  }
+                  if (props.state.conversationId && selectedCapability && capability && selectedCapability.id !== capability.id) {
+                    const from = selectedCapability.displayName?.trim() || selectedCapability.model;
+                    const to = capability.displayName?.trim() || capability.model;
+                    const previous = from === to ? `${selectedCapability.sourceName || selectedCapability.sourceId} / ${from}` : from;
+                    const next = from === to ? `${capability.sourceName || capability.sourceId} / ${to}` : to;
+                    recordModelSwitch(systemScope, previous.slice(0, 230), next.slice(0, 230), props.language === 'zh-CN');
                   }
                   setSelectedModel(model);
                   setSelectedEffort(effort);

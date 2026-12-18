@@ -2121,6 +2121,18 @@ export function SystemMessageNotice(props: { message: ConversationSystemMessageI
       setPending(false);
     }
   }
+  if (props.message.operation === 'model_switch') {
+    return (
+      <div className="session-model-switch" role="status">
+        <span>
+          {props.message.summary}{' '}
+          <span title={props.message.detail} role="img" aria-label={props.message.detail}>
+            <InfoIcon size={14} aria-hidden="true" />
+          </span>
+        </span>
+      </div>
+    );
+  }
   return (
     <ConversationNotice label={props.language === 'zh-CN' ? 'Astra 系统消息' : 'Astra system message'} role={props.message.recoveredAt ? 'status' : 'alert'}>
       <span>

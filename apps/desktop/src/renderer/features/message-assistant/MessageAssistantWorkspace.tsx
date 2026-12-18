@@ -305,7 +305,7 @@ export function MessageAssistantWorkspace({ zh, client, appearance, projects, in
             projects={projects}
             modelCatalog={modelCatalog}
             prefs={effectivePrefs}
-            onAnalyze={() => inbox.analyze(current)}
+            onAnalyze={(quotedSequence) => inbox.analyze(current, false, quotedSequence)}
             onSetPriority={(sequence, priority) => inbox.setPriority(current, sequence, priority)}
             onSettings={setSettings}
             onBack={() => setShowDetail(false)}
@@ -482,7 +482,7 @@ function MessageDetail({
   onDelete(): Promise<void>;
   onBack(): void;
   onSettings(section: SettingsSection): void;
-  onAnalyze(): Promise<void>;
+  onAnalyze(quotedSequence?: number | null): Promise<void>;
   onSetPriority(sequence: number, priority: NonNullable<MessageThread['analysis']>['priority']): Promise<void>;
   onPrivateReply(source: { threadId: string; sequence: number; sender: string; draft: string }): void;
 }) {

@@ -1134,7 +1134,17 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       ? contextFromPersistedSubmission(resumeSubmission, conversation, frozenRetry)
       : contextWithLatestNextTurnSettings(conversation.id, contexts.get(conversation.id) ?? contextFromConversation(conversation));
     const context: ConversationDispatchContext = resumeSubmission
-      ? { ...previousContext, permissionMode: conversation.originKind === 'automation' ? 'full-access' : previousContext.permissionMode }
+      ? {
+          ...previousContext,
+          /** 重试以当前配置为准，不再沿用原轮次冻结的模型、权限和工作模式。 */
+          permissionMode: conversation.originKind === 'automation' ? 'full-access' : (input.permissionMode ?? previousContext.permissionMode),
+          workMode: input.collaborationMode ?? previousContext.workMode,
+          ...(input.model ? { model: input.model } : {}),
+          ...(Object.prototype.hasOwnProperty.call(input, 'modelSourceId') ? { modelSourceId: input.modelSourceId ?? null } : {}),
+          ...(input.effort ? { effort: input.effort } : {}),
+          ...(Object.prototype.hasOwnProperty.call(input, 'serviceTier') ? { serviceTier: input.serviceTier } : {}),
+          ...(Object.prototype.hasOwnProperty.call(input, 'contextCapacityTokens') ? { contextCapacityTokens: input.contextCapacityTokens ?? null } : {}),
+        }
       : {
           ...previousContext,
           contextCapacityTokens: options.conversations.getRecordById(conversation.id)?.contextCapacityTokens ?? null,
@@ -1145,7 +1155,12 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
           ...(input.effort ? { effort: input.effort } : {}),
           ...(Object.prototype.hasOwnProperty.call(input, 'serviceTier') ? { serviceTier: input.serviceTier } : {}),
         };
-    if (!resumeSubmission && input.model && input.model !== previousContext.model && !input.effort) delete context.effort;
+    if (resumeSubmission && input.model) {
+      if (!input.effort) delete context.effort;
+      if (!Object.prototype.hasOwnProperty.call(input, 'serviceTier')) delete context.serviceTier;
+    } else if (!resumeSubmission && input.model && input.model !== previousContext.model && !input.effort) {
+      delete context.effort;
+    }
     // 恢复沿用原冻结设置，不覆盖用户正在编辑的下一轮配置。
     if (!input.internalOperation) options.conversations.updateNextTurnSettings(conversation.id, nextTurnSettingsFromContext(context));
     const submission = createSubmission(conversation.id, input.content, input, context);

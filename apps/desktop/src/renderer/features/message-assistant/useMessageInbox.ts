@@ -135,7 +135,7 @@ export function useMessageInbox(client: MessageAssistantApiClient | null, subscr
       return null;
     }
   }
-  async function analyze(item: MessageThread, silent = false) {
+  async function analyze(item: MessageThread, silent = false, quotedSequence: number | null = null) {
     if (!client || !data) return;
     await pending.current;
     if (edits.current.has(item.id)) {
@@ -143,7 +143,7 @@ export function useMessageInbox(client: MessageAssistantApiClient | null, subscr
       return;
     }
     try {
-      await client.analyzeMessageThread(item.id, data.settings.profile, item.lastSequence);
+      await client.analyzeMessageThread(item.id, data.settings.profile, item.lastSequence, quotedSequence);
       setError(null);
     } catch {
       if (!silent) setError('write');

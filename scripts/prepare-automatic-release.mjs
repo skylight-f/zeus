@@ -34,15 +34,16 @@ export function selectAutomaticVersion(currentVersion, tags, notesExist) {
   return version;
 }
 
-export function automaticReleaseNotes(version, sourceSha, previousTag) {
+export function automaticReleaseNotes(version, previousTag, changes = []) {
   const base = `https://github.com/${distribution.repository}`;
-  const changes = previousTag ? `${base}/compare/${previousTag}...${sourceSha}` : `${base}/commit/${sourceSha}`;
+  /** 更新弹窗直接展示这里的列表，不再让用户跳到发布页或 compare 页看变更。 */
+  const changeLines = changes.length ? changes.map((change) => `- ${change}`) : [`- ${previousTag ? `自 ${previousTag} 以来发行分支中通过检查的改动。` : '发行分支中通过检查的改动。'}`];
   return [
     `# ${distributionAppName} ${version} 更新内容`,
     '',
     '## 本次更新',
     '',
-    `本版本汇总发行分支中通过检查的改动。[查看完整变更](${changes})。`,
+    ...changeLines,
     '',
     '## 如何升级',
     '',
@@ -67,6 +68,23 @@ export function automaticReleaseNotes(version, sourceSha, previousTag) {
 
 function git(root, ...args) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+/** 从上次发行版本到本次源提交收集真正落地的提交，过滤自动发布的噪声提交。 */
+function collectReleaseChanges(root, sourceSha, previousTag, tags) {
+  const fromSha = previousTag ? tags.get(previousTag) : undefined;
+  const logArgs = fromSha ? ['log', '--no-merges', '--format=%s', `${fromSha}..${sourceSha}`] : ['log', '-1', '--format=%s', sourceSha];
+  try {
+    const subjects = git(root, ...logArgs)
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const noise = /^(?:chore(?:\([^)]*\))?:\s*发布Astra更新|chore\(release\):)/u;
+    const leaked = /releases\/v[^\s]+\.md|TASK_\d+/u;
+    return subjects.filter((subject) => !noise.test(subject) && !leaked.test(subject)).slice(0, 60);
+  } catch {
+    return [];
+  }
 }
 
 function packageVersion(root) {
@@ -128,7 +146,8 @@ export function prepareAutomaticCandidate({ root, sourceSha, releases }) {
   published.sort((left, right) => compareVersions(versionFromReleaseTag(right.tag_name), versionFromReleaseTag(left.tag_name)));
   const notesPath = `releases/${tag}.md`;
   const preparedNotesExist = existsSync(resolve(root, notesPath));
-  const notes = preparedNotesExist ? readFileSync(resolve(root, notesPath), 'utf8') : automaticReleaseNotes(version, sourceSha, published[0]?.tag_name);
+  const previousTag = published[0]?.tag_name;
+  const notes = preparedNotesExist ? readFileSync(resolve(root, notesPath), 'utf8') : automaticReleaseNotes(version, previousTag, collectReleaseChanges(root, sourceSha, previousTag, tags));
   validateReleaseNotes(notes, version);
   for (const path of releaseVersionPaths) {
     const absolute = resolve(root, path);

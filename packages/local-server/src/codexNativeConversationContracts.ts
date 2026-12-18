@@ -444,6 +444,7 @@ export interface SubmitNativeMessageInput {
   modelSourceId?: string | null;
   effort?: string;
   serviceTier?: string | null;
+  contextCapacityTokens?: number | null;
   requestedServiceTier?: string | null;
   permissionMode?: ConversationPermissionMode;
   collaborationMode?: ConversationCollaborationMode;

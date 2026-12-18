@@ -29920,6 +29920,8 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
 .macos-ai-app .session-requirement-conversations {
   margin: 2px 0 0;
   padding: 0;
+  /* 需求下的会话相对普通会话行缩进，体现归属层级。 */
+  padding-inline-start: 16px;
   list-style: none;
 }
 

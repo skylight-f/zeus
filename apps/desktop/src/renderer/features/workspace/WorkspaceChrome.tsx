@@ -1495,34 +1495,38 @@ export function AutomaticUpdateIndicatorButton(props: { state: AutomaticUpdateIn
   const version = props.state.latestVersion ?? props.state.currentVersion;
   const progress = props.state.progress === undefined ? null : `${Math.min(100, Math.floor(Math.max(0, props.state.progress) * 100))}%`;
   const label =
-    props.state.phase === 'ready'
+    props.state.phase === 'installing'
       ? zh
-        ? `Astra ${version} 等待重启`
-        : `Astra ${version} ready to restart`
-      : props.state.phase === 'downloaded'
+        ? `正在安装 Astra ${version}…`
+        : `Installing Astra ${version}…`
+      : props.state.phase === 'ready'
         ? zh
-          ? `Astra ${version} 等待手动安装`
-          : `Astra ${version} ready for manual installation`
-        : props.state.phase === 'manual'
+          ? `Astra ${version} 等待重启`
+          : `Astra ${version} ready to restart`
+        : props.state.phase === 'downloaded'
           ? zh
-            ? `Astra ${version} · 下载新版`
-            : `Astra ${version} · Download new version`
-          : props.state.phase === 'retrying'
+            ? `Astra ${version} 等待手动安装`
+            : `Astra ${version} ready for manual installation`
+          : props.state.phase === 'manual'
             ? zh
-              ? `Astra ${version} 等待重试`
-              : `Astra ${version} waiting to retry`
-            : props.state.phase === 'preparing'
+              ? `Astra ${version} · 下载新版`
+              : `Astra ${version} · Download new version`
+            : props.state.phase === 'retrying'
               ? zh
-                ? `正在下载 Astra ${version}${progress ? ` · ${progress}` : ''}`
-                : `Downloading Astra ${version}${progress ? ` · ${progress}` : ''}`
-              : zh
-                ? `Astra ${version} 可用`
-                : `Astra ${version} available`;
+                ? `Astra ${version} 等待重试`
+                : `Astra ${version} waiting to retry`
+              : props.state.phase === 'preparing'
+                ? zh
+                  ? `正在下载 Astra ${version}${progress ? ` · ${progress}` : ''}`
+                  : `Downloading Astra ${version}${progress ? ` · ${progress}` : ''}`
+                : zh
+                  ? `Astra ${version} 可用`
+                  : `Astra ${version} available`;
   const icon =
-    props.state.phase === 'ready' || props.state.phase === 'downloaded' ? (
-      <CheckCircle aria-hidden="true" weight="fill" />
-    ) : props.state.phase === 'preparing' || props.state.phase === 'retrying' ? (
+    props.state.phase === 'installing' || props.state.phase === 'preparing' || props.state.phase === 'retrying' ? (
       <SpinnerGap className="automatic-update-indicator-spinner" aria-hidden="true" />
+    ) : props.state.phase === 'ready' || props.state.phase === 'downloaded' ? (
+      <CheckCircle aria-hidden="true" weight="fill" />
     ) : (
       <DownloadSimple aria-hidden="true" />
     );

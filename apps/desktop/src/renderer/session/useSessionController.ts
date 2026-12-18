@@ -4025,6 +4025,8 @@ export function createSessionController(options: CreateSessionControllerOptions)
     retryPendingSend,
     /** 沿用耐久发送链路续接最新失败或中断的轮次。 */
     async continueTerminalTurn(providerTurnId, useCodeBuddyCredits) {
+      /** 切换模型后立刻点击重试时，先等当前选择落盘，服务端按最新设置续接。 */
+      if (nextTurnSettingsWrite) await nextTurnSettingsWrite.catch(() => undefined);
       /** 历史浏览按需订阅实时事件，续接前先接入，保留后续回复与重连进度。 */
       await ensureRealtimeConnection();
       /** 先取得权威终态；旧失败卡片不能在其他轮次运行时重新派发。 */

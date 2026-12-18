@@ -1675,10 +1675,10 @@ export function createConversationApplicationOperations(dependencies: Conversati
       ) {
         throw Object.assign(nativeApiError('ASTRA_CONVERSATION_RETRY_NOT_READY', '该轮次已改变，或仍有消息尚未确认，请先检查处理状态。'), { statusCode: 409 });
       }
-      const continuation = readFrozenContinuation(conversation.id, turn.clientSubmissionId);
+      const continuation = readCurrentRetryContinuation(conversation.id, turn.clientSubmissionId);
       if (input.body.useCodeBuddyCredits === true) {
         const failure = parseJsonObject(turn.errorJson ?? '{}');
-        if (turn.status !== 'failed' || continuation.settings.model !== modelRef('codebuddy', codeBuddyFreeModelId) || !isCodeBuddyFreeQuotaError(failure.code, failure.message)) {
+        if (turn.status !== 'failed' || continuation.originalModel !== modelRef('codebuddy', codeBuddyFreeModelId) || !isCodeBuddyFreeQuotaError(failure.code, failure.message)) {
           throw Object.assign(nativeApiError('ASTRA_INVALID_CONVERSATION_RETRY', '只有 Hy4 flash 限免额度受限时才能切换积分续接。'), { statusCode: 409 });
         }
         continuation.settings.model = modelRef('codebuddy', codeBuddyCreditModelId);
@@ -2020,6 +2020,44 @@ export function createConversationApplicationOperations(dependencies: Conversati
     };
   }
 
+  /** 手动重试按会话当前保存的配置续接，不沿用原失败轮次的冻结配置。 */
+  function readCurrentRetryContinuation(conversationId: string, submissionId: string | null | undefined) {
+    const previous = submissionId ? conversationSubmissions.getById(submissionId) : undefined;
+    if (!previous || previous.conversationId !== conversationId) throw nativeApiError('ASTRA_CONVERSATION_RETRY_CONTEXT_MISSING', '无法确认原请求，请检查会话。');
+    const frozenSnapshot = previous.executionSnapshotId ? conversationExecution.getExecutionSnapshot(previous.executionSnapshotId) : undefined;
+    if (previous.executionSnapshotId && frozenSnapshot?.conversationId !== conversationId) throw nativeApiError('ASTRA_CONVERSATION_RETRY_CONTEXT_MISSING', '无法确认原请求，请检查会话。');
+    const conversation = conversations.getById(conversationId);
+    if (!conversation) throw nativeApiError('ASTRA_CONVERSATION_RETRY_CONTEXT_MISSING', '无法确认当前会话配置，请检查会话。');
+    const current = conversations.getNextTurnSettings(conversationId);
+    const inheritedModel = conversation.modelId && conversation.modelSourceId && conversation.modelSourceId !== 'codex' ? modelRef(conversation.modelSourceId, conversation.modelId) : (conversation.modelId ?? conversation.providerModel);
+    const model = current?.model ?? inheritedModel;
+    if (typeof model !== 'string' || !model.trim()) throw nativeApiError('ASTRA_CONVERSATION_RETRY_CONTEXT_MISSING', '无法确认当前会话的模型配置，请检查会话。');
+    const permissionMode = conversation.originKind === 'automation' ? 'full-access' : (current?.permissionMode ?? conversation.permissionMode);
+    const collaborationMode = current?.collaborationMode ?? conversation.collaborationMode;
+    const contextCapacityTokens = current && Object.prototype.hasOwnProperty.call(current, 'contextCapacityTokens') ? (current.contextCapacityTokens ?? null) : (conversation.contextCapacityTokens ?? null);
+    assertContextCapacity(contextCapacityTokens);
+    const originalContext = frozenSnapshot ? null : parseJsonObject(previous.inputJson).context;
+    const originalModel = frozenSnapshot
+      ? modelRef(frozenSnapshot.connectionId ?? frozenSnapshot.runtimeKind, frozenSnapshot.modelId)
+      : isNativeApiRecord(originalContext) && typeof originalContext.model === 'string'
+        ? typeof originalContext.modelSourceId === 'string' && originalContext.modelSourceId !== 'codex'
+          ? modelRef(originalContext.modelSourceId, originalContext.model)
+          : originalContext.model
+        : null;
+    return {
+      settings: {
+        contextCapacityTokens,
+        model,
+        ...(current?.effort ? { effort: current.effort } : {}),
+        ...(current && Object.prototype.hasOwnProperty.call(current, 'serviceTier') ? { serviceTier: current.serviceTier ?? null } : {}),
+        permissionMode,
+        collaborationMode,
+      },
+      source: { submissionId: previous.id },
+      originalModel,
+    };
+  }
+
   async function acceptNativeConversationMessage(
     conversation: AstraConversationWithMessagesRecord,
     content: string,
@@ -2030,8 +2068,8 @@ export function createConversationApplicationOperations(dependencies: Conversati
     reservedSubmissionId?: string,
     /** 仅服务端已校验的恢复或操作结果可以设置内部来源。 */
     internalOperation: boolean | 'automation_completion' = false,
-    /** 续接关联原提交；快照中空档位表示沿用原先未指定的推理档位。 */
-    continuation?: ReturnType<typeof readFrozenContinuation>['source'],
+    /** 续接关联原提交；自动化续接的旧快照空档位表示沿用原先未指定的推理档位，手动重试直接使用当前配置。 */
+    continuation?: { submissionId: string; frozenEffort?: string | null },
   ) {
     if (body.contextCapacityTokens !== undefined) assertContextCapacity(body.contextCapacityTokens);
     const project = projects.getById(conversation.projectId);
@@ -2250,16 +2288,17 @@ export function createConversationApplicationOperations(dependencies: Conversati
           })
         : null;
     const conversationSkills = segmentLifecycle?.requiresNewSegment ? readNativeConversationSkills(conversationSubmissions.listByConversation(conversation.id)) : [];
-    // 积分续接只允许同一 CodeBuddy 路由的限免转积分，按正常换模型流程携带已确认的历史。
+    // 手动重试可以按当前选择的模型/运行时换路由续接；积分续接仍只允许同一 CodeBuddy 路由的限免转积分。
     if (internalOperation && segmentLifecycle?.requiresNewSegment) {
       const current = conversationExecution.currentSegment(conversation.id);
       const snapshot = current?.executionSnapshotId ? conversationExecution.getExecutionSnapshot(current.executionSnapshotId) : null;
-      if (
-        body.useCodeBuddyCredits !== true ||
-        executionRoute.runtimeKind !== 'codebuddy' ||
-        executionRoute.modelId !== codeBuddyCreditModelId ||
-        snapshot?.routeFingerprint !== routeFingerprint({ ...executionRoute, modelId: codeBuddyFreeModelId })
-      ) {
+      const manualRetry = idempotencyKey.startsWith('connection-retry:') && body.useCodeBuddyCredits !== true;
+      const creditContinuation =
+        body.useCodeBuddyCredits === true &&
+        executionRoute.runtimeKind === 'codebuddy' &&
+        executionRoute.modelId === codeBuddyCreditModelId &&
+        snapshot?.routeFingerprint === routeFingerprint({ ...executionRoute, modelId: codeBuddyFreeModelId });
+      if (!manualRetry && !creditContinuation) {
         throw nativeApiError('ASTRA_CONVERSATION_RETRY_ROUTE_CHANGED', '原模型路由已改变，请检查会话后继续。');
       }
     }
@@ -2427,6 +2466,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         ...(selectedModel ? { modelSourceId: selectedModelSourceId } : {}),
         ...(selectedEffort ? { effort: selectedEffort } : {}),
         ...(requestedServiceTier.present ? { serviceTier: selectedServiceTier ?? null } : {}),
+        ...(body.contextCapacityTokens !== undefined ? { contextCapacityTokens: body.contextCapacityTokens } : {}),
         ...(requestedServiceTier.present ? { requestedServiceTier: requestedServiceTier.value } : {}),
         ...(permissionMode ? { permissionMode } : {}),
         ...(collaborationMode ? { collaborationMode } : {}),

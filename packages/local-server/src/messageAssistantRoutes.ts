@@ -632,10 +632,12 @@ export function registerMessageAssistantRoutes(
     changed();
     return { analysis: updated };
   });
-  server.post<{ Params: { id: string }; Body: { profile: string; lastSequence: number } }>(api + '/threads/:id/analyze', async (req, reply) => {
+  server.post<{ Params: { id: string }; Body: { profile: string; lastSequence: number; quotedSequence?: number | null } }>(api + '/threads/:id/analyze', async (req, reply) => {
     const body = req.body;
-    if (!active() || !validId(req.params.id) || replies.sending(req.params.id) || body?.profile !== config.settings.profile || !Number.isSafeInteger(body.lastSequence) || !analysis.schedule(req.params.id, true, body.lastSequence))
-      return unavailable(reply);
+    if (!active() || !validId(req.params.id) || replies.sending(req.params.id) || body?.profile !== config.settings.profile || !Number.isSafeInteger(body.lastSequence)) return unavailable(reply);
+    const quoted = body.quotedSequence;
+    if (quoted !== undefined && quoted !== null && (!Number.isSafeInteger(quoted) || quoted <= 0)) return invalid(reply);
+    if (!analysis.schedule(req.params.id, true, body.lastSequence, quoted)) return unavailable(reply);
     changed();
     return { accepted: true };
   });

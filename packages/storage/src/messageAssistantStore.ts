@@ -47,6 +47,8 @@ export function migrateMessageAssistant(db: AstraDatabasePort) {
 
 const digest = (...parts: string[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 const fields = 'd.state AS delivery,e.sequence,e.created_at AS createdAt,e.sender,e.conversation_id AS conversationId,e.kind,e.group_name AS "group"';
+// 合并后的发起会话仍保留空白锚点；单独识别它以便时间线显示“已建立会话”而不是空白来信。
+const outboundAnchorSql = "e.reply_to IS NULL AND e.original_id IS NULL AND e.body='' AND e.kind='direct' AND e.sender_id IS NOT NULL AND t.origin IN ('dingtalk','outbound')";
 const ignoredServiceThreadSql = `EXISTS (SELECT 1 FROM message_assistant_entries x WHERE x.thread_id=t.id AND x.reply_to IS NULL
   AND ((x.kind='direct' AND (trim(x.sender) LIKE 'AI听记%' OR trim(x.sender) IN ('钉钉电话','钉钉通话')))
     OR (x.kind='mention' AND (trim(x.group_name) LIKE 'AI听记%' OR trim(x.group_name) IN ('钉钉电话','钉钉通话')))))`;
@@ -575,9 +577,9 @@ export class MessageAssistantStore {
 
   list(profile: string, id?: string): MessageThread[] {
     return this.db
-      .select<Omit<MessageThread, 'relatedIds' | 'analysis' | 'replyStyle' | 'todoCount' | 'latestTodoIntent'> & { styleJson: string | null; links: string; result: string | null }>(
+      .select<Omit<MessageThread, 'relatedIds' | 'analysis' | 'replyStyle' | 'todoCount' | 'latestTodoIntent'> & { styleJson: string | null; links: string; incomingAnalysis: string | null; outgoingSequence: number | null }>(
         `SELECT t.reply_model AS replyModel, t.reply_style AS styleJson, t.library_id AS libraryId, ((e.original_id IS NOT NULL AND e.sender_id IS NOT NULL) OR (t.origin='outbound' AND e.sender_id IS NOT NULL)) AS canReply,
-      CASE WHEN o.sequence IS NOT NULL THEN o.analysis_json ELSE e.analysis_json END AS result,
+      e.analysis_json AS incomingAnalysis,o.sequence AS outgoingSequence,
       coalesce((SELECT max(a.updated_at) FROM message_assistant_automations a WHERE a.thread_id=t.id),0) AS automationUpdatedAt,
       t.id,t.origin,t.status,t.project_id AS projectId,t.notes,t.draft,t.related_json AS links,
       t.message_count AS count,t.has_direct AS hasDirect,t.has_mention AS hasMention,t.last_sequence AS lastSequence,e.body AS text,d.body AS sentReply,o.created_at AS repliedAt,${fields}
@@ -587,13 +589,16 @@ export class MessageAssistantStore {
       WHERE t.profile=? AND NOT (t.origin='dingtalk' AND ${ignoredServiceThreadSql}) ${id ? 'AND t.id=?' : ''} ORDER BY coalesce(o.created_at,e.created_at) DESC, t.last_sequence DESC`,
         id ? [profile, id] : [profile],
       )
-      .map(({ links, result, styleJson, ...row }) => {
+      .map(({ links, incomingAnalysis, outgoingSequence, styleJson, ...row }) => {
+        const analysis = parseAnalysis(incomingAnalysis);
+        // 已发送回复之前生成的建议不再展示；引用消息重新生成后保留新建议。
+        const visible = analysis && (outgoingSequence == null || (analysis.updatedAt ?? 0) > (row.repliedAt ?? 0)) ? analysis : null;
         const todo = this.todoSummary(row.id);
         return {
           replyStyle: styleJson ? (JSON.parse(styleJson) as MessageThread['replyStyle']) : null,
           ...presentMessage(row, row.origin),
           canReply: Boolean(row.canReply),
-          analysis: parseAnalysis(result),
+          analysis: visible,
           todoCount: todo.todoCount,
           latestTodoIntent: todo.latestTodoIntent,
           relatedIds: JSON.parse(links) as string[],
@@ -672,7 +677,21 @@ export class MessageAssistantStore {
 
   /** 建议跟随当前轮次消息；补入更早的历史不能使当前建议失效。 */
   saveAnalysis(thread: MessageThread, result: MessageAnalysis) {
-    this.db.execute('UPDATE message_assistant_entries SET analysis_json=? WHERE thread_id=? AND sequence=? AND reply_to IS NULL', [JSON.stringify(result), thread.id, thread.sequence]);
+    this.db.execute('UPDATE message_assistant_entries SET analysis_json=? WHERE thread_id=? AND sequence=? AND reply_to IS NULL', [JSON.stringify({ ...result, updatedAt: Date.now() }), thread.id, thread.sequence]);
+  }
+
+  /** 读取单条来信（含图片分段），供按引用消息重新分析时使用。 */
+  entry(profile: string, id: string, sequence: number): MessageEntry | null {
+    const row = this.db.get<MessageEntry & { origin: string; analysisJson: string | null }>(
+      `SELECT CASE WHEN ${outboundAnchorSql} THEN 'outbound' ELSE t.origin END AS origin,coalesce(d.body,e.body) AS text,e.analysis_json AS analysisJson,${fields}
+       FROM message_assistant_entries e JOIN message_assistant_threads t ON t.id=e.thread_id
+       LEFT JOIN message_assistant_deliveries d ON d.sequence=e.sequence
+       WHERE t.profile=? AND t.id=? AND e.sequence=? AND e.reply_to IS NULL`,
+      [profile, id, sequence],
+    );
+    if (!row) return null;
+    const { origin, analysisJson, ...entry } = row;
+    return { ...presentMessage(entry, origin), analysis: parseAnalysis(analysisJson), origin: origin as MessageEntry['origin'] };
   }
 
   /** 当前轮次分析的归属消息；用于判断是否需要取消正在进行的分析。 */
@@ -697,10 +716,8 @@ export class MessageAssistantStore {
   }
 
   history(profile: string, id: string, before?: number): MessageHistory {
-    // 合并后的发起会话仍保留空白锚点；单独识别它以便时间线显示“已建立会话”而不是空白来信。
-    const anchor = "e.reply_to IS NULL AND e.original_id IS NULL AND e.body='' AND e.kind='direct' AND e.sender_id IS NOT NULL AND t.origin IN ('dingtalk','outbound')";
     const rows = this.db.select<MessageEntry & { origin: string; analysisJson: string | null }>(
-      `SELECT CASE WHEN ${anchor} THEN 'outbound' ELSE t.origin END AS origin,coalesce(d.body,e.body) AS text,e.analysis_json AS analysisJson,${fields} FROM message_assistant_entries e JOIN message_assistant_threads t ON t.id=e.thread_id LEFT JOIN message_assistant_deliveries d ON d.sequence=e.sequence
+      `SELECT CASE WHEN ${outboundAnchorSql} THEN 'outbound' ELSE t.origin END AS origin,coalesce(d.body,e.body) AS text,e.analysis_json AS analysisJson,${fields} FROM message_assistant_entries e JOIN message_assistant_threads t ON t.id=e.thread_id LEFT JOIN message_assistant_deliveries d ON d.sequence=e.sequence
       WHERE t.profile=? AND t.id=? ${before ? 'AND (e.created_at,e.sequence)<(SELECT created_at,sequence FROM message_assistant_entries WHERE thread_id=? AND sequence=?)' : ''}
       ORDER BY e.created_at DESC,e.sequence DESC LIMIT 51`,
       before ? [profile, id, id, before] : [profile, id],

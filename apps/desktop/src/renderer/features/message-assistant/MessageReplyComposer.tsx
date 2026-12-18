@@ -32,7 +32,7 @@ type Props = {
   onSent(): void;
   onUpdate(patch: Partial<MessageEdits>): void;
   onSettings(): void;
-  onAnalyze(): Promise<void>;
+  onAnalyze(quotedSequence?: number | null): Promise<void>;
   onCopy(value: string): Promise<void>;
   clearFeedback(): void;
 };
@@ -105,7 +105,9 @@ export function MessageReplyComposer({ zh, item, inbox, client, configured, defa
   const busy = item.analysisState === 'waiting' || item.analysisState === 'working';
   const failed = item.analysisState === 'failed';
   const continuing = item.delivery === 'sent' || item.delivery === 'local' || item.delivery === 'unknown';
-  const reply = !busy && item.delivery !== 'sending' && item.analysis?.priority !== 'ignore' && item.analysis?.reply ? item.analysis.reply.replace(/\r\n?/g, '\n') : '';
+  // 引用时只展示针对该引用消息生成的建议，避免误用面向其他消息的旧建议。
+  const analysis = item.analysis && (replyTarget ? item.analysis.quotedSequence === replyTarget.sequence : item.analysis.quotedSequence === undefined) ? item.analysis : null;
+  const reply = !busy && item.delivery !== 'sending' && analysis?.priority !== 'ignore' && analysis?.reply ? analysis.reply.replace(/\r\n?/g, '\n') : '';
   const identity = item.sequence + ':' + reply;
   const suggestion = !item.draft && reply && dismissed !== identity ? reply : null;
   const canPreview = reply && !suggestion && reply !== item.draft;
@@ -115,14 +117,14 @@ export function MessageReplyComposer({ zh, item, inbox, client, configured, defa
   const canAttach = item.origin !== 'manual' && item.canReply && item.delivery !== 'sending';
   const imageActionDisabled = uploading || item.delivery === 'sending';
   const disclosure = zh
-    ? '生成建议会将来信、同一来源已发或手动记录的回复、已开启的关联资料、备注和草稿发给所选模型。支持图片的模型接收原图，其他模型接收本机识别的文字。'
-    : 'The model receives messages, sent or recorded replies from this chat, enabled context, notes and draft. Images are included when supported. Otherwise, locally recognized text is used.';
+    ? '生成建议会将来信、引用的消息及图片、同一来源已发或手动记录的回复、已开启的关联资料、备注和草稿发给所选模型。支持图片的模型接收原图，其他模型接收本机识别的文字。'
+    : 'The model receives messages, the quoted message and images, sent or recorded replies from this chat, enabled context, notes and draft. Images are included when supported. Otherwise, locally recognized text is used.';
   function actionLabel() {
     if (!configured) return zh ? '设置默认模型' : 'Set default';
     if (item.analysisState === 'waiting') return zh ? '等待合并…' : 'Waiting…';
     if (busy) return zh ? '生成中…' : 'Generating…';
     if (failed) return zh ? '重试' : 'Retry';
-    if (item.analysis) return zh ? '重新生成' : 'Regenerate';
+    if (analysis) return zh ? '重新生成' : 'Regenerate';
     if (continuing) return zh ? '建议补充' : 'Suggest follow-up';
     return zh ? '生成建议' : 'Suggest reply';
   }
@@ -326,7 +328,7 @@ export function MessageReplyComposer({ zh, item, inbox, client, configured, defa
               if (!configured) return onSettings();
               setDismissed(null);
               setPreview(!!item.draft);
-              return onAnalyze();
+              return onAnalyze(replyTarget?.sequence ?? null);
             }}
           >
             <SparkleIcon size={16} />

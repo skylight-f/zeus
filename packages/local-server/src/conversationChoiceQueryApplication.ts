@@ -1,4 +1,4 @@
-import { isAcpAgentKind } from '@astra/ai-runtime';
+import { codeBuddyNativeSessionPath, isAcpAgentKind } from '@astra/ai-runtime';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { managedWorktreeContainer } from '@astra/git-core';
 import { compareConversationWorkStartedDesc, conversationQueueIssue } from '@astra/shared';
@@ -364,6 +364,8 @@ export class ConversationChoiceQueryApplication {
     const projectPath = context.projectLocalPath;
     const workspace = conversation.workspaceId ? (context.workspaceById.get(conversation.workspaceId) ?? this.ports.workspaces.getById(conversation.workspaceId)) : undefined;
     const executionPath = isRecord(execution) && typeof execution.projectLocalPath === 'string' ? execution.projectLocalPath : (workspace?.worktreePath ?? projectPath ?? null);
+    const nativeSessionPath =
+      conversation.nativeSessionPath ?? conversation.providerThreadPath ?? (conversation.agentKind === 'codebuddy' ? codeBuddyNativeSessionPath(executionPath, conversation.nativeSessionId ?? conversation.providerThreadId) : null);
     const relativeWorktreePath = projectPath && executionPath ? relative(managedWorktreeContainer(projectPath, executionPath), resolve(executionPath)) : null;
     const managedWorktree = relativeWorktreePath !== null && relativeWorktreePath !== '' && relativeWorktreePath !== '..' && !relativeWorktreePath.startsWith('../') && !isAbsolute(relativeWorktreePath);
     const workspaceMode: 'direct' | 'worktree' | null =
@@ -421,7 +423,7 @@ export class ConversationChoiceQueryApplication {
         capabilitySnapshotId: conversation.capabilitySnapshotId,
       },
       model: { sourceId: conversation.modelSourceId, id: conversation.modelId ?? conversation.providerModel },
-      nativeSession: { id: conversation.nativeSessionId ?? conversation.providerThreadId, path: conversation.nativeSessionPath ?? conversation.providerThreadPath },
+      nativeSession: { id: conversation.nativeSessionId ?? conversation.providerThreadId, path: nativeSessionPath },
       createdAt: conversation.createdAt,
       updatedAt: conversation.updatedAt,
       activityAt: batch?.activityAt.get(conversation.id) ?? this.ports.conversations.meaningfulActivityAt(conversation.id),

@@ -39,7 +39,7 @@ export interface MessageAssistantApiClient {
   loadMessageInbox(): Promise<MessageInbox>;
   recoverMessages(profile: string): Promise<MessageSourceSnapshot>;
   loadMessageSource(): Promise<MessageSourceSnapshot>;
-  analyzeMessageThread(id: string, profile: string, lastSequence: number): Promise<{ accepted: true }>;
+  analyzeMessageThread(id: string, profile: string, lastSequence: number, quotedSequence?: number | null): Promise<{ accepted: true }>;
   setMessagePriority(id: string, profile: string, sequence: number, priority: MessageAnalysis['priority']): Promise<{ analysis: MessageAnalysis | null }>;
   configureMessageSource(input: MessageSourceSettings & { ai: MessageAiSettings }): Promise<MessageSourceSnapshot>;
   previewExtraction(input: ExtractionTrial, signal: AbortSignal): Promise<{ values: ExtractedValues; baseDate: string } | { error: string }>;
@@ -76,7 +76,7 @@ export function createMessageAssistantApiClient(transport: LocalApiTransport): M
     learnReply: (id, profile, lastSequence, draft) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/learn', jsonRequest('POST', { profile, lastSequence, draft })),
     clearReplyHabits: (profile) => transport.request(base + '/habits/clear', jsonRequest('POST', { profile })),
     loadMessageModels: (refresh, signal) => transport.request(base + '/models' + (refresh ? '?refresh=1' : ''), { signal }),
-    analyzeMessageThread: (id, profile, lastSequence) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/analyze', jsonRequest('POST', { profile, lastSequence })),
+    analyzeMessageThread: (id, profile, lastSequence, quotedSequence) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/analyze', jsonRequest('POST', { profile, lastSequence, quotedSequence: quotedSequence ?? null })),
     setMessagePriority: (id, profile, sequence, priority) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/priority', jsonRequest('POST', { profile, sequence, priority })),
     loadMessageInbox: () => transport.request(base),
     recoverMessages: (profile) => transport.request(base + '/recover', jsonRequest('POST', { profile })),

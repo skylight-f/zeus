@@ -34,7 +34,7 @@ export interface RequestingWindowActivationResult {
 }
 
 /** 手动安装包下载完成后独立提示，不显示为等待重启。 */
-export type AutomaticUpdateIndicatorPhase = 'idle' | 'available' | 'manual' | 'downloaded' | 'preparing' | 'retrying' | 'ready' | 'failed';
+export type AutomaticUpdateIndicatorPhase = 'idle' | 'available' | 'manual' | 'downloaded' | 'preparing' | 'retrying' | 'ready' | 'installing' | 'failed';
 
 /** 更新日志弹窗可触发的更新动作与原生窗口保持一致。 */
 export type AutomaticUpdateAction = 'download' | 'restart' | 'check';
