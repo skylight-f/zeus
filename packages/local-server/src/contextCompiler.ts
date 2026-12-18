@@ -77,7 +77,7 @@ export interface CompileContextInput {
   };
   maximumCompiledTokens?: number;
   budgets?: Partial<ContextBudget>;
-  /** 项目会话没有 task 时仍需明确 scope；与 task.projectId 同时存在时必须一致。 */
+  /** 项目会话没有 task 时仍需明确 scope；任务可来自计划中的其他项目，不再要求与 task.projectId 一致。 */
   projectId?: string | null;
   task?: { projectId: string; taskId: string; taskCode: string } | null;
   watermarks: Readonly<Record<string, string | number | boolean | null>>;
@@ -477,7 +477,8 @@ function exclusionReason(
   if (fragment.status === 'review_due') return 'review_due';
   if (fragment.status === 'stale') return 'stale';
   if (fragment.status === 'missing') return 'missing';
-  if (fragment.projectId && fragment.projectId !== input.projectId) return 'project_context_mismatch';
+  /** 会话项目和任务所属项目是两个合法来源，计划支持跨项目关联工作项。 */
+  if (fragment.projectId && fragment.projectId !== input.projectId && fragment.projectId !== input.task?.projectId) return 'project_context_mismatch';
   if ((fragment.taskId && fragment.taskId !== input.task?.taskId) || (fragment.taskCode && fragment.taskCode !== input.task?.taskCode)) return 'task_context_mismatch';
   if (fragment.providerId && fragment.providerId !== input.providerId) return 'provider_context_mismatch';
   if (input.operationRisk === 'external_state' && fragment.externalStateEffect && fragment.confirmationLevel !== 'explicit') return 'external_state_confirmation_required';
@@ -611,7 +612,6 @@ function normalizeTask(task: CompileContextInput['task']): CompileContextInput['
 
 function normalizeProjectId(projectId: string | null | undefined, task: CompileContextInput['task']): string | null {
   const normalized = projectId === undefined || projectId === null ? null : boundedText(projectId, 'projectId', 1, 512);
-  if (normalized && task && normalized !== task.projectId) throw invalidArgument('projectId 与 task.projectId 不一致。', { projectId: normalized, taskProjectId: task.projectId });
   return normalized ?? task?.projectId ?? null;
 }
 

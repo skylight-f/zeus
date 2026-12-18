@@ -1324,7 +1324,9 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     if (!project) throw nativeApiError('ASTRA_CONTEXT_PROJECT_NOT_FOUND', '上下文编译找不到目标项目，已拒绝 Provider 派发。');
     const task = input.taskId ? tasks.getById(input.taskId) : undefined;
     if (input.taskId && !task) throw nativeApiError('ASTRA_CONTEXT_TASK_NOT_FOUND', '上下文编译找不到目标任务，已拒绝 Provider 派发。');
-    if (task && task.projectId !== project.id) throw nativeApiError('ASTRA_CONTEXT_TASK_PROJECT_MISMATCH', '上下文任务与项目不一致，已拒绝 Provider 派发。');
+    /** 计划支持跨项目关联工作项：会话按自己项目运行，任务文档按任务所属项目读取。 */
+    const taskProject = task ? projects.getById(task.projectId) : undefined;
+    if (task && !taskProject) throw nativeApiError('ASTRA_CONTEXT_TASK_PROJECT_NOT_FOUND', '上下文编译找不到任务所属项目，已拒绝 Provider 派发。');
 
     const configuredConnection = input.modelSourceId && input.modelSourceId !== 'codex' && input.modelSourceId !== 'copilot' ? modelConnections.listMetadata().find((connection) => connection.id === input.modelSourceId) : undefined;
     const configuredModel = configuredConnection?.models.find((model) => model.id === input.modelId);
@@ -1407,6 +1409,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     const envelope = await contextDispatch.compileForDispatch({
       project: { id: project.id, localPath: project.localPath },
       task: task ? { id: task.id, code: task.taskCode } : null,
+      taskProject: taskProject ? { id: taskProject.id, localPath: taskProject.localPath } : null,
       provider: {
         id: input.provider === 'codex' ? 'codex' : input.provider === 'copilot' ? 'copilot' : `pi:${input.modelSourceId ?? 'custom'}`,
         modelId: input.modelId,

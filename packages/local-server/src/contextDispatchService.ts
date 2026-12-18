@@ -58,6 +58,8 @@ export interface ContextDispatchRequestAccounting extends ContextDispatchRequest
 export interface CompileDispatchContextInput {
   project: ContextDispatchProject;
   task?: ContextDispatchTask | null;
+  /** 任务所属项目；计划支持跨项目关联工作项，缺省时沿用会话项目。 */
+  taskProject?: ContextDispatchProject | null;
   provider: ContextDispatchProviderSnapshot;
   operationRisk: ContextOperationRisk;
   asOf?: string;
@@ -80,6 +82,7 @@ export interface ContextDispatchAuditRecord {
   schemaVersion: typeof contextDispatchSchemaVersion;
   compiledAt: string;
   projectId: string;
+  taskProjectId: string | null;
   taskId: string | null;
   taskCode: string | null;
   providerId: string;
@@ -191,13 +194,16 @@ export class ContextDispatchApplicationService {
     const asOf = input.asOf ?? this.options.now().toISOString();
     const project = normalizeProject(input.project);
     const task = normalizeTask(input.task);
+    const taskProject = task ? (input.taskProject ? normalizeProject(input.taskProject) : project) : null;
     const selectedFragments = normalizeSelectedFragments(input.selectedFragments);
     const memory = this.options.memory.resolveForContext({ projectId: project.id, asOf, minimumConfidence: input.minimumMemoryConfidence });
     const rootId = `project:${project.id}`;
+    /** 任务属于其他项目时，按任务自己项目的仓库读取任务主文档。 */
+    const taskRootId = taskProject && taskProject.id !== project.id ? `project-task:${taskProject.id}` : rootId;
     /** 全局规则真源目录作为独立受控根登记；未配置时不注入全局规则。 */
     const globalRulesRootId = 'astra:agent-rules';
     const agentRulesRoot = this.options.agentRulesDirectory ? [{ id: globalRulesRootId, path: this.options.agentRulesDirectory }] : [];
-    const catalog = new ContextSourceCatalog([...agentRulesRoot, { id: rootId, path: project.localPath }]);
+    const catalog = new ContextSourceCatalog([...agentRulesRoot, { id: rootId, path: project.localPath }, ...(taskProject && taskRootId !== rootId ? [{ id: taskRootId, path: taskProject.localPath }] : [])]);
     const agentRules = await catalog.agentRulesFragment({
       ...(agentRulesRoot.length > 0 ? { globalRootId: globalRulesRootId } : {}),
       projectRootId: rootId,
@@ -206,8 +212,8 @@ export class ContextDispatchApplicationService {
     });
     const taskDocument = task
       ? await catalog.primaryTaskDocumentFragment({
-          rootId,
-          projectId: project.id,
+          rootId: taskRootId,
+          projectId: taskProject!.id,
           taskId: task.id,
           taskCode: task.code,
           maximumBytes: input.maximumTaskDocumentBytes,
@@ -231,7 +237,7 @@ export class ContextDispatchApplicationService {
           capabilities: input.provider.capabilities,
         },
         projectId: project.id,
-        task: task ? { projectId: project.id, taskId: task.id, taskCode: task.code } : null,
+        task: task ? { projectId: taskProject!.id, taskId: task.id, taskCode: task.code } : null,
         maximumCompiledTokens: input.maximumCompiledTokens,
         budgets: input.budgets,
         watermarks: {
@@ -290,6 +296,7 @@ export class ContextDispatchApplicationService {
         schemaVersion: contextDispatchSchemaVersion,
         compiledAt: asOf,
         projectId: project.id,
+        taskProjectId: taskProject?.id ?? null,
         taskId: task?.id ?? null,
         taskCode: task?.code ?? null,
         providerId: input.provider.id,

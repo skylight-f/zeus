@@ -20,6 +20,7 @@ export function createContextDispatchAuditPort(options: CreateContextDispatchAud
         payload: {
           schemaVersion: record.schemaVersion,
           projectId: record.projectId,
+          taskProjectId: record.taskProjectId,
           taskId: record.taskId,
           taskCode: record.taskCode,
           conversationId: record.conversationId,
