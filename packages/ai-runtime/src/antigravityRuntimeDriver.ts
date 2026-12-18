@@ -159,6 +159,8 @@ export interface AntigravityRuntimeOptions {
 type AcpConnectionKey = string;
 const probeConnectionKey = 'antigravity-cli';
 const codeBuddyCancelTimeoutMs = 5_000;
+/** CodeBuddy 每个会话独占 ACP 进程；空闲超过该时长后回收，续聊时按原生历史恢复。 */
+const codeBuddyIdleSessionTimeoutMs = 5 * 60_000;
 
 /** 按运行时类型读取 Astra 受管 CLI，两种供应商共用数据根下的独立目录。 */
 function readManagedCli(kind: AcpAgentKind, dataRoot: string): string | null {
@@ -227,6 +229,11 @@ class AcpConnection {
     return this.child.pid ?? null;
   }
 
+  /** 是否还有未收到回执的 ACP 请求；空闲回收前必须等它们收口。 */
+  get hasPendingRequests(): boolean {
+    return this.pending.size > 0;
+  }
+
   /** 从当前 CLI 进程的私有诊断读取 Google 账号挑战。 */
   readVerification(): Promise<{ url: string | null } | null> {
     return this.diagnosticPath ? readAntigravityVerification(this.diagnosticPath) : Promise.resolve(null);
@@ -286,6 +293,12 @@ interface SessionBinding {
   toolBinding?: AcpMcpToolBinding;
   /** 已收口的轮次仍可能收到后台工具的最终结果。 */
   unfinished: Map<string, { runId: string; call: Record<string, unknown> }>;
+  /** 空闲回收定时器；仅 CodeBuddy 会话独占进程使用。 */
+  idleTimer: ReturnType<typeof setTimeout> | null;
+  /** 正在等待用户响应或工具结果的 ACP 交互数量，期间禁止回收。 */
+  pendingInteractions: number;
+  /** 已进入 startRun 但尚未接纳轮次，期间禁止回收。 */
+  starting: boolean;
   run?: {
     id: string;
     text: string;
@@ -651,6 +664,18 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   async startRun(input: StartAgentRunInput): Promise<AcceptedAgentRun> {
     await this.requireAccount();
     const session = this.requireSession(input.session);
+    session.starting = true;
+    this.clearIdleTimer(session);
+    try {
+      return await this.runAcceptedTurn(input, session);
+    } finally {
+      session.starting = false;
+      if (!session.run) this.scheduleIdleReap(session);
+    }
+  }
+
+  /** 完成模型、模式与档位确认后提交 ACP 提示词；调用方已持有会话启动期标记。 */
+  private async runAcceptedTurn(input: StartAgentRunInput, session: SessionBinding): Promise<AcceptedAgentRun> {
     const { connection } = session;
     if (session.run) throw agyError('ASTRA_AGY_BUSY', `${acpRuntimeIdentities[this.kind].displayName} 会话已有运行中的轮次。`);
     if (this.kind === 'doubao' && input.images?.length) throw agyError('ASTRA_AGY_UNSUPPORTED', '豆包 CLI 的 ACP 会话当前不接受图片内容，请移除图片后重试。');
@@ -1618,7 +1643,16 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       nativeSessionId,
       nativeSessionPath: directory && isAntigravitySessionId(nativeSessionId) ? join(directory, `${nativeSessionId}.db`) : this.kind === 'codebuddy' ? codeBuddyNativeSessionPath(cwd, nativeSessionId) : null,
     };
-    this.sessions.set(nativeSessionId, { identity, connection, config, ...(toolBinding ? { toolBinding } : {}), unfinished: new Map() });
+    this.sessions.set(nativeSessionId, {
+      identity,
+      connection,
+      config,
+      ...(toolBinding ? { toolBinding } : {}),
+      unfinished: new Map(),
+      idleTimer: null,
+      pendingInteractions: 0,
+      starting: false,
+    });
     return identity;
   }
 
@@ -1657,6 +1691,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         if (update.status === 'completed' || update.status === 'failed') {
           session.unfinished.delete(update.toolCallId);
           this.emit(session, 'tool_execution_end', { ...acpToolProgress(unfinished.call, this.kind), isError: update.status === 'failed', outcome: update.status, lateResult: true }, unfinished.runId);
+          this.scheduleIdleReap(session);
         }
         return;
       }
@@ -1741,61 +1776,68 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     const selected = (optionId: string) => ({ outcome: { outcome: 'selected', optionId } });
     const existing = toolId ? run?.tools.get(toolId) : undefined;
     if (!session || !run || run.abort.signal.aborted || (!question && (existing?.status === 'completed' || existing?.status === 'failed'))) return connection.reply({ id, result: cancelled });
-    let confirm!: (written: boolean) => void;
-    const delivered = new Promise<boolean>((resolve) => {
-      confirm = resolve;
-    });
-    let result: object = cancelled;
-    let live = false;
+    session.pendingInteractions += 1;
+    this.clearIdleTimer(session);
     try {
-      const call = !question && toolId ? this.projectTool(session, run, toolId, tool) : tool;
-      const operation = readAcpTool(call, this.kind);
-      const request: PiAstraToolRequest = {
-        session: session.identity,
-        nativeRunId: run.id,
-        requestId: `acp:${id}`,
-        toolCallId: toolId ?? String(params.toolCallId ?? id),
-        toolName: operation.toolName,
-        args: operation.args,
-        signal: run.abort.signal,
-      };
-      if (question) {
-        const plans = acpQuestions(form, params);
-        if (!plans) {
-          if (!form) throw agyError('ASTRA_AGY_QUESTION_UNSUPPORTED', `${acpDisplayName(this.kind)} 提供的问题格式无法在当前会话中回答。`);
-          result = { action: 'decline' };
+      let confirm!: (written: boolean) => void;
+      const delivered = new Promise<boolean>((resolve) => {
+        confirm = resolve;
+      });
+      let result: object = cancelled;
+      let live = false;
+      try {
+        const call = !question && toolId ? this.projectTool(session, run, toolId, tool) : tool;
+        const operation = readAcpTool(call, this.kind);
+        const request: PiAstraToolRequest = {
+          session: session.identity,
+          nativeRunId: run.id,
+          requestId: `acp:${id}`,
+          toolCallId: toolId ?? String(params.toolCallId ?? id),
+          toolName: operation.toolName,
+          args: operation.args,
+          signal: run.abort.signal,
+        };
+        if (question) {
+          const plans = acpQuestions(form, params);
+          if (!plans) {
+            if (!form) throw agyError('ASTRA_AGY_QUESTION_UNSUPPORTED', `${acpDisplayName(this.kind)} 提供的问题格式无法在当前会话中回答。`);
+            result = { action: 'decline' };
+          } else {
+            const response = await this.interact(request, { kind: 'question', questions: plans.map((plan) => plan.question), delivered });
+            const content = acpQuestionContent(plans, response);
+            if (content) result = form ? { action: 'accept', content } : selected(String(content[toolId!]));
+          }
         } else {
-          const response = await this.interact(request, { kind: 'question', questions: plans.map((plan) => plan.question), delivered });
-          const content = acpQuestionContent(plans, response);
-          if (content) result = form ? { action: 'accept', content } : selected(String(content[toolId!]));
+          if (!toolId) throw agyError('ASTRA_AGY_PERMISSION_INVALID', `${acpDisplayName(this.kind)} 的权限请求缺少工具身份。`);
+          const options = acpPermissionOptions(params);
+          const response = await this.interact(request, { kind: 'permission', tool: operation, decisions: [...options.keys(), 'cancel'], delivered });
+          const decision = record(response).decision;
+          const option = decision === 'accept' || decision === 'decline' ? options.get(decision) : undefined;
+          if (option) result = selected(option);
         }
-      } else {
-        if (!toolId) throw agyError('ASTRA_AGY_PERMISSION_INVALID', `${acpDisplayName(this.kind)} 的权限请求缺少工具身份。`);
-        const options = acpPermissionOptions(params);
-        const response = await this.interact(request, { kind: 'permission', tool: operation, decisions: [...options.keys(), 'cancel'], delivered });
-        const decision = record(response).decision;
-        const option = decision === 'accept' || decision === 'decline' ? options.get(decision) : undefined;
-        if (option) result = selected(option);
-      }
-      live = session.run === run && !run.abort.signal.aborted && this.connections.get(connection.historyStore) === connection;
-    } catch (error) {
-      if (!run.abort.signal.aborted) {
-        const failure = error instanceof Error ? error : agyError('ASTRA_AGY_INTERACTION_FAILED', `${acpDisplayName(this.kind)} 的交互请求未能处理。`);
-        run.interactionError = failure;
-        try {
-          await connection.reply({ id, error: { code: -32603, message: 'Astra could not complete this interaction.' } });
-        } finally {
-          confirm(false);
+        live = session.run === run && !run.abort.signal.aborted && this.connections.get(connection.historyStore) === connection;
+      } catch (error) {
+        if (!run.abort.signal.aborted) {
+          const failure = error instanceof Error ? error : agyError('ASTRA_AGY_INTERACTION_FAILED', `${acpDisplayName(this.kind)} 的交互请求未能处理。`);
+          run.interactionError = failure;
+          try {
+            await connection.reply({ id, error: { code: -32603, message: 'Astra could not complete this interaction.' } });
+          } finally {
+            confirm(false);
+          }
+          return;
         }
-        return;
       }
-    }
-    let written = false;
-    try {
-      await connection.reply({ id, result: live ? result : cancelled });
-      written = live;
+      let written = false;
+      try {
+        await connection.reply({ id, result: live ? result : cancelled });
+        written = live;
+      } finally {
+        confirm(written);
+      }
     } finally {
-      confirm(written);
+      session.pendingInteractions -= 1;
+      this.scheduleIdleReap(session);
     }
   }
 
@@ -1841,6 +1883,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     else this.emit(session, 'agent_settled', { ...context, cancelled }, run.id, usage, cancelled ? undefined : true);
     session.run = undefined;
     run.completeCancellation?.();
+    this.scheduleIdleReap(session);
   }
 
   /** 断开只结束原进程的会话，正在进行的请求保留结果未知。 */
@@ -1850,10 +1893,71 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     if (connection.historyStore === 'antigravity-cli' && this.catalog.status === 'ready') this.setAccountCatalog({ status: 'unavailable', models: [], message: error.message });
     for (const [id, session] of this.sessions) {
       if (session.connection !== connection) continue;
+      this.clearIdleTimer(session);
       this.finish(session, false, record(error).code === 'ASTRA_PROVIDER_WORKER_RESULT_UNKNOWN' ? error : agyError('ASTRA_PROVIDER_WORKER_RESULT_UNKNOWN', `${acpRuntimeIdentities[this.kind].displayName} CLI 已断开，此轮结果待核对。`));
       session.toolBinding?.close();
       this.sessions.delete(id);
     }
+  }
+
+  /** 只有 CodeBuddy 会话独占的 ACP 进程参与空闲回收；账号探测与共享连接不回收。 */
+  private isReapableSession(session: SessionBinding): boolean {
+    return this.kind === 'codebuddy' && session.connection.historyStore.startsWith('codebuddy-session:') && this.connections.get(session.connection.historyStore) === session.connection;
+  }
+
+  private clearIdleTimer(session: SessionBinding): void {
+    if (!session.idleTimer) return;
+    clearTimeout(session.idleTimer);
+    session.idleTimer = null;
+  }
+
+  /** 轮次和交互全部收口后启动空闲回收计时；运行、等待交互或后台工具期间不回收。 */
+  private scheduleIdleReap(session: SessionBinding): void {
+    this.clearIdleTimer(session);
+    if (this.disposed || !this.isReapableSession(session)) return;
+    if (this.sessions.get(session.identity.nativeSessionId) !== session) return;
+    if (session.run || session.starting || session.unfinished.size > 0 || session.pendingInteractions > 0) return;
+    const timer = setTimeout(() => {
+      session.idleTimer = null;
+      this.reapIdleSession(session);
+    }, codeBuddyIdleSessionTimeoutMs);
+    timer.unref?.();
+    session.idleTimer = timer;
+  }
+
+  /** 释放空闲会话的独占进程；不产生结果未知事件，续聊时由协调器重新恢复原生历史。 */
+  private reapIdleSession(session: SessionBinding): void {
+    const sessionId = session.identity.nativeSessionId;
+    if (this.sessions.get(sessionId) !== session || !this.isReapableSession(session)) return;
+    if (session.run || session.starting || session.unfinished.size > 0 || session.pendingInteractions > 0) return;
+    const connection = session.connection;
+    /** 仍有在途请求时等它们收口，避免把正常操作误判为断开。 */
+    if (connection.hasPendingRequests) {
+      this.scheduleIdleReap(session);
+      return;
+    }
+    this.sessions.delete(sessionId);
+    session.toolBinding?.close();
+    this.connections.delete(connection.historyStore);
+    // 先从连接映射移除，close 触发的 onClose 直接忽略，不向空闲会话报告结果未知。
+    connection.close();
+  }
+
+  /** 归档或删除会话时立即释放其独占 ACP 进程；下次续聊按原生历史恢复。 */
+  releaseSession(nativeSessionId: string): void {
+    const session = this.sessions.get(nativeSessionId);
+    if (!session) return;
+    this.clearIdleTimer(session);
+    if (session.run || session.starting || !this.isReapableSession(session)) return;
+    if (session.unfinished.size > 0 || session.pendingInteractions > 0 || session.connection.hasPendingRequests) {
+      this.scheduleIdleReap(session);
+      return;
+    }
+    this.sessions.delete(nativeSessionId);
+    session.toolBinding?.close();
+    const connection = session.connection;
+    this.connections.delete(connection.historyStore);
+    connection.close();
   }
 
   private closeConnections(): void {

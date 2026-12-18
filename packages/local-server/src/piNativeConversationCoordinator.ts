@@ -1492,6 +1492,18 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
               providerGenerationId: driver.getRuntimeHealth().generationId,
             })
           : null;
+      // 准备阶段的异步步骤可能跨过空闲回收，发送前按原生历史重新载入并更新上下文身份。
+      if (antigravityDriver?.needsSessionReload(context.session)) {
+        contexts.delete(context.session.nativeSessionId);
+        const resumed = await driver.resumeSession({
+          nativeSessionId: context.session.nativeSessionId,
+          nativeSessionPath: context.session.nativeSessionPath,
+          cwd,
+          metadata: providerMetadata,
+        });
+        context.session = resumed;
+        contexts.set(resumed.nativeSessionId, context);
+      }
       // 同一 session 的压缩时机与恢复由 Pi SDK 自己负责；Astra 的估算只约束可选应用上下文，不阻断核心消息。
       runCommand = providerCommands.prepare({
         operation: 'run_start',
@@ -3516,7 +3528,10 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
       await options.plugins.closeConversation({ conversationId: conversation.id, cwd: runtimeContext.cwd, model: runtimeContext.model, reason: 'archive' });
     }
     options.conversations.archive(conversation.id);
-    if (conversation.nativeSessionId) contexts.delete(conversation.nativeSessionId);
+    if (conversation.nativeSessionId) {
+      contexts.delete(conversation.nativeSessionId);
+      antigravityDriver?.releaseSession(conversation.nativeSessionId);
+    }
     await options.db.save();
     publish('conversation.thread.archived', conversation.id, {
       providerState: conversation.providerState,
