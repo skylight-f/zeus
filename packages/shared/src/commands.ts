@@ -1,5 +1,12 @@
-/** 内置命令与用户脚本共用全局或项目作用域，不引入业务专属执行类型。 */
+/** 内置命令与用户脚本共用全局或项目作用域；类型用于区分本地命令和后续接入的外部系统。 */
 export type CommandScope = 'global' | 'project';
+
+/** 命令类型是可扩展枚举；新增集成时在此登记并由创建界面选择。 */
+export type CommandKind = 'shell' | 'jenkins';
+export const commandKinds: readonly CommandKind[] = ['shell', 'jenkins'];
+export function isCommandKind(value: unknown): value is CommandKind {
+  return typeof value === 'string' && commandKinds.includes(value as CommandKind);
+}
 
 /** 脚本解释器属于命令语义，不能按运行系统静默替换。 */
 export type CommandShell = 'sh' | 'zsh' | 'powershell' | 'cmd';
@@ -32,6 +39,8 @@ export interface CommandRiskFlags {
 
 export interface CommandDefinition {
   id: string;
+  /** 命令类型；历史数据缺省表示本地脚本命令。 */
+  kind?: CommandKind;
   scope: CommandScope;
   projectId: string | null;
   name: string;
@@ -51,6 +60,8 @@ export interface CommandDefinition {
 }
 
 export interface CommandDefinitionInput {
+  /** 未提交时保留本地脚本命令语义。 */
+  kind?: CommandKind;
   name: string;
   aliases?: string[];
   title: string;
@@ -148,6 +159,7 @@ export function commandNeedsHighRiskConfirmation(riskFlags: CommandRiskFlags): b
 /** 与 Vibego 命令定义限制保持一致，并补充 Astra 声明式环境变量约束。 */
 export function validateCommandDefinitionInput(input: CommandDefinitionInput): CommandValidationIssue[] {
   const issues: CommandValidationIssue[] = [];
+  if (input.kind !== undefined && !isCommandKind(input.kind)) issues.push({ field: 'kind', message: '请选择受支持的命令类型。' });
   if (input.shell !== undefined && !isCommandShell(input.shell)) issues.push({ field: 'shell', message: '请选择受支持的命令解释器。' });
   const name = input.name?.trim() ?? '';
   const aliases = (input.aliases ?? []).map((alias) => alias.trim());

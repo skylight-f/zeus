@@ -1,9 +1,11 @@
 import { randomId } from './randomId.js';
 import { createHash } from 'node:crypto';
 import {
+  isCommandKind,
   type CommandArtifact,
   type CommandDefinition,
   type CommandDefinitionInput,
+  type CommandKind,
   type CommandRun,
   type CommandRunHistoryPage,
   type CommandRunNotification,
@@ -19,6 +21,7 @@ import type { SqlValue, AstraDatabasePort } from './databasePort.js';
 
 interface DbCommandDefinitionRow {
   id: string;
+  command_kind: CommandKind;
   scope: CommandScope;
   project_id: string | null;
   name: string;
@@ -119,6 +122,7 @@ export function migrateCommandCenterSchema(db: AstraDatabasePort): void {
   if (db.get<{ migration_id: string }>(`SELECT migration_id FROM schema_migrations WHERE migration_id = ?`, [migrationId])) {
     migrateCommandArtifactRefColumn(db);
     migrateCommandShell(db);
+    migrateCommandKind(db);
     migrateCommandRunNotifications(db);
     return;
   }
@@ -201,6 +205,7 @@ export function migrateCommandCenterSchema(db: AstraDatabasePort): void {
   });
   migrateCommandArtifactRefColumn(db);
   migrateCommandShell(db);
+  migrateCommandKind(db);
   migrateCommandRunNotifications(db);
 }
 
@@ -234,6 +239,25 @@ function migrateCommandShell(db: AstraDatabasePort): void {
   });
 }
 
+/** 引入可扩展命令类型；历史脚本固定为本地命令。 */
+function migrateCommandKind(db: AstraDatabasePort): void {
+  const migrationId = '20261218_command_kind';
+  if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
+  db.transaction(() => {
+    try {
+      db.execute("ALTER TABLE command_definitions ADD COLUMN command_kind TEXT NOT NULL DEFAULT 'shell'");
+    } catch {
+      // 新库或重复升级时列可能已存在。
+    }
+    db.execute('INSERT INTO schema_migrations (migration_id, description, checksum, applied_at) VALUES (?, ?, ?, ?)', [
+      migrationId,
+      '区分本地命令与 Jenkins 等外部集成命令类型',
+      `sha256:${createHash('sha256').update('command_definitions.command_kind:shell,jenkins').digest('hex')}`,
+      nowIso(),
+    ]);
+  });
+}
+
 function migrateCommandArtifactRefColumn(db: AstraDatabasePort): void {
   try {
     db.execute(`ALTER TABLE command_artifacts ADD COLUMN artifact_ref_json TEXT`);
@@ -251,10 +275,10 @@ export class CommandDefinitionRepository {
     this.db.transaction(() => {
       this.db.execute(
         `INSERT INTO command_definitions
-           (id, scope, project_id, name, normalized_name, title, description, command_text, command_shell,
+           (id, scope, project_id, name, normalized_name, title, description, command_text, command_shell, command_kind,
             parameters_json, timeout_seconds, enabled, risk_flags_json,
             revision, created_at, updated_at, deleted_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
         [
           id,
           input.scope,
@@ -265,6 +289,7 @@ export class CommandDefinitionRepository {
           input.description?.trim() ?? '',
           input.command.trim(),
           input.shell ?? 'sh',
+          input.kind ?? 'shell',
           JSON.stringify(input.parameters ?? []),
           input.timeoutSeconds ?? 300,
           input.enabled === false ? 0 : 1,
@@ -286,7 +311,7 @@ export class CommandDefinitionRepository {
     this.db.transaction(() => {
       this.db.execute(
         `UPDATE command_definitions
-         SET name = ?, normalized_name = ?, title = ?, description = ?, command_text = ?, command_shell = ?,
+         SET name = ?, normalized_name = ?, title = ?, description = ?, command_text = ?, command_shell = ?, command_kind = ?,
              parameters_json = ?, timeout_seconds = ?, enabled = ?,
              risk_flags_json = ?, revision = ?, updated_at = ?
          WHERE id = ? AND deleted_at IS NULL`,
@@ -297,6 +322,7 @@ export class CommandDefinitionRepository {
           input.description?.trim() ?? '',
           input.command.trim(),
           input.shell ?? existing.shell ?? 'sh',
+          input.kind ?? existing.kind ?? 'shell',
           JSON.stringify(input.parameters ?? []),
           input.timeoutSeconds ?? 300,
           input.enabled === false ? 0 : 1,
@@ -420,6 +446,7 @@ export class CommandDefinitionRepository {
   private mapRow(row: DbCommandDefinitionRow): CommandDefinition {
     return {
       id: row.id,
+      kind: isCommandKind(row.command_kind) ? row.command_kind : 'shell',
       scope: row.scope,
       projectId: row.project_id,
       name: row.name,
@@ -604,7 +631,7 @@ export class CommandArtifactRepository {
 function commandDefinitionSelectSql(): string {
   return `SELECT command_definitions.id, command_definitions.scope, command_definitions.project_id,
                  command_definitions.name, command_definitions.title, command_definitions.description,
-                 command_definitions.command_text, command_definitions.command_shell, command_definitions.parameters_json,
+                 command_definitions.command_text, command_definitions.command_shell, command_definitions.command_kind, command_definitions.parameters_json,
                  command_definitions.timeout_seconds, command_definitions.enabled,
                  command_definitions.risk_flags_json,
                  command_definitions.revision, command_definitions.created_at, command_definitions.updated_at
@@ -631,7 +658,7 @@ function mapCommandRunRow(row: DbCommandRunRow): CommandRun {
     runtimeSessionId: row.runtime_session_id,
     trigger: row.trigger,
     status: row.status,
-    commandSnapshot: { shell: 'sh', ...JSON.parse(row.command_snapshot_json) } as CommandDefinition,
+    commandSnapshot: { shell: 'sh', kind: 'shell', ...JSON.parse(row.command_snapshot_json) } as CommandDefinition,
     parameterSnapshot: parseJsonObject(row.parameter_snapshot_json),
     cwd: row.cwd,
     timeoutSeconds: row.timeout_seconds,

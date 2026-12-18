@@ -53,6 +53,7 @@ const jenkinsParameters: CommandParameterDefinition[] = [
 ];
 
 export const builtinJenkinsCommand: CommandDefinitionInput = {
+  kind: 'jenkins',
   name: 'jenkins-build',
   aliases: ['jenkins'],
   title: 'Jenkins 构建',
@@ -78,8 +79,14 @@ export function installBuiltinJenkinsCommands(db: AstraDatabase): void {
     const templateKnown = knownJenkinsTemplates.some((candidate) => candidate.command === existing.command && candidate.shell === (existing.shell ?? 'sh'));
     const parameters = existing.parameters.map((parameter) => parameter.key);
     const legacyParameters = parameters.length === legacyParameterKeys.length && parameters.every((key, index) => key === legacyParameterKeys[index]);
-    if (!templateKnown || !legacyParameters) return;
-    definitions.update(existing.id, { ...existing, description: builtinJenkinsCommand.description, parameters: builtinJenkinsCommand.parameters, revision: existing.revision + 1 });
+    const needsKind = existing.kind !== 'jenkins';
+    if (!templateKnown || (!legacyParameters && !needsKind)) return;
+    definitions.update(existing.id, {
+      ...existing,
+      kind: 'jenkins',
+      ...(legacyParameters ? { description: builtinJenkinsCommand.description, parameters: builtinJenkinsCommand.parameters } : {}),
+      revision: existing.revision + 1,
+    });
     return;
   }
   if (validateCommandDefinitionInput(builtinJenkinsCommand).length > 0) throw new Error('内置 Jenkins 命令定义无效。');

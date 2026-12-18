@@ -16,7 +16,7 @@ import { StopIcon as Stop } from '@phosphor-icons/react/dist/csr/Stop';
 import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import { TerminalWindowIcon as TerminalWindow } from '@phosphor-icons/react/dist/csr/TerminalWindow';
 import { WarningCircleIcon as WarningCircle } from '@phosphor-icons/react/dist/csr/WarningCircle';
-import { formatAstraDateTime, commandNeedsHighRiskConfirmation, commandShells, type CommandShell, type CommandRiskFlags, type JenkinsJobParameterSchema } from '@astra/shared';
+import { formatAstraDateTime, commandKinds, commandNeedsHighRiskConfirmation, commandShells, type CommandKind, type CommandShell, type CommandRiskFlags, type JenkinsJobParameterSchema } from '@astra/shared';
 import { AstraSelect } from './AstraSelect.js';
 import { projectTerminalOutput } from '@astra/shared';
 import { FileTypeIcon } from './code/FileTypeIcon.js';
@@ -69,6 +69,7 @@ export function ProjectCommandDialog(props: Omit<CommandCenterPanelProps, 'mode'
 }
 
 interface CommandDraft {
+  kind: CommandKind;
   name: string;
   aliases: string;
   title: string;
@@ -89,6 +90,7 @@ interface CommandPermissionRequest {
 }
 
 const emptyDraft: CommandDraft = {
+  kind: 'shell',
   name: '',
   aliases: '',
   title: '',
@@ -773,6 +775,7 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
 
   function openEdit(command: CommandDefinition): void {
     setDraft({
+      kind: command.kind ?? 'shell',
       name: command.name,
       aliases: command.aliases.join(', '),
       title: command.title,
@@ -1084,6 +1087,7 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
                   </div>
                 ) : null
               }
+              creating={editing === 'new'}
               onChange={setDraft}
               onClose={() => setEditing(null)}
               onSubmit={(event) => saveDefinition(event)}
@@ -1155,12 +1159,18 @@ function CommandDefinitionDetails(props: { command: CommandDefinition; zh: boole
   return (
     <div className="command-definition-details">
       {props.command.description ? <p>{props.command.description}</p> : null}
-      <code>{props.command.command}</code>
+      {props.command.kind === 'jenkins' ? null : <code>{props.command.command}</code>}
       <dl>
         <div>
-          <dt>{props.zh ? '解释器' : 'Shell'}</dt>
-          <dd>{props.command.shell ?? 'sh'}</dd>
+          <dt>{props.zh ? '类型' : 'Type'}</dt>
+          <dd>{props.command.kind === 'jenkins' ? 'Jenkins' : props.zh ? '本地命令' : 'Local command'}</dd>
         </div>
+        {props.command.kind === 'jenkins' ? null : (
+          <div>
+            <dt>{props.zh ? '解释器' : 'Shell'}</dt>
+            <dd>{props.command.shell ?? 'sh'}</dd>
+          </div>
+        )}
         <div>
           <dt>{props.zh ? '名称' : 'Name'}</dt>
           <dd>{props.command.name}</dd>
@@ -1417,6 +1427,7 @@ function CommandRunHistoryModal(props: {
 }
 
 function CommandDefinitionModal(props: {
+  creating: boolean;
   scopePicker: React.ReactNode;
   draft: CommandDraft;
   title: string;
@@ -1437,11 +1448,53 @@ function CommandDefinitionModal(props: {
       'parameters',
       props.draft.parameters.map((parameter, parameterIndex) => (parameterIndex === index ? { ...parameter, ...patch } : parameter)),
     );
+  const jenkins = props.draft.kind === 'jenkins';
+  const jenkinsJobParameter = props.draft.parameters.find((parameter) => parameter.key === 'JENKINS_JOB');
+  const jenkinsJobDefault = typeof jenkinsJobParameter?.defaultValue === 'string' ? jenkinsJobParameter.defaultValue : '';
+
+  function changeKind(kind: CommandKind): void {
+    if (kind === props.draft.kind) return;
+    if (kind === 'jenkins') {
+      const template = jenkinsCommandTemplate();
+      props.onChange({
+        ...props.draft,
+        kind: 'jenkins',
+        shell: template.shell,
+        command: template.command,
+        timeoutSeconds: props.draft.timeoutSeconds === String(emptyDraft.timeoutSeconds) ? '3600' : props.draft.timeoutSeconds,
+        riskFlags: { ...props.draft.riskFlags, externalServiceWrite: true },
+        parameters: ensureJenkinsParameters(props.draft.parameters),
+      });
+      return;
+    }
+    props.onChange({
+      ...props.draft,
+      kind: 'shell',
+      command: isJenkinsCommandTemplate(props.draft.command) ? '' : props.draft.command,
+      riskFlags: { ...props.draft.riskFlags, externalServiceWrite: false },
+    });
+  }
+
+  function updateJenkinsJobDefault(value: string): void {
+    update(
+      'parameters',
+      ensureJenkinsParameters(props.draft.parameters).map((parameter) => (parameter.key === 'JENKINS_JOB' ? { ...parameter, defaultValue: value || undefined } : parameter)),
+    );
+  }
+
   return (
     <FormDialog
       className="command-editor-dialog"
       title={props.title}
-      description={zh ? '命令在目标项目目录中执行。解释器与脚本一起保存，切换解释器不会自动转换脚本。' : 'Commands run in the project folder. The shell is saved with the script; changing it does not convert the script.'}
+      description={
+        jenkins
+          ? zh
+            ? 'Jenkins 命令通过已保存的 Jenkins 实例执行流水线。可设置默认流水线链接，运行时自动解析构建参数。'
+            : 'Jenkins commands run a pipeline through a saved Jenkins instance. Set a default pipeline link; build parameters are parsed at run time.'
+          : zh
+            ? '命令在目标项目目录中执行。解释器与脚本一起保存，切换解释器不会自动转换脚本。'
+            : 'Commands run in the project folder. The shell is saved with the script; changing it does not convert the script.'
+      }
       zh={zh}
       busy={props.busy}
       submitLabel={zh ? '保存命令' : 'Save command'}
@@ -1456,6 +1509,19 @@ function CommandDefinitionModal(props: {
       ) : null}
       <div className="command-editor-grid">
         {props.scopePicker}
+        {props.creating ? (
+          <div>
+            <span>{zh ? '命令类型' : 'Command type'}</span>
+            <AstraSelect<CommandKind>
+              ariaLabel={zh ? '命令类型' : 'Command type'}
+              size="regular"
+              value={props.draft.kind}
+              options={commandKinds.map((kind) => ({ value: kind, label: kind === 'jenkins' ? 'Jenkins' : zh ? '本地命令' : 'Local command' }))}
+              onChange={changeKind}
+              disabled={props.busy}
+            />
+          </div>
+        ) : null}
         <label>
           {zh ? '名称' : 'Name'}
           <input autoFocus required value={props.draft.name} onChange={(event) => update('name', event.currentTarget.value)} placeholder="my-command" />
@@ -1472,22 +1538,32 @@ function CommandDefinitionModal(props: {
           {zh ? '说明' : 'Description'}
           <input maxLength={400} value={props.draft.description} onChange={(event) => update('description', event.currentTarget.value)} />
         </label>
-        <label className="wide">
-          {zh ? '命令' : 'Command'}
-          {/* 可执行命令保留原始缩进和内容。 */}
-          <textarea data-markdown-lists="off" required maxLength={1024} rows={4} value={props.draft.command} onChange={(event) => update('command', event.currentTarget.value)} />
-        </label>
-        <div>
-          <span>{zh ? '命令解释器' : 'Command shell'}</span>
-          <AstraSelect<CommandShell>
-            ariaLabel={zh ? '命令解释器' : 'Command shell'}
-            size="regular"
-            value={props.draft.shell}
-            options={commandShells.map((shell) => ({ value: shell, label: shell === 'powershell' ? 'Windows PowerShell' : shell }))}
-            onChange={(shell) => update('shell', shell)}
-            disabled={props.busy}
-          />
-        </div>
+        {jenkins ? (
+          <label className="wide">
+            {zh ? 'Jenkins 流水线链接（可选）' : 'Jenkins pipeline link (optional)'}
+            <input maxLength={1024} value={jenkinsJobDefault} placeholder="http://jenkins.example.com/job/my-job/build" onChange={(event) => updateJenkinsJobDefault(event.currentTarget.value)} />
+            <small>{zh ? '保存后运行表单默认带入该链接；运行时点击「解析构建参数」即可读取版本等选项。' : 'Used as the default job link in the run form; click "Load parameters" at run time to read choices such as versions.'}</small>
+          </label>
+        ) : (
+          <>
+            <label className="wide">
+              {zh ? '命令' : 'Command'}
+              {/* 可执行命令保留原始缩进和内容。 */}
+              <textarea data-markdown-lists="off" required maxLength={1024} rows={4} value={props.draft.command} onChange={(event) => update('command', event.currentTarget.value)} />
+            </label>
+            <div>
+              <span>{zh ? '命令解释器' : 'Command shell'}</span>
+              <AstraSelect<CommandShell>
+                ariaLabel={zh ? '命令解释器' : 'Command shell'}
+                size="regular"
+                value={props.draft.shell}
+                options={commandShells.map((shell) => ({ value: shell, label: shell === 'powershell' ? 'Windows PowerShell' : shell }))}
+                onChange={(shell) => update('shell', shell)}
+                disabled={props.busy}
+              />
+            </div>
+          </>
+        )}
         <label>
           {zh ? '超时（秒）' : 'Timeout (seconds)'}
           <input required type="number" min={5} max={3600} value={props.draft.timeoutSeconds} onChange={(event) => update('timeoutSeconds', event.currentTarget.value)} />
@@ -1498,86 +1574,108 @@ function CommandDefinitionModal(props: {
           {zh ? '可用性与风险' : 'Availability and risk'}
         </span>
         <Check label={zh ? '启用命令' : 'Enable command'} checked={props.draft.enabled} onChange={(checked) => update('enabled', checked)} />
-        <Check label={zh ? 'Git 写入' : 'Git write'} checked={props.draft.riskFlags.gitWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, gitWrite: checked })} />
-        <Check label={zh ? '项目外写入' : 'Outside-project write'} checked={props.draft.riskFlags.outsideProjectWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, outsideProjectWrite: checked })} />
-        <Check label={zh ? '外部服务写入' : 'External service write'} checked={props.draft.riskFlags.externalServiceWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, externalServiceWrite: checked })} />
+        {jenkins ? (
+          <span className="command-editor-switches-label">{zh ? 'Jenkins 构建会写入外部 Jenkins 服务，运行前需要确认。' : 'Jenkins builds write to the external Jenkins service and require confirmation before running.'}</span>
+        ) : (
+          <>
+            <Check label={zh ? 'Git 写入' : 'Git write'} checked={props.draft.riskFlags.gitWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, gitWrite: checked })} />
+            <Check label={zh ? '项目外写入' : 'Outside-project write'} checked={props.draft.riskFlags.outsideProjectWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, outsideProjectWrite: checked })} />
+            <Check label={zh ? '外部服务写入' : 'External service write'} checked={props.draft.riskFlags.externalServiceWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, externalServiceWrite: checked })} />
+          </>
+        )}
       </div>
-      <section className="command-parameter-editor" aria-labelledby="command-parameter-heading">
-        <header>
-          <span>
-            <strong id="command-parameter-heading">{zh ? '运行参数' : 'Run parameters'}</strong>
-            <small>{zh ? '参数以环境变量注入；ASTRA_* 为保留名称。' : 'Parameters are injected as environment variables; ASTRA_* is reserved.'}</small>
-          </span>
-          <Button size="compact" onClick={() => update('parameters', [...props.draft.parameters, newParameter()])}>
-            <Plus aria-hidden="true" />
-            {zh ? '添加参数' : 'Add parameter'}
-          </Button>
-        </header>
-        {props.draft.parameters.map((parameter, index) => (
-          <fieldset className="command-parameter-row" key={index}>
-            <legend>{zh ? `参数 ${index + 1}` : `Parameter ${index + 1}`}</legend>
-            <label>
-              {zh ? '环境变量' : 'Environment key'}
-              <input required value={parameter.key} onChange={(event) => updateParameter(index, { key: event.currentTarget.value.toLocaleUpperCase() })} placeholder="DEPTH" />
-            </label>
-            <label>
-              {zh ? '标签' : 'Label'}
-              <input required value={parameter.label} onChange={(event) => updateParameter(index, { label: event.currentTarget.value })} />
-            </label>
-            <label>
-              {zh ? '类型' : 'Type'}
-              <select value={parameter.type} onChange={(event) => updateParameter(index, { type: event.currentTarget.value as CommandParameterDefinition['type'], defaultValue: undefined })}>
-                <option value="string">string</option>
-                <option value="number">number</option>
-                <option value="boolean">boolean</option>
-              </select>
-            </label>
-            <label>
-              {zh ? '默认值' : 'Default value'}
-              {parameter.type === 'boolean' ? (
-                <select
-                  value={parameter.defaultValue === undefined ? '' : parameter.defaultValue ? 'true' : 'false'}
-                  disabled={parameter.sensitive}
-                  onChange={(event) => updateParameter(index, { defaultValue: event.currentTarget.value === '' ? undefined : event.currentTarget.value === 'true' })}
-                >
-                  <option value="">{zh ? '无' : 'None'}</option>
-                  <option value="true">true</option>
-                  <option value="false">false</option>
-                </select>
-              ) : (
-                <input
-                  type={parameter.type === 'number' ? 'number' : 'text'}
-                  step={parameter.type === 'number' ? 'any' : undefined}
-                  disabled={parameter.sensitive}
-                  value={parameter.defaultValue === undefined ? '' : String(parameter.defaultValue)}
-                  onChange={(event) => updateParameter(index, { defaultValue: event.currentTarget.value === '' ? undefined : parameter.type === 'number' ? Number(event.currentTarget.value) : event.currentTarget.value })}
-                />
-              )}
-            </label>
-            <label className="wide">
-              {zh ? '说明' : 'Description'}
-              <input maxLength={200} value={parameter.description} onChange={(event) => updateParameter(index, { description: event.currentTarget.value })} />
-            </label>
-            <span className="command-parameter-flags">
-              <Check label={zh ? '必填' : 'Required'} checked={parameter.required} onChange={(checked) => updateParameter(index, { required: checked })} />
-              <Check label={zh ? '敏感' : 'Sensitive'} checked={parameter.sensitive} onChange={(checked) => updateParameter(index, { sensitive: checked, defaultValue: checked ? undefined : parameter.defaultValue })} />
-              <Button
-                size="compact"
-                variant="danger"
-                onClick={() =>
-                  update(
-                    'parameters',
-                    props.draft.parameters.filter((_, parameterIndex) => parameterIndex !== index),
-                  )
-                }
-              >
-                <Trash aria-hidden="true" />
-                {zh ? '移除' : 'Remove'}
-              </Button>
+      {jenkins ? (
+        <section className="command-parameter-editor" aria-labelledby="command-parameter-heading">
+          <header>
+            <span>
+              <strong id="command-parameter-heading">{zh ? 'Jenkins 构建参数' : 'Jenkins build parameters'}</strong>
+              <small>{zh ? '运行时粘贴流水线链接并点击解析，参数选项由 Jenkins 提供；无需手动维护参数列表。' : 'Paste the pipeline link at run time and load parameters; Jenkins provides available choices.'}</small>
             </span>
-          </fieldset>
-        ))}
-      </section>
+          </header>
+          <p className="command-parameter-help">
+            {zh
+              ? '已自动加入 Jenkins 实例、Job 和动态参数占位参数；运行时解析结果会按 Jenkins 参数定义渲染，并提交到对应 Jenkins 实例。'
+              : 'Instance, job and dynamic parameter placeholders are added automatically; parsed definitions render typed fields and submit to the matching Jenkins instance.'}
+          </p>
+        </section>
+      ) : (
+        <section className="command-parameter-editor" aria-labelledby="command-parameter-heading">
+          <header>
+            <span>
+              <strong id="command-parameter-heading">{zh ? '运行参数' : 'Run parameters'}</strong>
+              <small>{zh ? '参数以环境变量注入；ASTRA_* 为保留名称。' : 'Parameters are injected as environment variables; ASTRA_* is reserved.'}</small>
+            </span>
+            <Button size="compact" onClick={() => update('parameters', [...props.draft.parameters, newParameter()])}>
+              <Plus aria-hidden="true" />
+              {zh ? '添加参数' : 'Add parameter'}
+            </Button>
+          </header>
+          {props.draft.parameters.map((parameter, index) => (
+            <fieldset className="command-parameter-row" key={index}>
+              <legend>{zh ? `参数 ${index + 1}` : `Parameter ${index + 1}`}</legend>
+              <label>
+                {zh ? '环境变量' : 'Environment key'}
+                <input required value={parameter.key} onChange={(event) => updateParameter(index, { key: event.currentTarget.value.toLocaleUpperCase() })} placeholder="DEPTH" />
+              </label>
+              <label>
+                {zh ? '标签' : 'Label'}
+                <input required value={parameter.label} onChange={(event) => updateParameter(index, { label: event.currentTarget.value })} />
+              </label>
+              <label>
+                {zh ? '类型' : 'Type'}
+                <select value={parameter.type} onChange={(event) => updateParameter(index, { type: event.currentTarget.value as CommandParameterDefinition['type'], defaultValue: undefined })}>
+                  <option value="string">string</option>
+                  <option value="number">number</option>
+                  <option value="boolean">boolean</option>
+                </select>
+              </label>
+              <label>
+                {zh ? '默认值' : 'Default value'}
+                {parameter.type === 'boolean' ? (
+                  <select
+                    value={parameter.defaultValue === undefined ? '' : parameter.defaultValue ? 'true' : 'false'}
+                    disabled={parameter.sensitive}
+                    onChange={(event) => updateParameter(index, { defaultValue: event.currentTarget.value === '' ? undefined : event.currentTarget.value === 'true' })}
+                  >
+                    <option value="">{zh ? '无' : 'None'}</option>
+                    <option value="true">true</option>
+                    <option value="false">false</option>
+                  </select>
+                ) : (
+                  <input
+                    type={parameter.type === 'number' ? 'number' : 'text'}
+                    step={parameter.type === 'number' ? 'any' : undefined}
+                    disabled={parameter.sensitive}
+                    value={parameter.defaultValue === undefined ? '' : String(parameter.defaultValue)}
+                    onChange={(event) => updateParameter(index, { defaultValue: event.currentTarget.value === '' ? undefined : parameter.type === 'number' ? Number(event.currentTarget.value) : event.currentTarget.value })}
+                  />
+                )}
+              </label>
+              <label className="wide">
+                {zh ? '说明' : 'Description'}
+                <input maxLength={200} value={parameter.description} onChange={(event) => updateParameter(index, { description: event.currentTarget.value })} />
+              </label>
+              <span className="command-parameter-flags">
+                <Check label={zh ? '必填' : 'Required'} checked={parameter.required} onChange={(checked) => updateParameter(index, { required: checked })} />
+                <Check label={zh ? '敏感' : 'Sensitive'} checked={parameter.sensitive} onChange={(checked) => updateParameter(index, { sensitive: checked, defaultValue: checked ? undefined : parameter.defaultValue })} />
+                <Button
+                  size="compact"
+                  variant="danger"
+                  onClick={() =>
+                    update(
+                      'parameters',
+                      props.draft.parameters.filter((_, parameterIndex) => parameterIndex !== index),
+                    )
+                  }
+                >
+                  <Trash aria-hidden="true" />
+                  {zh ? '移除' : 'Remove'}
+                </Button>
+              </span>
+            </fieldset>
+          ))}
+        </section>
+      )}
     </FormDialog>
   );
 }
@@ -1647,7 +1745,7 @@ function CommandRunModal(props: {
   const fieldPrefix = useId();
   /** 整分钟超时使用易读单位，其余仍显示精确秒数。 */
   const timeoutLabel = props.command.timeoutSeconds % 60 === 0 ? `${props.command.timeoutSeconds / 60}${zh ? ' 分钟' : ' min'}` : `${props.command.timeoutSeconds}${zh ? ' 秒' : ' s'}`;
-  const isJenkinsCommand = props.command.id === 'builtin_jenkins-build' || props.command.name === 'jenkins-build';
+  const isJenkinsCommand = props.command.kind === 'jenkins' || props.command.id === 'builtin_jenkins-build' || props.command.name === 'jenkins-build';
   const jenkinsJobValue = typeof props.values.JENKINS_JOB === 'string' ? props.values.JENKINS_JOB.trim() : '';
   const [jenkinsSchema, setJenkinsSchema] = useState<JenkinsJobParameterSchema | null>(null);
   const [jenkinsParameterValues, setJenkinsParameterValues] = useState<Record<string, string | string[]>>({});
@@ -1892,8 +1990,40 @@ function newParameter(): CommandParameterDefinition {
   return { key: '', label: '', description: '', type: 'string', required: false, sensitive: false };
 }
 
+/** 与随包 Jenkins Runner 入口保持一致的隐藏执行模板；编辑器中不要求用户填写。 */
+function jenkinsCommandTemplate(): { shell: CommandShell; command: string } {
+  const windows = typeof navigator !== 'undefined' && navigator.platform.startsWith('Win');
+  return windows
+    ? { shell: 'powershell', command: `$env:ELECTRON_RUN_AS_NODE='1'; & $env:ASTRA_BUILTIN_NODE $env:ASTRA_BUILTIN_JENKINS; exit $LASTEXITCODE` }
+    : { shell: 'sh', command: `ELECTRON_RUN_AS_NODE=1 "$ASTRA_BUILTIN_NODE" "$ASTRA_BUILTIN_JENKINS"` };
+}
+
+function isJenkinsCommandTemplate(command: string): boolean {
+  const trimmed = command.trim();
+  return trimmed === jenkinsCommandTemplate().command || trimmed === jenkinsCommandTemplateWithShell('powershell').command;
+}
+
+function jenkinsCommandTemplateWithShell(shell: CommandShell): { shell: CommandShell; command: string } {
+  return shell === 'powershell'
+    ? { shell: 'powershell', command: `$env:ELECTRON_RUN_AS_NODE='1'; & $env:ASTRA_BUILTIN_NODE $env:ASTRA_BUILTIN_JENKINS; exit $LASTEXITCODE` }
+    : { shell: 'sh', command: `ELECTRON_RUN_AS_NODE=1 "$ASTRA_BUILTIN_NODE" "$ASTRA_BUILTIN_JENKINS"` };
+}
+
+function ensureJenkinsParameters(parameters: CommandParameterDefinition[]): CommandParameterDefinition[] {
+  const required: CommandParameterDefinition[] = [
+    { key: 'JENKINS_INSTANCE', label: 'Jenkins 实例', description: '可填写已保存的 Jenkins 实例地址或 ID；只有一个实例时可留空。', type: 'string', required: false, sensitive: false },
+    { key: 'JENKINS_JOB', label: 'Jenkins Job', description: '运行时可粘贴 Jenkins 流水线链接并点击解析构建参数，也可直接填写 Job 名称。', type: 'string', required: true, sensitive: false },
+    { key: 'JENKINS_PARAMETERS', label: '其他构建参数', description: '动态解析的参数会保存在这里；未解析时可用 key=value;key2=value2 手动填写。', type: 'string', required: false, sensitive: false },
+  ];
+  const existingKeys = new Set(parameters.map((parameter) => parameter.key));
+  return [...parameters, ...required.filter((parameter) => !existingKeys.has(parameter.key))];
+}
+
 function draftToInput(draft: CommandDraft): CommandDefinitionInput {
+  const jenkins = draft.kind === 'jenkins';
+  const template = jenkinsCommandTemplate();
   return {
+    kind: draft.kind,
     name: draft.name.trim(),
     aliases: draft.aliases
       .split(',')
@@ -1901,12 +2031,12 @@ function draftToInput(draft: CommandDraft): CommandDefinitionInput {
       .filter(Boolean),
     title: draft.title.trim(),
     description: draft.description.trim(),
-    command: draft.command.trim(),
-    shell: draft.shell,
+    command: jenkins ? template.command : draft.command.trim(),
+    shell: jenkins ? template.shell : draft.shell,
     timeoutSeconds: Number(draft.timeoutSeconds),
     enabled: draft.enabled,
-    riskFlags: draft.riskFlags,
-    parameters: draft.parameters.map((parameter) => ({ ...parameter, key: parameter.key.trim(), label: parameter.label.trim(), description: parameter.description.trim() })),
+    riskFlags: jenkins ? { ...draft.riskFlags, externalServiceWrite: true } : draft.riskFlags,
+    parameters: (jenkins ? ensureJenkinsParameters(draft.parameters) : draft.parameters).map((parameter) => ({ ...parameter, key: parameter.key.trim(), label: parameter.label.trim(), description: parameter.description.trim() })),
   };
 }
 

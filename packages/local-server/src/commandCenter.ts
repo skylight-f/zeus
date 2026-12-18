@@ -13,6 +13,7 @@ import {
   defaultCommandRiskFlags,
   isCommandShell,
   userFacingErrorCause,
+  isCommandKind,
   validateCommandDefinitionInput,
   type CommandConfirmation,
   type CommandDefinition,
@@ -319,6 +320,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     assertExpectedRevision(existing.revision, parsed.command.expectedRevision, parsed.command.scope);
     const patch = parsed.input;
     const input = normalizeDefinitionInput({
+      kind: patch.kind ?? existing.kind ?? 'shell',
       name: patch.name ?? existing.name,
       aliases: patch.aliases ?? existing.aliases,
       title: patch.title ?? existing.title,
@@ -607,7 +609,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     }
     /** 内置 Jenkins 命令先解析已保存实例，缺少或无效配置不进入外部写入标记。 */
     let jenkinsRuntime: { instanceId: string; baseUrl: string; account: string; token: string } | undefined;
-    if (command.id === 'builtin_jenkins-build') {
+    if (command.kind === 'jenkins' || command.id === 'builtin_jenkins-build') {
       try {
         if (!options.resolveJenkinsRuntime) throw new Error('Jenkins 实例服务不可用。');
         const selector = typeof parameters.values.JENKINS_INSTANCE === 'string' && parameters.values.JENKINS_INSTANCE.trim() ? parameters.values.JENKINS_INSTANCE : undefined;
@@ -1282,6 +1284,7 @@ function isReleaseCommand(command: string): boolean {
 function normalizeDefinitionInput(input: CommandDefinitionInput | undefined): CommandDefinitionInput | null {
   if (!input || typeof input !== 'object') return null;
   if (typeof input.name !== 'string' || typeof input.title !== 'string' || typeof input.command !== 'string') return null;
+  if (input.kind !== undefined && !isCommandKind(input.kind)) return null;
   if (input.shell !== undefined && !isCommandShell(input.shell)) return null;
   if (input.description !== undefined && typeof input.description !== 'string') return null;
   if (input.aliases !== undefined && (!Array.isArray(input.aliases) || !input.aliases.every((alias) => typeof alias === 'string'))) return null;
@@ -1293,6 +1296,7 @@ function normalizeDefinitionInput(input: CommandDefinitionInput | undefined): Co
     if (input.riskFlags?.[key] !== undefined && typeof input.riskFlags[key] !== 'boolean') return null;
   }
   return {
+    kind: input.kind ?? 'shell',
     name: input.name.trim(),
     aliases: (input.aliases ?? []).map((alias) => alias.trim()),
     title: input.title.trim(),
