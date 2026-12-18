@@ -1121,3 +1121,102 @@
     margin-inline-start: 0;
   }
 }
+
+/* 本地变更文件行：复选框、文件名与目录同行，悬停时显示文件操作按钮。 */
+.macos-ai-app.astra-shell .project-git-change-file-row {
+  gap: 6px;
+}
+.macos-ai-app.astra-shell .project-git-change-file-row > .project-git-change-file-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.macos-ai-app.astra-shell .project-git-change-file-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.macos-ai-app.astra-shell .project-git-change-file-label > strong {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.macos-ai-app.astra-shell .project-git-change-file-label > small {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--astra-product-muted);
+  font-size: 10.5px;
+}
+.macos-ai-app.astra-shell .project-git-change-file-row > .project-git-file-actions {
+  flex: 0 0 22px;
+  width: 22px;
+  min-width: 22px;
+  justify-content: center;
+  padding-inline: 0 !important;
+  color: var(--astra-product-muted);
+  opacity: 0;
+}
+.macos-ai-app.astra-shell .project-git-change-file-row:hover > .project-git-file-actions,
+.macos-ai-app.astra-shell .project-git-change-file-row:focus-within > .project-git-file-actions,
+.macos-ai-app.astra-shell .project-git-change-file-row.is-current > .project-git-file-actions {
+  opacity: 1;
+}
+.macos-ai-app.astra-shell .project-git-commit-push-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--astra-product-text);
+  white-space: nowrap;
+}
+.macos-ai-app.astra-shell .project-git-commit-push-option > input {
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+}
+.macos-ai-app.astra-shell .project-git-commit-push-option > code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--astra-product-muted);
+  font-size: 10.5px;
+}
+.macos-ai-app.astra-shell .project-git-commit-push-option > small {
+  color: var(--astra-product-muted);
+  font-size: 10.5px;
+}
+.macos-ai-app.astra-shell .project-git-conflict-files > header {
+  justify-content: space-between;
+}
+.macos-ai-app.astra-shell .project-git-conflict-files > header > strong {
+  flex: 1;
+}
+
+/* 左侧导航仓库区与分支区按 AstraGit 分层，当前分支由分支树自身高亮。 */
+.macos-ai-app.astra-shell .project-git-navigator .project-git-navigator-branch-actions {
+  padding: 0 8px 10px;
+}
+.macos-ai-app.astra-shell .project-git-navigator .git-navigation-repositories,
+.macos-ai-app.astra-shell .project-git-navigator .git-navigation-submodules {
+  padding-inline: 8px;
+}
+.macos-ai-app.astra-shell .project-git-navigator .project-git-navigation-heading {
+  margin: 10px 8px 4px;
+  padding: 8px 8px 4px;
+  border-top: 1px solid var(--astra-product-line);
+  color: var(--astra-product-muted);
+  font-size: 12px;
+  font-weight: 600;
+}

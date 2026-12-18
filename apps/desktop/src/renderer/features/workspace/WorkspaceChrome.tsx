@@ -844,6 +844,8 @@ export function SidebarNav(props: {
   createProjectBusy: boolean;
   onCreateProject: () => void;
   onCreateConversation: () => void;
+  /** 项目侧栏按用户发言关键词检索当前项目。 */
+  onOpenMessageSearch: () => void;
   onSelectConversation: (conversation: NativeConversationChoice) => void;
   /** 经过会话行时优先在后台准备其可读首屏。 */
   onPrepareConversation?: (conversationId: string) => void;
@@ -1256,7 +1258,14 @@ export function SidebarNav(props: {
             <span className="project-quick-action-label">{copy.newChat}</span>
           </Button>
         ) : null}
-        {scopeToCurrentProject ? <span className="project-sidebar-heading-actions">{conversationFilter}</span> : null}
+        {scopeToCurrentProject ? (
+          <span className="project-sidebar-heading-actions">
+            {conversationFilter}
+            <Button unstyled type="button" className="project-conversation-search-button" aria-label={copy.searchMyMessages} data-icon-tooltip={copy.searchMyMessages} aria-haspopup="dialog" onClick={props.onOpenMessageSearch}>
+              <WorkspaceIcon name="search" size={18} />
+            </Button>
+          </span>
+        ) : null}
       </nav>
       {scopeToCurrentProject ? (
         <div className="project-sidebar-list project-sidebar-conversations project-sidebar-conversations-flat" onScroll={handleSidebarScroll}>

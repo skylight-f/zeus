@@ -44,6 +44,8 @@ interface DiffRow {
   words?: () => DiffWordRanges;
   /** 折叠行只标识省略范围，不伪造源码行号。 */
   folded?: { key: string; count: number; unavailable?: boolean };
+  /** 每个 Git hunk 对应原始索引，供区块操作按钮定位。 */
+  hunk?: number;
 }
 /** 当前可见行号的 React 门户容器。 */
 interface GutterPortal {
@@ -95,6 +97,14 @@ export interface CodeDiffViewProps {
   renderLineNumber?: (line: number, side: 'left' | 'right') => ReactNode;
   /** React 继续管理评论编辑，不随代码行滚出而卸载。 */
   renderLineComments?: (line: number, side: 'left' | 'right') => ReactNode;
+  /** 片段单操作与放弃按钮由外层 Git 工作台提供，索引与原始补丁 hunk 一致。 */
+  hunkActions?: {
+    disabled?: boolean;
+    actionLabel: string;
+    onAction(hunkIndex: number): void;
+    discardLabel?: string;
+    onDiscard?(hunkIndex: number): void;
+  };
 }
 
 /** 差异全文存于编辑器文档，页面节点只覆盖可视区域。 */
@@ -149,8 +159,10 @@ const ReadonlyCodeDiffView = memo(function ReadonlyCodeDiffView(props: CodeDiffV
   const singleSide = props.singleSide ?? (props.file.changeType === 'added' ? 'right' : props.file.changeType === 'deleted' ? 'left' : undefined);
   /** 两侧均存在时才需要统一视图的双行号。 */
   const unified = Boolean((preview?.unified ?? localUnified) && !singleSide);
+  /** 片段操作需要原始区块头与独立按钮，其他入口继续隐藏片段头。 */
+  const showHunkHeaders = Boolean(props.hunkActions) && props.omitHunkHeaders !== true;
   /** 先生成准确的连续行，再按差异和评论保留上下文。 */
-  const allRows = useMemo(() => diffRows(file, !unified, true), [file, unified]);
+  const allRows = useMemo(() => diffRows(file, !unified, !showHunkHeaders), [file, unified, showHunkHeaders]);
   /** 恢复能力只对核对成功的当前工作区开放，统一视图也沿用右侧写入语义。 */
   const canRevert = Boolean(complete && preview?.onRevert && !singleSide);
   /** 三行上下文之外使用可展开分隔线，评论与定位目标始终可见。 */
@@ -249,6 +261,32 @@ const ReadonlyCodeDiffView = memo(function ReadonlyCodeDiffView(props: CodeDiffV
       gutterPortals.active = false;
     };
   }, [gutterPortals]);
+  /** 区块操作条挂在片段头下方，滚出区域后释放节点。 */
+  const [, setHunkRevision] = useState(0);
+  const hunkPortals = useMemo(
+    () => ({
+      entries: new Map<HTMLElement, { element: HTMLElement; row: number; hunk: number; side: 'left' | 'right' }>(),
+      queued: false,
+      active: true,
+      notify() {
+        if (this.queued) return;
+        this.queued = true;
+        queueMicrotask(() => {
+          this.queued = false;
+          if (this.active) setHunkRevision((revision) => revision + 1);
+        });
+      },
+    }),
+    [],
+  );
+  useEffect(() => {
+    hunkPortals.active = true;
+    return () => {
+      hunkPortals.active = false;
+    };
+  }, [hunkPortals]);
+  const hasHunkActions = Boolean(props.hunkActions);
+  const hunkRows = useMemo(() => (hasHunkActions ? rows.flatMap((row, index) => (row.kind === 'header' && row.hunk !== undefined ? [[index, row.hunk] as const] : [])) : []), [rows, hasHunkActions]);
   /** 相同评论行继续使用已有节点，避免取消正在输入的草稿。 */
   const pairCache = useRef(new Map<string, AnnotationPair>());
   /** 区块只按实际评论行构建，不再为每一行筛选所有评论。 */
@@ -325,6 +363,18 @@ const ReadonlyCodeDiffView = memo(function ReadonlyCodeDiffView(props: CodeDiffV
           true,
         ),
       ),
+      EditorView.decorations.of(
+        Decoration.set(
+          hunkRows.map(([row, hunk]) =>
+            Decoration.widget({
+              widget: new DiffHunkActionWidget(row, hunk, side, hunkPortals),
+              block: true,
+              side: 1,
+            }).range(documents[side].line(row + 1).to),
+          ),
+          true,
+        ),
+      ),
       EditorView.clipboardOutputFilter.of((text, state) => {
         if (state.selection.ranges.every((range) => range.empty)) return text;
         // 复制按原始行过滤补位与片段头，保留真实空行和首尾选择范围。
@@ -346,7 +396,7 @@ const ReadonlyCodeDiffView = memo(function ReadonlyCodeDiffView(props: CodeDiffV
       }),
     ];
     return { left: make('left'), right: make('right') };
-  }, [rows, pairs, documents, unified, singleSide, gutterPortals, alignment, preview?.zh, canRevert]);
+  }, [rows, pairs, documents, unified, singleSide, gutterPortals, alignment, preview?.zh, canRevert, hunkRows, hunkPortals]);
 
   useEffect(() => {
     /** 评论折行、编辑和左右宽度变化时同步区块高度。 */
@@ -578,6 +628,29 @@ const ReadonlyCodeDiffView = memo(function ReadonlyCodeDiffView(props: CodeDiffV
             `${portal.side}:${portal.row}`,
           );
         })}
+        {[...hunkPortals.entries.values()].map((portal) => {
+          const actions = props.hunkActions;
+          if (!actions) return null;
+          const interactive = unified || portal.side === 'right';
+          return createPortal(
+            <div className={`code-diff-hunk-actions${interactive ? '' : ' is-spacer'}`} aria-hidden={interactive ? undefined : true}>
+              {interactive ? (
+                <>
+                  {actions.onDiscard && actions.discardLabel ? (
+                    <Button unstyled type="button" className="is-danger" disabled={actions.disabled} onClick={() => actions.onDiscard?.(portal.hunk)}>
+                      {actions.discardLabel}
+                    </Button>
+                  ) : null}
+                  <Button unstyled type="button" disabled={actions.disabled} onClick={() => actions.onAction(portal.hunk)}>
+                    {actions.actionLabel}
+                  </Button>
+                </>
+              ) : null}
+            </div>,
+            portal.element,
+            `${portal.side}:hunk:${portal.hunk}`,
+          );
+        })}
         {pairs.flatMap((pair) =>
           (['left', 'right'] as const).map((side) => {
             const number = rows[pair.row]?.[side === 'left' ? 'leftNumber' : 'rightNumber'];
@@ -588,6 +661,42 @@ const ReadonlyCodeDiffView = memo(function ReadonlyCodeDiffView(props: CodeDiffV
     </div>
   );
 });
+
+/** 区块操作条只注册真实挂载的片段头，滚动时随可视区域更新。 */
+class DiffHunkActionWidget extends WidgetType {
+  constructor(
+    private readonly row: number,
+    private readonly hunk: number,
+    private readonly side: 'left' | 'right',
+    private readonly registry: {
+      entries: Map<HTMLElement, { element: HTMLElement; row: number; hunk: number; side: 'left' | 'right' }>;
+      notify(): void;
+    },
+  ) {
+    super();
+  }
+  eq(other: DiffHunkActionWidget): boolean {
+    return this.row === other.row && this.hunk === other.hunk && this.side === other.side && this.registry === other.registry;
+  }
+  get estimatedHeight(): number {
+    return 30;
+  }
+  /** 按钮交互由 React 处理，编辑器不把它当作正文选择。 */
+  ignoreEvent(): boolean {
+    return true;
+  }
+  toDOM(): HTMLElement {
+    const element = document.createElement('div');
+    element.className = 'code-diff-hunk-action-slot';
+    this.registry.entries.set(element, { element, row: this.row, hunk: this.hunk, side: this.side });
+    this.registry.notify();
+    return element;
+  }
+  destroy(dom: Node): void {
+    this.registry.entries.delete(dom as HTMLElement);
+    this.registry.notify();
+  }
+}
 
 /** 可见行号借助门户保留原有 React 按钮及事件。 */
 class DiffGutterMarker extends GutterMarker {
@@ -667,7 +776,7 @@ function diffRows(file: TaskGitFileDiff, align: boolean, omitHunkHeaders: boolea
     /** 只展示两侧都确认省略的行数。 */
     const gap = Math.max(0, Math.min(oldGap, newGap));
     if (gap) rows.push({ left: '…', right: '…', leftNumber: null, rightNumber: null, kind: 'fold', folded: { key: `snapshot:${hunk.oldStart}:${hunk.newStart}`, count: gap, unavailable: true } });
-    if (!omitHunkHeaders) rows.push({ left: hunk.header, right: hunk.header, leftNumber: null, rightNumber: null, kind: 'header' });
+    if (!omitHunkHeaders) rows.push({ left: hunk.header, right: hunk.header, leftNumber: null, rightNumber: null, kind: 'header', hunk: hunkIndex });
     /** 两端游标随正文单次推进，避免大量小区块重复扫描前文。 */
     let oldCursor = hunk.oldStart + (hunk.oldLines === 0 ? 0 : -1);
     let newCursor = hunk.newStart + (hunk.newLines === 0 ? 0 : -1);

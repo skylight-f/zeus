@@ -71,6 +71,8 @@ export interface ConversationApiClient {
   loadProjectConversationChoiceGroups: (projectId: string) => Promise<NativeProjectConversationChoiceGroupsSnapshot>;
   /** 搜索持久正文，只返回会话身份；较大历史明确告知回退。 */
   searchConversationContent: (projectId: string, query: string, options?: { signal?: AbortSignal }) => Promise<{ conversationIds: string[]; skipped: boolean }>;
+  /** 只按用户发言检索，返回命中会话及关键词周围摘录。 */
+  searchUserMessages: (projectId: string, query: string, options?: { signal?: AbortSignal }) => Promise<{ matches: Array<{ conversationId: string; preview: string }>; skipped: boolean }>;
   startProjectConversation: (projectId: string, input: StartProjectConversationRequest) => Promise<NativeConversationStartDispatchResult>;
   loadTaskConversationChoices: (taskId: string) => Promise<NativeConversationChoicesSnapshot>;
   loadCodexConversationCapabilities: (projectId: string) => Promise<CodexConversationCapabilities>;
@@ -193,6 +195,7 @@ export function createConversationApiClient(transport: LocalApiTransport): Conve
     loadProjectConversationChoices: (projectId) => transport.request(`/api/projects/${encodeURIComponent(projectId)}/conversation-choices`),
     loadProjectConversationChoiceGroups: (projectId) => transport.request(`/api/projects/${encodeURIComponent(projectId)}/conversation-choice-groups`),
     searchConversationContent: (projectId, query, options) => transport.request(`/api/projects/${encodeURIComponent(projectId)}/conversation-content-search?${new URLSearchParams({ query })}`, { signal: options?.signal }),
+    searchUserMessages: (projectId, query, options) => transport.request(`/api/projects/${encodeURIComponent(projectId)}/user-message-search?${new URLSearchParams({ query })}`, { signal: options?.signal }),
     startProjectConversation: async (projectId, input) => {
       const { idempotencyKey, ...body } = input;
       const commandBody = await buildConversationStartCommandRequest({

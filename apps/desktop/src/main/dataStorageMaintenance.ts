@@ -351,35 +351,10 @@ export function planDataStorageCleanup(layout: AstraDataLayout, currentVersion?:
   };
 }
 
-function removeCleanupCandidates(layout: AstraDataLayout, candidates: readonly CleanupCandidate[]): Promise<CleanupResult> {
-  const completedAt = new Date().toISOString();
-  const auditDirectory = join(layout.backupsDirectory, 'data-cleanup', completedAt.replaceAll(':', '-'));
+function removeCleanupCandidates(layout: AstraDataLayout, candidates: readonly CleanupCandidate[], trigger: CleanupTrigger = 'manual'): Promise<CleanupResult> {
   return withMaintenanceLease(layout.root, async () => {
     assertCandidatesNotOpen(candidates);
-    for (const candidate of candidates) assertInsideRoot(layout.root, candidate.path);
-    mkdirSync(auditDirectory, { recursive: true, mode: 0o700 });
-    let freedBytes = 0;
-    let removed = 0;
-    const failures: CleanupFailure[] = [];
-    for (const candidate of candidates) {
-      const staged = join(auditDirectory, candidate.kind, basename(candidate.path));
-      try {
-        mkdirSync(dirname(staged), { recursive: true, mode: 0o700 });
-        renameSync(candidate.path, staged);
-        rmSync(staged, { recursive: true, force: true });
-        freedBytes += candidate.bytes;
-        removed += 1;
-      } catch (error) {
-        failures.push({ path: candidate.path, message: error instanceof Error ? error.message : String(error) });
-      }
-    }
-    clearDataStorageAnalysisCache(layout.root);
-    const auditPath = join(auditDirectory, 'cleanup-audit.json');
-    writeFileSync(
-      auditPath,
-      `${JSON.stringify({ format: cleanupPolicyVersion, completedAt, root: layout.root, freedBytes, removed, failures, candidates: candidates.map((candidate) => ({ path: candidate.path, kind: candidate.kind, bytes: candidate.bytes, files: candidate.files })) }, null, 2)}\n`,
-      { mode: 0o600 },
-    );
+    const { freedBytes, removed, failures, auditPath, completedAt } = stageAndRemoveCandidates(layout, candidates, trigger);
     return { freedBytes, removed, failures, auditPath, completedAt };
   });
 }
@@ -388,7 +363,7 @@ function removeCleanupCandidates(layout: AstraDataLayout, candidates: readonly C
 export async function cleanupObsoleteUpdateDownloads(layout: AstraDataLayout, currentVersion: string): Promise<CleanupResult | null> {
   const { candidates } = partitionUpdateDownloads(layout, updateDownloadEntries(layout), currentVersion);
   if (candidates.length === 0) return null;
-  return removeCleanupCandidates(layout, candidates);
+  return removeCleanupCandidates(layout, candidates, 'startup');
 }
 
 /** 同一数据根一次只允许一个清理任务。 */
@@ -422,10 +397,9 @@ function withMaintenanceLease<T>(root: string, operation: () => Promise<T>): Pro
   })();
 }
 
-/** macOS 用系统打开文件表证明候选未被其他进程占用；其他平台保守拒绝。 */
+/** macOS 用系统打开文件表证明候选未被占用；其他平台以 rename 失败作为占用栅栏。 */
 function assertCandidatesNotOpen(candidates: readonly CleanupCandidate[]): void {
-  if (candidates.length === 0) return;
-  if (process.platform !== 'darwin') throw new Error('当前平台无法证明维护候选未被占用，已保留数据。');
+  if (candidates.length === 0 || process.platform !== 'darwin') return;
   const result = spawnSync('/usr/sbin/lsof', ['-nP', '-F', 'pn'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (result.error || result.status !== 0 || result.stderr?.trim()) throw new Error(`无法检查候选占用情况：${result.error?.message ?? result.stderr?.trim() ?? `exit=${result.status}`}`);
   let pid = 0;
@@ -440,7 +414,48 @@ function assertCandidatesNotOpen(candidates: readonly CleanupCandidate[]): void 
   }
 }
 
-/** 逐项先改名到隔离目录再删除，失败项保留在隔离目录以便回滚。 */
+type CleanupTrigger = 'manual' | 'startup';
+
+interface StagedCleanupResult {
+  freedBytes: number;
+  removed: number;
+  failures: CleanupFailure[];
+  auditPath: string;
+  completedAt: string;
+}
+
+/** 逐项先改名到隔离目录再删除，失败项保留在隔离目录以便回滚；审计记录触发来源。 */
+function stageAndRemoveCandidates(layout: AstraDataLayout, candidates: readonly CleanupCandidate[], trigger: CleanupTrigger): StagedCleanupResult {
+  for (const candidate of candidates) assertInsideRoot(layout.root, candidate.path);
+  const completedAt = new Date().toISOString();
+  const auditDirectory = join(layout.backupsDirectory, 'data-cleanup', `${completedAt.replaceAll(':', '-')}-${trigger}`);
+  mkdirSync(auditDirectory, { recursive: true, mode: 0o700 });
+  let freedBytes = 0;
+  let removed = 0;
+  const failures: CleanupFailure[] = [];
+  for (const candidate of candidates) {
+    const staged = join(auditDirectory, candidate.kind, basename(candidate.path));
+    try {
+      mkdirSync(dirname(staged), { recursive: true, mode: 0o700 });
+      renameSync(candidate.path, staged);
+      rmSync(staged, { recursive: true, force: true });
+      freedBytes += candidate.bytes;
+      removed += 1;
+    } catch (error) {
+      failures.push({ path: candidate.path, message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  clearDataStorageAnalysisCache(layout.root);
+  const auditPath = join(auditDirectory, 'cleanup-audit.json');
+  writeFileSync(
+    auditPath,
+    `${JSON.stringify({ format: cleanupPolicyVersion, trigger, completedAt, root: layout.root, freedBytes, removed, failures, candidates: candidates.map((candidate) => ({ path: candidate.path, kind: candidate.kind, bytes: candidate.bytes, files: candidate.files })) }, null, 2)}\n`,
+    { mode: 0o600 },
+  );
+  return { freedBytes, removed, failures, auditPath, completedAt };
+}
+
+/** 用户确认后的手动清理：令牌与候选校验通过后复用隔离删除流程。 */
 export async function applyDataStorageCleanup(layout: AstraDataLayout, token: string, expected?: readonly string[], currentVersion?: string): Promise<CleanupResult> {
   requireDirectory(layout.root);
   const plan = planDataStorageCleanup(layout, currentVersion);
@@ -449,7 +464,29 @@ export async function applyDataStorageCleanup(layout: AstraDataLayout, token: st
   const requested = expected ? new Set(expected) : null;
   const candidates = requested ? plan.candidates.filter((candidate) => requested.has(candidate.path)) : plan.candidates;
   if (!candidates.length) throw new Error('清理目标不在当前候选中，请重新分析。');
-  return removeCleanupCandidates(layout, candidates);
+  return removeCleanupCandidates(layout, candidates, 'manual');
+}
+
+export interface UpdateDownloadPruneResult {
+  freedBytes: number;
+  removed: number;
+  failures: CleanupFailure[];
+  auditPath: string;
+  trigger: 'startup';
+}
+
+/**
+ * 启动阶段自动回收历史更新包：仅保留最近一个版本目录，同步且尽力而为。
+ * 维护租约存在（手动清理或外部维护进行中，或崩溃遗留）时本轮跳过，不自动删除遗留锁。
+ */
+export function pruneStaleUpdateDownloads(layout: AstraDataLayout): UpdateDownloadPruneResult | null {
+  requireDirectory(layout.root);
+  if (existsSync(join(layout.runtimeDirectory, 'generated-data-maintenance.lock'))) return null;
+  const candidates = partitionUpdateDownloads(layout, updateDownloadEntries(layout)).candidates;
+  if (candidates.length === 0) return null;
+  assertCandidatesNotOpen(candidates);
+  const { freedBytes, removed, failures, auditPath } = stageAndRemoveCandidates(layout, candidates, 'startup');
+  return { freedBytes, removed, failures, auditPath, trigger: 'startup' };
 }
 
 const compactionMarkerName = 'database-compaction-requested.json';

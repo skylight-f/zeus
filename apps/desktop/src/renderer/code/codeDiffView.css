@@ -385,3 +385,52 @@
   position: relative;
   z-index: 2;
 }
+
+/* 每个差异区块顶部提供独立操作条，左右两栏保持相同高度以维持行对齐。 */
+.code-diff-hunk-action-slot {
+  display: block;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  line-height: 30px;
+  user-select: none;
+}
+.code-diff-hunk-actions {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  height: 30px;
+  padding: 2px 10px;
+  border-block: 1px solid var(--astra-product-line);
+  background: color-mix(in oklch, var(--astra-product-panel) 88%, var(--astra-product-muted) 12%);
+  font-size: 11px;
+}
+.code-diff-hunk-actions.is-spacer {
+  visibility: hidden;
+}
+.code-diff-hunk-actions button {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  min-height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--astra-product-line);
+  border-radius: 4px;
+  background: var(--astra-product-panel);
+  color: var(--astra-product-text);
+  font: inherit;
+  line-height: 20px;
+  cursor: pointer;
+}
+.code-diff-hunk-actions button:hover:not(:disabled) {
+  background: var(--astra-interaction-hover);
+}
+.code-diff-hunk-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.code-diff-hunk-actions button.is-danger {
+  color: var(--astra-control-danger-text, #a52c2c);
+}

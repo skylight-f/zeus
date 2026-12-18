@@ -26,6 +26,7 @@ import { FormDialog } from '../../ui/FormDialog.js';
 import { PopoverSurface } from '../../ui/MotionPresence.js';
 import type { TaskRecord } from '../tasks/taskContracts.js';
 import type { PersonalScheduleApiClient } from './personalScheduleApiClient.js';
+import { queryChineseHoliday } from './chineseHolidays.js';
 import './personalSchedule.css';
 
 type ScheduleView = 'board' | 'calendar';
@@ -485,14 +486,20 @@ export function PersonalScheduleWorkspace(props: {
                 const next = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
                 const key = dayKey(date);
                 const dayEvents = eventsInRange(visibleEvents, date, next);
-                const lunarLabel = zh ? lunarDayLabel(date) : undefined;
+                const mark = zh ? queryChineseHoliday(date) : undefined;
+                const holiday = mark && mark.kind !== 'none' ? mark : undefined;
+                const secondaryText = holiday ? holiday.text : zh ? lunarDayLabel(date) : undefined;
                 return (
                   <div key={key} className="personal-schedule-day" data-outside={date.getMonth() !== month.getMonth() || undefined} data-past={key < todayKey || undefined}>
                     <div className="personal-schedule-day-label">
                       <time dateTime={key} aria-current={key === todayKey ? 'date' : undefined}>
                         {date.getDate()}
                       </time>
-                      {lunarLabel ? <span>{lunarLabel}</span> : null}
+                      {secondaryText ? (
+                        <span data-holiday-kind={holiday?.kind} title={holiday?.kind === 'rest' ? '法定放假' : holiday?.kind === 'work' ? '调休上班' : undefined}>
+                          {secondaryText}
+                        </span>
+                      ) : null}
                     </div>
                     {scheduledPlans
                       .filter(({ schedule }) => schedule.startDate <= key && key <= schedule.endDate)

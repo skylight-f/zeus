@@ -21102,7 +21102,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .native-switch-input {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.macos-ai-app.astra-shell .project-first-sidebar :where(.project-conversation-filter-button, .project-add-button) {
+.macos-ai-app.astra-shell .project-first-sidebar :where(.project-conversation-filter-button, .project-conversation-search-button, .project-add-button) {
   align-items: center;
   appearance: none;
   background: transparent;
@@ -21120,20 +21120,20 @@ html[data-astra-theme='dark'] body > .macos-ai-app .native-switch-input {
     color 120ms var(--astra-motion-ease-out);
 }
 
-.macos-ai-app.astra-shell .project-first-sidebar :where(.project-conversation-filter-button, .project-add-button) svg {
+.macos-ai-app.astra-shell .project-first-sidebar :where(.project-conversation-filter-button, .project-conversation-search-button, .project-add-button) svg {
   block-size: 18px;
   display: block;
   flex: none;
   inline-size: 18px;
 }
 
-.macos-ai-app.astra-shell .project-first-sidebar :where(.project-conversation-filter-button, .project-add-button):hover:not(:disabled):not([aria-disabled='true']) {
+.macos-ai-app.astra-shell .project-first-sidebar :where(.project-conversation-filter-button, .project-conversation-search-button, .project-add-button):hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--astra-native-row-hover);
   color: var(--astra-product-text);
 }
 
 /* 侧栏图标按钮共用焦点轮廓。 */
-.macos-ai-app.astra-shell .project-first-sidebar :where(.project-conversation-filter-button, .project-add-button, .session-conversation-row-action):focus-visible {
+.macos-ai-app.astra-shell .project-first-sidebar :where(.project-conversation-filter-button, .project-conversation-search-button, .project-add-button, .session-conversation-row-action):focus-visible {
   box-shadow: var(--astra-control-focus);
   outline: 0;
 }
@@ -29302,7 +29302,8 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   .macos-ai-app.astra-shell .project-first-sidebar .project-context-actions[data-compact-conversations] .project-quick-action-icon {
     color: var(--astra-brand-text);
   }
-  .macos-ai-app.astra-shell .project-first-sidebar .project-context-actions[data-compact-conversations] .project-conversation-filter-button {
+  .macos-ai-app.astra-shell .project-first-sidebar .project-context-actions[data-compact-conversations] .project-conversation-filter-button,
+  .macos-ai-app.astra-shell .project-first-sidebar .project-context-actions[data-compact-conversations] .project-conversation-search-button {
     block-size: 32px;
     inline-size: 32px;
   }

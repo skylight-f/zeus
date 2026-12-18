@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createLegacyFlatAstraDataLayout, createAstraDataLayout, type AstraDataLayout } from '@astra/local-server/astra-data-layout';
 import { prepareAstraDataRootIdentity, withAstraDataRootPreparationLock, type ExpectedAstraDataRootIdentity, type AstraDataRootIdentityMarker } from './dataRootIdentity.js';
 import { canonicalizeAstraDataRootPath } from './astraDataRootPath.js';
-import { runPendingDatabaseCompaction } from './dataStorageMaintenance.js';
+import { pruneStaleUpdateDownloads, runPendingDatabaseCompaction } from './dataStorageMaintenance.js';
 
 export type AstraDataPreparationStatus = 'initialized' | 'already-layered' | 'migrated' | 'legacy-host-active';
 
@@ -154,6 +154,8 @@ function prepareAstraDataRootWithoutLock(root: string, legacyRoots: readonly str
 
   if (hasLayeredDatabase) {
     ensureLayeredDirectories(layered);
+    // 先回收历史更新包，再执行带可用空间门禁的数据库整理。
+    pruneUpdateDownloadsBestEffort(layered);
     // 数据库整理只在 Core 打开数据库之前执行；失败由模块内部写入状态文件，不阻断启动。
     try {
       runPendingDatabaseCompaction(layered);
@@ -174,7 +176,10 @@ function prepareAstraDataRootWithoutLock(root: string, legacyRoots: readonly str
     return { status: 'legacy-host-active', layout: flat, rootIdentity, migrationManifestPath: null };
   }
 
-  return migrateFlatRoot({ flat, layered, legacyRoots, rootIdentity });
+  const migrated = migrateFlatRoot({ flat, layered, legacyRoots, rootIdentity });
+  // 迁移会把旧平铺根里的更新包一并搬入分层根，搬迁后立即回收历史版本。
+  pruneUpdateDownloadsBestEffort(migrated.layout);
+  return migrated;
 }
 
 export function readLatestAstraDataMigrationManifest(rootPath: string): MigrationManifest | null {
@@ -330,6 +335,15 @@ function migrateFlatRoot(input: { flat: AstraDataLayout; layered: AstraDataLayou
   } catch (error) {
     restoreMigration(databaseBackupPath, flat, layered, moves);
     throw error;
+  }
+}
+
+/** 自动清理历史更新包只记录警告，绝不阻断数据根准备或应用启动。 */
+function pruneUpdateDownloadsBestEffort(layout: AstraDataLayout): void {
+  try {
+    pruneStaleUpdateDownloads(layout);
+  } catch (error) {
+    console.warn('Astra 历史更新包自动清理未执行。', error);
   }
 }
 

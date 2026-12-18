@@ -96,6 +96,8 @@ export const languageCopy = {
       quickActionsLabel: '快捷入口',
       newChat: '新对话',
       search: '搜索',
+      /** 侧栏按用户发言关键词检索当前项目的独立入口。 */
+      searchMyMessages: '搜索我的消息',
       skills: '扩展管理',
       projects: '项目',
       /** 侧栏中未归入用户项目的会话分组。 */
@@ -1297,6 +1299,8 @@ export const languageCopy = {
       quickActionsLabel: 'Quick actions',
       newChat: 'New chat',
       search: 'Search',
+      /** Search the current project by keywords in messages the user sent. */
+      searchMyMessages: 'Search my messages',
       skills: 'Extension management',
       projects: 'Projects',
       /** 英文沿用项目选择器中的无项目分组名称。 */

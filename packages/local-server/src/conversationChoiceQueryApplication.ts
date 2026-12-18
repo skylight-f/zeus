@@ -59,7 +59,7 @@ export interface NativeConversationChoiceProjectionContext extends ConversationA
 
 interface ConversationChoiceQueryPorts {
   /** 正文和异步问题状态复用持久历史 Repository，目录层只读取投影。 */
-  snapshots: Pick<ConversationSnapshotV2Repository, 'searchContent' | 'pendingAsyncQuestionConversationIds'>;
+  snapshots: Pick<ConversationSnapshotV2Repository, 'searchContent' | 'searchUserMessages' | 'pendingAsyncQuestionConversationIds'>;
   projects: Pick<ProjectRepository, 'list' | 'listArchived' | 'getById'>;
   tasks: Pick<TaskRepository, 'getById' | 'listByProject' | 'summariesByIds'>;
   conversations: Pick<
@@ -308,12 +308,20 @@ export class ConversationChoiceQueryApplication {
 
   /** 正文搜索沿用目录的可见性与归档边界，不暴露内部协作会话。 */
   searchContent(projectId: string, query: string): { conversationIds: string[]; skipped: boolean } {
-    /** 所有命中身份都来自当前项目可见且未归档的会话。 */
-    const ids = this.ports.conversations
+    return this.ports.snapshots.searchContent(this.searchableConversationIds(projectId), query);
+  }
+
+  /** 只按用户发言检索当前项目，结果含命中会话与关键词周围摘录。 */
+  searchUserMessages(projectId: string, query: string): { matches: Array<{ conversationId: string; preview: string }>; skipped: boolean } {
+    return this.ports.snapshots.searchUserMessages(this.searchableConversationIds(projectId), query);
+  }
+
+  /** 两类正文搜索共用目录的可见性与归档边界，不暴露内部协作会话。 */
+  private searchableConversationIds(projectId: string): string[] {
+    return this.ports.conversations
       .listRecordsByProject(projectId)
       .filter((conversation) => (conversation.workItemId === null ? this.isVisibleProjectConversation(conversation) : this.isMeaningfulTaskHistoryItem(conversation)))
       .map((conversation) => conversation.id);
-    return this.ports.snapshots.searchContent(ids, query);
   }
 
   /** 有批量目录时优先用已读取的最早提交，单条入口仍走原仓储查询。 */

@@ -45,6 +45,7 @@ import type { ProjectRecord } from '../../apiClient.js';
 import { openThirdPartyTaskExternalInMain } from '../../appShellBridge.js';
 import { AutomaticUpdateDialog } from '../release/AutomaticUpdateDialog.js';
 import { conversationDisplayTitle } from '../../session/conversationDisplayTitle.js';
+import { ProjectMessageSearchDialog } from '../../session/ProjectMessageSearchDialog.js';
 import { resolveConversationTreeRuntimeState } from '../../session/ProjectConversationTree.js';
 import { NotificationCenter } from '../notifications/NotificationCenter.js';
 import { useNotifications } from '../notifications/useNotifications.js';
@@ -873,6 +874,8 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     }
     void checkReleaseUpdate();
   }
+  /** 侧栏按用户发言关键词检索当前项目，与右上角全局搜索相互独立。 */
+  const [messageSearchOpen, setMessageSearchOpen] = useState(false);
   /** 所有项目源码搜索结果共用文件导航与未保存保护。 */
   function openSourceMatch(project: ProjectRecord, match: ProjectSourceContentMatch): void {
     if (activeSourceTarget?.project.id === project.id) {
@@ -1107,6 +1110,15 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
         onOpenTask={openSearchedTask}
         onOpenConversation={(conversation) => selectNativeConversation(conversation)}
         onOpenSourceMatch={openSourceMatch}
+      />
+      <ProjectMessageSearchDialog
+        open={messageSearchOpen}
+        project={selectedProject ?? null}
+        conversationGroups={nativeConversationGroups}
+        searchUserMessages={props.nativeConversationClient?.conversations.searchUserMessages}
+        language={appShellSettings.appLanguage}
+        onClose={() => setMessageSearchOpen(false)}
+        onOpenConversation={(conversation) => selectNativeConversation(conversation)}
       />
       <MotionPresence>
         {automaticUpdateDialogOpen && automaticUpdateIndicator && automaticUpdateIndicator.phase !== 'idle' ? (
@@ -1423,6 +1435,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           createProjectBusy={creatingProjectBusy}
           onCreateProject={openProjectCreateDialog}
           onCreateConversation={() => prepareNewConversationDraft()}
+          onOpenMessageSearch={() => setMessageSearchOpen(true)}
           onSelectConversation={(conversation) => selectNativeConversation(conversation)}
           onPrepareConversation={state.prioritizeConversation}
           onBatchConversations={props.nativeConversationClient ? changeConversations : undefined}

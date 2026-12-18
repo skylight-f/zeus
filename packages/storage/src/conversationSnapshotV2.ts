@@ -921,6 +921,45 @@ export class ConversationSnapshotV2Repository {
     return { conversationIds: matches.map((row) => row.conversation_id), skipped: false };
   }
 
+  /** 只检索用户发言正文，返回命中会话与关键词周围摘录；大历史沿用字节上限回退。 */
+  searchUserMessages(conversationIds: readonly string[], query: string): { matches: Array<{ conversationId: string; preview: string }>; skipped: boolean } {
+    /** 搜索范围与正文搜索一致，由上游目录限定可见且未归档的会话。 */
+    const scope = JSON.stringify(conversationIds);
+    /** 字面子串匹配，不把查询词当作 SQL 通配符。 */
+    const needle = query.trim().toLowerCase();
+    if (!needle || conversationIds.length === 0) return { matches: [], skipped: false };
+    /** 仅统计用户发言体积，避免助手正文过大阻断用户消息检索。 */
+    const byteLimit = 32 * 1024 * 1024;
+    const size = this.db.get<{ bytes: number }>(
+      `WITH scope AS (SELECT value AS id FROM json_each(?))
+       SELECT COALESCE((SELECT SUM(octet_length(content_json)) FROM conversation_model_history WHERE conversation_id IN (SELECT id FROM scope) AND role = 'user'), 0)
+            + COALESCE((SELECT SUM(octet_length(content)) FROM conversation_messages WHERE conversation_id IN (SELECT id FROM scope) AND role = 'user'), 0) AS bytes`,
+      [scope],
+    );
+    if ((size?.bytes ?? 0) > byteLimit) return { matches: [], skipped: true };
+    /** 摘录在数据库内按命中位置裁剪，完整正文不进入响应；每会话只保留一条代表命中。 */
+    const rows = this.db.select<{ conversation_id: string; preview: string }>(
+      `WITH scope AS (SELECT value AS id FROM json_each(?)),
+            user_text AS (
+              SELECT conversation_id,
+                     CASE WHEN json_valid(content_json) THEN COALESCE(json_extract(content_json, '$.text'), content_json) ELSE content_json END AS text_value
+                FROM conversation_model_history
+               WHERE conversation_id IN (SELECT id FROM scope) AND role = 'user'
+               UNION ALL
+              SELECT conversation_id, content AS text_value
+                FROM conversation_messages
+               WHERE conversation_id IN (SELECT id FROM scope) AND role = 'user'
+            )
+       SELECT conversation_id, substr(text_value, MAX(1, instr(lower(text_value), ?) - 40), 160) AS preview
+         FROM user_text
+        WHERE instr(lower(text_value), ?) > 0
+        GROUP BY conversation_id
+        LIMIT 500`,
+      [scope, needle, needle],
+    );
+    return { matches: rows.map((row) => ({ conversationId: row.conversation_id, preview: row.preview })), skipped: false };
+  }
+
   /** 只从当前运行分段的命令事实读取目录，不解析命令文本、模型回复或其他会话。 */
   readRecentCommandCwd(conversationIdValue: string): string | null {
     /** 限定会话身份，查询仅返回单个短路径，不读取完整工具输出。 */

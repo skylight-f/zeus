@@ -33,6 +33,7 @@ import {
   RemoteBranchCheckoutDialog,
   CheckoutRevisionDialog,
   BranchDirectoryTree,
+  BranchSwitcher,
   StashDialog,
   PullDialog,
   defaultPushTarget,
@@ -61,6 +62,7 @@ import { CircleNotchIcon as CircleNotch } from '@phosphor-icons/react/dist/csr/C
 import { ClockCounterClockwiseIcon as ClockCounterClockwise } from '@phosphor-icons/react/dist/csr/ClockCounterClockwise';
 import { CopyIcon as Copy } from '@phosphor-icons/react/dist/csr/Copy';
 import { EyeIcon as Eye } from '@phosphor-icons/react/dist/csr/Eye';
+import { FolderIcon as Folder } from '@phosphor-icons/react/dist/csr/Folder';
 import { GitBranchIcon as GitBranch } from '@phosphor-icons/react/dist/csr/GitBranch';
 import { MagnifyingGlassIcon as MagnifyingGlass } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
 import { PencilSimpleIcon as PencilSimple } from '@phosphor-icons/react/dist/csr/PencilSimple';
@@ -77,14 +79,20 @@ import { GitTlButton } from './gitTlControls.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
 import { formatVisibleApplicationError, reportApplicationError, VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { SideBySideDiff } from './ProjectGitDiffViewer.js';
+import { LocalChangesSurface, type ChangeStage, type LocalChangeMenuTarget } from './LocalChangesSurface.js';
+import { useGitCommitDrafts } from './useGitCommitDrafts.js';
+import { loadGitCommitModelOptions, readGitCommitGenerationSettings, saveGitCommitGenerationSettings } from './gitCommitModels.js';
+import type { GitCommitModelOption } from '../features/git/gitApiClient.js';
 
 /** Git 工作区保留浏览页面，代码交付通过共用弹窗打开。 */
 type GitTab = 'local' | 'shelf' | 'stash' | 'log' | 'console' | 'update';
-type ChangeStage = 'staged' | 'unstaged';
 interface GitContextTarget {
-  kind: 'local' | 'remote' | 'tag' | 'commit' | 'stash' | 'repository';
+  kind: 'file' | 'directory' | 'stage' | 'local' | 'remote' | 'tag' | 'commit' | 'stash' | 'repository';
   repositoryId: string;
   ref: string;
+  stage?: ChangeStage;
+  /** 多选文件和目录右键菜单统一作用于同一组路径。 */
+  paths?: string[];
 }
 
 /** Compare 优先在自己的差集里定位相关提交。 */
@@ -202,6 +210,20 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
   const [commitDetail, setCommitDetail] = useState<ProjectGitCommitDetail | null>(null);
   const [commitLoading, setCommitLoading] = useState(false);
   const [selectedFilePath, setSelectedFilePath] = useState('');
+  const [selectedFileStage, setSelectedFileStage] = useState<ChangeStage>('unstaged');
+  const [subtree, setSubtree] = useState<{ repositoryId: string; path: string } | null>(null);
+  const [fileQuery, setFileQuery] = useState('');
+  const [commitRequest, setCommitRequest] = useState(0);
+  const [commitDrafts, setCommitDrafts] = useGitCommitDrafts(props.project.id);
+  const [commitModels, setCommitModels] = useState<GitCommitModelOption[]>([]);
+  const [commitModelRef, setCommitModelRef] = useState('');
+  const [commitModelsLoading, setCommitModelsLoading] = useState(false);
+  const [commitModelsError, setCommitModelsError] = useState('');
+  const [commitModelsRefresh, setCommitModelsRefresh] = useState(0);
+  const [generatingCommitFor, setGeneratingCommitFor] = useState<string | null>(null);
+  const generatingCommitRef = useRef(false);
+  const commitGenerationController = useRef<AbortController | null>(null);
+  const [commitGenerationFeedback, setCommitGenerationFeedback] = useState<Record<string, string>>({});
   const [searchQuery, setSearchQuery] = useState(() => projectGitViewPreferences.get(props.project.id)?.searchQuery ?? '');
   /** 分支筛选独立于提交历史搜索。 */
   const [branchQuery, setBranchQuery] = useState('');
@@ -259,6 +281,58 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
   useEffect(() => {
     projectGitViewPreferences.set(props.project.id, { repositoryId: selectedRepositoryId, searchQuery, console: consoleView });
   }, [props.project.id, selectedRepositoryId, searchQuery, consoleView]);
+  /** 本地变更页使用模型目录生成说明；其他视图不提前读取模型。 */
+  useEffect(() => {
+    if (tab !== 'local') return;
+    let active = true;
+    setCommitModelsLoading(true);
+    setCommitModelsError('');
+    setCommitModels([]);
+    setCommitModelRef('');
+    void loadGitCommitModelOptions(props.client, props.project.id)
+      .then((models) => {
+        if (!active) return;
+        // 单个来源不可用不代表整个模型列表失败；有可用模型时不阻挡生成反馈。
+        setCommitModelsError(models.items.length ? '' : models.warning);
+        setCommitModels(models.items);
+        setCommitModelRef(models.modelRef);
+      })
+      .catch((reason: unknown) => {
+        if (active) setCommitModelsError(errorMessage(reason, zh));
+      })
+      .finally(() => {
+        if (active) setCommitModelsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [props.client, props.project.id, zh, commitModelsRefresh, tab]);
+  useEffect(() => () => commitGenerationController.current?.abort(), [props.project.id]);
+
+  /** 切换视图或刷新后保持已选文件有效，优先定位第一条未暂存修改。 */
+  useEffect(() => {
+    if (tab !== 'local' || !snapshot) return;
+    const repository = snapshot.repositories.find((candidate) => candidate.id === selectedRepositoryId) ?? snapshot.repositories[0];
+    if (!repository) {
+      if (selectedFilePath) setSelectedFilePath('');
+      return;
+    }
+    if (repository.id !== selectedRepositoryId) setSelectedRepositoryId(repository.id);
+    const unstagedPaths = new Set(repository.snapshot.fileStatuses.filter((file) => file.workingTreeStatus !== ' ' || file.indexStatus === '?' || repository.snapshot.conflictFiles.includes(file.path)).map((file) => file.path));
+    const stagedPaths = new Set(repository.snapshot.fileStatuses.filter((file) => file.indexStatus !== ' ' && file.indexStatus !== '?' && !repository.snapshot.conflictFiles.includes(file.path)).map((file) => file.path));
+    for (const path of repository.snapshot.conflictFiles) unstagedPaths.add(path);
+    const selectedPaths = selectedFileStage === 'staged' ? stagedPaths : unstagedPaths;
+    if (selectedPaths.has(selectedFilePath)) return;
+    const otherStagePaths = selectedFileStage === 'staged' ? unstagedPaths : stagedPaths;
+    if (otherStagePaths.has(selectedFilePath)) {
+      setSelectedFileStage(selectedFileStage === 'staged' ? 'unstaged' : 'staged');
+      return;
+    }
+    const firstUnstagedPath = unstagedPaths.values().next().value;
+    const firstStagedPath = stagedPaths.values().next().value;
+    setSelectedFilePath(firstUnstagedPath ?? firstStagedPath ?? '');
+    setSelectedFileStage(firstUnstagedPath ? 'unstaged' : 'staged');
+  }, [snapshot, tab, selectedRepositoryId, selectedFilePath, selectedFileStage]);
   /** 最近一次 Update 保留 Git 返回的实际起止提交。 */
   const [updateInfo, setUpdateInfo] = useState<GitUpdateInfo>();
   const updateBatch = useRef<GitUpdateInfo | undefined>(undefined);
@@ -280,6 +354,8 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
     if (!root || root.closest('[hidden], [inert]') || !root.getClientRects().length) return;
     void window.astra?.openTaskGitDeliveryWindow({ projectId: props.project.id, preload: true }).catch(() => undefined);
   }, [props.project.id]);
+  /** 工作台快照只携带状态，本地变更页按选中文件读取真实暂存或未暂存差异。 */
+  const loadLocalFileDiff = useCallback((repositoryId: string, path: string, stage: ChangeStage) => props.client.loadProjectGitComparisonDiff(props.project.id, repositoryId, 'HEAD', stage, path), [props.client, props.project.id]);
   useEffect(() => {
     if (!repositories.length) return;
     const idle = window.requestIdleCallback(preloadCommit, { timeout: 500 });
@@ -623,6 +699,64 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
     }
   }
 
+  function selectCommitModel(modelRef: string): void {
+    setCommitModelRef(modelRef);
+    /** 工作台切换模型时仍沿用同一个模型的推理与速率偏好。 */
+    const model = commitModels.find((item) => item.id === modelRef);
+    if (model) saveGitCommitGenerationSettings(props.project.id, readGitCommitGenerationSettings(props.project.id, model, 'project'));
+  }
+
+  /** 流式生成提交说明，完成或停止后保留可编辑草稿。 */
+  async function generateCommitMessage(repository: ProjectGitRepositoryWorkbenchItem): Promise<void> {
+    if (generatingCommitRef.current || busy || commitModelsLoading || !commitModelRef) return;
+    generatingCommitRef.current = true;
+    const controller = new AbortController();
+    commitGenerationController.current = controller;
+    setGeneratingCommitFor(repository.id);
+    setCommitGenerationFeedback((current) => ({ ...current, [repository.id]: '' }));
+    const originalMessage = commitDrafts[repository.id] ?? '';
+    let lastGenerated = originalMessage;
+    const updateGenerated = (message: string) => {
+      const expected = lastGenerated;
+      lastGenerated = message;
+      setCommitDrafts((current) => ((current[repository.id] ?? '') === expected ? { ...current, [repository.id]: message } : current));
+    };
+    try {
+      /** 生成前重新读取模型目录与偏好，避免沿用过期档位。 */
+      const models = await loadGitCommitModelOptions(props.client, props.project.id, controller.signal);
+      controller.signal.throwIfAborted();
+      if (!models.modelRef) throw new Error(models.warning || (zh ? '所选模型不可用，请刷新模型列表。' : 'The selected model is unavailable. Refresh the model list.'));
+      setCommitModels(models.items);
+      setCommitModelRef(models.modelRef);
+      const result = await props.client.generateGitCommitMessage(
+        props.project.id,
+        { repositoryId: repository.id, relativePath: repository.relativePath, language: zh ? 'zh-CN' : 'en', ...models.settings },
+        (text) => {
+          if (!controller.signal.aborted) updateGenerated(text);
+        },
+        controller.signal,
+      );
+      controller.signal.throwIfAborted();
+      updateGenerated(result.message);
+      setCommitGenerationFeedback((current) => ({
+        ...current,
+        [repository.id]:
+          (zh ? `已由 ${result.model} 生成，请检查后提交。` : `Generated by ${result.model}. Review before committing.`) +
+          (result.truncated ? (zh ? ' 部分大文件或生成文件仅提供摘要，请核对完整性。' : ' Large or generated files were summarized; check completeness.') : ''),
+      }));
+    } catch (reason) {
+      updateGenerated(originalMessage);
+      setCommitGenerationFeedback((current) => ({
+        ...current,
+        [repository.id]: controller.signal.aborted ? (zh ? '已停止生成，已保留原提交说明。' : 'Generation stopped. The original message was preserved.') : errorMessage(reason, zh),
+      }));
+    } finally {
+      generatingCommitRef.current = false;
+      if (commitGenerationController.current === controller) commitGenerationController.current = null;
+      setGeneratingCommitFor(null);
+    }
+  }
+
   /** 菜单及 F2 都重命名当前聚焦的本地分支。 */
   function openBranchRename(repository: ProjectGitRepositoryWorkbenchItem, branch: string): void {
     if (busy) return;
@@ -678,7 +812,65 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
           setNewBranchOpen(true);
         },
       });
-    if (target.kind === 'local' || target.kind === 'remote') {
+    if (target.kind === 'file' || target.kind === 'directory' || target.kind === 'stage') {
+      const stage = target.stage ?? 'unstaged';
+      const conflictPaths = new Set(repository.snapshot.conflictFiles);
+      const candidates = repository.snapshot.fileStatuses.filter((file) => stage === 'unstaged' || !conflictPaths.has(file.path));
+      const computed =
+        target.kind === 'stage'
+          ? candidates.filter((file) => (stage === 'staged' ? file.indexStatus !== ' ' && file.indexStatus !== '?' : file.workingTreeStatus !== ' ' || file.indexStatus === '?')).map((file) => file.path)
+          : target.kind === 'directory'
+            ? candidates
+                .filter(
+                  (file) => (file.path === target.ref || file.path.startsWith(`${target.ref}/`)) && (stage === 'staged' ? file.indexStatus !== ' ' && file.indexStatus !== '?' : file.workingTreeStatus !== ' ' || file.indexStatus === '?'),
+                )
+                .map((file) => file.path)
+            : [target.ref];
+      const paths = [...new Set(target.paths?.length ? target.paths : computed)];
+      const stageLabel = stage === 'staged' ? label('取消暂存', 'Unstage') : label('暂存', 'Stage');
+      action(stageLabel, { type: stage === 'staged' ? 'unstage' : 'stage', paths }, undefined, false, !paths.length);
+      if (target.kind === 'file') {
+        items.push({
+          icon: <GitDiff aria-hidden="true" />,
+          label: label('查看差异', 'Show Diff'),
+          disabled: busy !== null,
+          run: () => openDiffWindow(repository, target.ref, { stage }),
+        });
+      }
+      if (stage !== 'staged') {
+        const tracked = paths.filter((path) => !conflictPaths.has(path) && repository.snapshot.fileStatuses.some((file) => file.path === path && file.indexStatus !== '?'));
+        action(
+          label('丢弃未暂存修改…', 'Discard unstaged changes…'),
+          { type: 'discard', paths: tracked },
+          label(`将 ${tracked.length} 个已跟踪文件恢复为暂存区内容。未跟踪文件不会被删除。此操作无法撤销。\n${tracked.join('\n')}`, `Restore ${tracked.length} tracked files from the index. Untracked files are kept. This cannot be undone.`),
+          true,
+          !tracked.length || repository.snapshot.conflictFiles.length > 0,
+        );
+      }
+      const restorable = paths.filter((path) => !conflictPaths.has(path) && repository.snapshot.fileStatuses.some((file) => file.path === path && file.indexStatus !== '?' && file.indexStatus !== 'A'));
+      action(
+        label('丢弃所有更改…', 'Rollback changes…'),
+        { type: 'rollback', paths: restorable },
+        label(`将 ${restorable.length} 个文件恢复为最近一次提交的暂存与工作区版本。此操作无法撤销。\n${restorable.join('\n')}`, `Restore ${restorable.length} files to the last committed staged and working versions. This cannot be undone.`),
+        true,
+        !restorable.length || repository.snapshot.conflictFiles.length > 0,
+      );
+      items.push({
+        icon: <Archive aria-hidden="true" />,
+        label: label('搁置所选更改…', 'Shelve Changes...'),
+        disabled: busy !== null || !paths.length,
+        run: () =>
+          setMenuConfirmation({
+            title: 'Shelve Changes...',
+            description: repository.name + ' · ' + paths.length + (paths.length === 1 ? ' file' : ' files'),
+            field: label('搁置名称', 'Shelf name'),
+            run: async (message) => (await execute(repository, { type: 'shelve', message, paths }, 'Shelve Changes')) === 'completed',
+          }),
+      });
+      if (target.kind !== 'stage') {
+        items.push({ icon: <Copy aria-hidden="true" />, label: label('复制相对路径', 'Copy relative path'), run: () => copy(target.ref) });
+      }
+    } else if (target.kind === 'local' || target.kind === 'remote') {
       const kind = target.kind;
       const { branch, detached, headSha, branchUpstreams, upstream, remotes, integrationState } = repository.snapshot;
       const current = kind === 'local' && !detached && branch === target.ref;
@@ -1017,7 +1209,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
   function renderBranchGroups() {
     const groups = (
       [
-        [label('本地', 'Local'), 'localBranches', 'local', 'heads'],
+        [label('分支', 'Branches'), 'localBranches', 'local', 'heads'],
         [label('远程', 'Remote'), 'remoteBranches', 'remote', 'remotes'],
         [label('标签', 'Tags'), 'tags', 'tag', 'tags'],
       ] as const
@@ -1045,7 +1237,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
               owners.get(ref)?.map((repository, _, matches) => {
                 const revision = 'refs/' + namespace + '/' + ref;
                 const current = kind === 'local' && !repository.snapshot.detached && repository.snapshot.branch === ref;
-                const selected = tab === 'log' && selectedRepository?.id === repository.id && historyRef === revision;
+                const selected = tab === 'log' && selectedRepository?.id === repository.id && (historyRef === revision || (current && (!historyRef || historyRef === 'HEAD')));
                 const divergence = kind === 'local' ? (current ? repository.snapshot : repository.snapshot.branchDivergences?.[ref]) : undefined;
                 const tracking = [divergence?.ahead ? '↑' + divergence.ahead : '', divergence?.behind ? '↓' + divergence.behind : ''].filter(Boolean).join(' ');
                 return (
@@ -1237,9 +1429,25 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
     return window.astra.openTaskGitDeliveryWindow(repositoryId ? { projectId: props.project.id, repositoryId, pathPrefix } : { projectId: props.project.id }).catch((reason: unknown) => setError(errorMessage(reason, zh)));
   }
 
-  /** 全局提交与冲突入口覆盖项目内全部仓库，文件树负责后续选择。 */
+  /** 提交入口切到本地变更并展开当前仓库的提交说明，多仓库提交仍走交付窗口。 */
   function openCommit(): void | Promise<unknown> {
-    if (repositories.length) return openDelivery();
+    if (!repositories.length) return;
+    props.onOpenPanel?.();
+    setTab('local');
+    setCommitRequest((value) => value + 1);
+  }
+
+  /** 文件树右键和操作按钮共用同一份菜单，闭包外不需要伪造节点事件。 */
+  function openLocalFileMenu(target: LocalChangeMenuTarget, position: { x: number; y: number }, anchor?: HTMLElement): void {
+    const items = gitContextItems(target);
+    if (!items.length) return;
+    setContextMenu({
+      x: position.x,
+      y: position.y,
+      title: target.ref || repositories.find((item) => item.id === target.repositoryId)?.name || 'Git',
+      items,
+      anchor,
+    });
   }
 
   function openDiffWindow(repository: ProjectGitRepositoryWorkbenchItem, filePath: string, options?: { stage?: 'combined' | ChangeStage; commitHash?: string; comparisonRef?: string; comparisonMode?: 'current' | 'working-tree' }): void {
@@ -1433,7 +1641,14 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
               <strong>{zh ? `存在 ${conflictCount} 个冲突文件` : `${conflictCount} conflicted files`}</strong>
               <small>{zh ? '请在代码交付弹窗逐个检查冲突，解决后暂存文件，再继续合并或变基。' : 'Review each file in Code Delivery, stage resolved files, then continue the merge or rebase.'}</small>
             </span>
-            <Button variant="secondary" size="compact" onClick={openCommit}>
+            <Button
+              variant="secondary"
+              size="compact"
+              onClick={() => {
+                const target = repositories.find((repository) => repository.snapshot.conflictFiles.length);
+                if (target) openDelivery(target.id);
+              }}
+            >
               {zh ? '处理冲突' : 'Resolve conflicts'}
             </Button>
           </section>
@@ -1731,36 +1946,138 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
             ]}
           />
         </nav>
-        <div className="project-git-browser-layout" data-single-pane={tab !== 'log' || undefined}>
+        <div className="project-git-browser-layout" data-single-pane={tab === 'console' || tab === 'update' || undefined}>
           <aside className="project-git-navigator" aria-label={zh ? 'Git 导航' : 'Git navigation'}>
+            {selectedRepository ? (
+              <div className="project-git-navigator-branch-actions">
+                <BranchSwitcher
+                  zh={zh}
+                  field
+                  cascadeRepositories
+                  repositories={repositories}
+                  selectedRepository={selectedRepository}
+                  busy={busy}
+                  onSelectRepository={setSelectedRepositoryId}
+                  onExecute={execute}
+                  onOpenDiff={openDiffWindow}
+                  onOpenCommit={openCommit}
+                  onOpenPush={() => openPush()}
+                  onOpenNewBranch={(baseRef) => {
+                    setNewBranchBase(baseRef ?? '');
+                    setNewBranchOpen(true);
+                  }}
+                  onOpenRevision={() => setRevisionOpen(true)}
+                />
+              </div>
+            ) : null}
+            <details open className="git-navigation-repositories">
+              <summary className="project-git-reference-section-heading">
+                <span>{label('仓库', 'Repositories')}</span>
+                <small>{repositories.length}</small>
+              </summary>
+              {repositories.map((repository) => {
+                const current = selectedRepository?.id === repository.id;
+                return (
+                  <Button
+                    key={repository.id}
+                    unstyled
+                    type="button"
+                    className="project-git-navigation-repository"
+                    aria-current={current ? 'true' : undefined}
+                    data-git-context={JSON.stringify({ kind: 'repository', repositoryId: repository.id, ref: repository.name })}
+                    data-icon-tooltip={repository.relativePath}
+                    onClick={() => {
+                      setSelectedRepositoryId(repository.id);
+                      setSelectedFilePath('');
+                      setSelectedCommit(null);
+                      setHistoryRef('');
+                      setLogScope((scope) => ({ ...scope, roots: [repository.id], paths: {} }));
+                    }}
+                    onContextMenu={(event) => showGitContextMenu(event, { kind: 'repository', repositoryId: repository.id, ref: repository.name })}
+                  >
+                    <i className="project-git-navigation-repository-color" style={{ background: repositoryColor(repository.id) }} />
+                    <span className="project-git-navigation-repository-label">
+                      <strong>{repository.name}</strong>
+                      <small>{repository.snapshot.detached ? 'HEAD' : repository.snapshot.branch}</small>
+                    </span>
+                  </Button>
+                );
+              })}
+            </details>
+            <details open={Boolean(selectedRepository?.snapshot.submodules?.length)} className="git-navigation-submodules">
+              <summary className="project-git-reference-section-heading">
+                <span>{label('子模块', 'Submodules')}</span>
+                <small>{selectedRepository?.snapshot.submodules?.length ?? 0}</small>
+              </summary>
+              {(selectedRepository?.snapshot.submodules ?? []).map((module) => (
+                <Button
+                  key={module.path}
+                  unstyled
+                  type="button"
+                  className="project-git-navigation-repository"
+                  disabled={busy !== null}
+                  data-icon-tooltip={module.initialized ? module.path : label(`${module.path} · 未初始化`, `${module.path} · Not initialized`)}
+                  onClick={() => {
+                    if (selectedRepository) void execute(selectedRepository, { type: 'submodule_update', path: module.path }, module.initialized ? label('更新子模块', 'Update submodule') : label('初始化子模块', 'Initialize submodule'));
+                  }}
+                >
+                  <Folder aria-hidden="true" />
+                  <span className="project-git-navigation-repository-label">
+                    <strong>{module.path}</strong>
+                    <small>{module.initialized ? label('已初始化', 'Initialized') : label('未初始化', 'Not initialized')}</small>
+                  </span>
+                </Button>
+              ))}
+            </details>
             <label className="git-branch-tree-search">
               <MagnifyingGlass aria-hidden="true" />
               <input type="search" aria-label={label('搜索分支', 'Search branches')} placeholder={label('搜索分支', 'Search branches')} value={branchQuery} onChange={(event) => setBranchQuery(event.currentTarget.value)} />
             </label>
             {selectedRepository ? (
               <>
-                <Button
-                  unstyled
-                  type="button"
-                  className="git-branch-head-row"
-                  aria-current={tab === 'log' && historyRef === 'HEAD' ? 'true' : undefined}
-                  disabled={!selectedRepository.snapshot.headSha}
-                  onClick={() => {
-                    setTab('log');
-                    setHistoryRef('HEAD');
-                    setLogScope((scope) => ({ ...scope, roots: [selectedRepository.id] }));
-                    selectCommit(selectedRepository, 'HEAD');
-                  }}
-                >
-                  <GitBranch aria-hidden="true" />
-                  <span>{selectedRepository.snapshot.detached ? label('HEAD（已分离）', 'HEAD (Detached)') : label('HEAD（当前分支）', 'HEAD (Current Branch)')}</span>
-                </Button>
+                <header className="project-git-navigation-heading">{label('分支与引用', 'Branches and refs')}</header>
                 {renderBranchGroups()}
+                <details open={tab === 'stash' || undefined}>
+                  <summary className="project-git-reference-section-heading">
+                    <span>{label('贮藏区', 'Stashes')}</span>
+                    <small>{selectedRepository.snapshot.stashes.length}</small>
+                  </summary>
+                  {selectedRepository.snapshot.stashes.map((stash) => (
+                    <Button
+                      key={stash.ref}
+                      unstyled
+                      type="button"
+                      className="project-git-navigation-stash"
+                      aria-current={tab === 'stash' && activeStashRef === stash.ref ? 'true' : undefined}
+                      data-git-context={JSON.stringify({ kind: 'stash', repositoryId: selectedRepository.id, ref: stash.ref })}
+                      data-icon-tooltip={stash.subject}
+                      onClick={() => {
+                        setSelectedStashRef(stash.ref);
+                        setTab('stash');
+                      }}
+                    >
+                      <Archive aria-hidden="true" />
+                      <span>{stash.subject}</span>
+                    </Button>
+                  ))}
+                </details>
               </>
             ) : null}
           </aside>
           <GitPaneSeparator name="navigation" label={zh ? '调整 Git 导航宽度' : 'Resize Git navigation'} zh={zh} initial={20} min={12} max={40} />
           <div className="project-git-browser-content">
+            {tab === 'local' ? (
+              <div className="git-content-toolbar">
+                <strong>{zh ? '文件状态' : 'File Status'}</strong>
+                <select aria-label={zh ? '文件范围' : 'File scope'} value="changes" onChange={() => undefined}>
+                  <option value="changes">{zh ? '更改文件' : 'Changed files'}</option>
+                </select>
+                <label>
+                  <MagnifyingGlass aria-hidden="true" />
+                  <input type="search" aria-label={zh ? '筛选更改文件' : 'Filter changed files'} placeholder={zh ? '筛选文件…' : 'Filter files…'} value={fileQuery} onChange={(event) => setFileQuery(event.currentTarget.value)} />
+                </label>
+              </div>
+            ) : null}
             {tab === 'log' ? (
               <GitLogControls
                 key={activeLog}
@@ -1842,28 +2159,51 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
                 onExecute={execute}
               />
             ) : tab === 'local' ? (
-              <GitLocalChangesSurface
+              <LocalChangesSurface
+                projectId={props.project.id}
+                zh={zh}
+                query={fileQuery}
+                commitRequest={commitRequest}
+                previewRevision={snapshot?.refreshedAt}
+                subtree={subtree}
+                onClearSubtree={() => setSubtree(null)}
                 repositories={repositories}
-                changelistName={(repository, path) => changelists.name(changelistRoot(repository), path)}
+                selectedRepository={selectedRepository}
+                selectedFilePath={selectedFilePath}
+                selectedFileStage={selectedFileStage}
                 busy={busy}
-                onOpen={openDiffWindow}
+                modelsClient={props.client}
+                onSelectRepository={setSelectedRepositoryId}
+                onSelectFile={(path, stage) => {
+                  setSelectedFilePath(path);
+                  setSelectedFileStage(stage);
+                }}
+                loadFileDiff={loadLocalFileDiff}
+                onOpenDiff={openDiffWindow}
+                onFileMenu={openLocalFileMenu}
                 onExecute={execute}
-                onCommit={openCommit}
-                onShelve={(repository, paths) =>
+                onConfirmAction={(repository, action, title, description, danger) =>
                   setMenuConfirmation({
-                    title: 'Shelve Changes...',
-                    description: repository.name + ' · ' + paths.length + (paths.length === 1 ? ' file' : ' files'),
-                    field: 'Shelf name',
-                    run: async (message) => {
-                      const result = await execute(repository, { type: 'shelve', message, paths }, 'Shelve Changes');
-                      if (result === 'completed') {
-                        setSelectedRepositoryId(repository.id);
-                        setTab('shelf');
-                      }
-                      return result === 'completed';
-                    },
+                    title,
+                    description: `${repository.name}\n${description}`,
+                    danger,
+                    run: async () => (await execute(repository, action, title)) === 'completed',
                   })
                 }
+                onCommit={() => openDelivery()}
+                onResolveConflicts={(repositoryId) => openDelivery(repositoryId)}
+                commitDrafts={commitDrafts}
+                onCommitMessageChange={(repositoryId, message) => setCommitDrafts((current) => ({ ...current, [repositoryId]: message }))}
+                commitModels={commitModels}
+                commitModelRef={commitModelRef}
+                commitModelsLoading={commitModelsLoading}
+                commitModelsError={commitModelsError}
+                onSelectCommitModel={selectCommitModel}
+                onRefreshCommitModels={() => setCommitModelsRefresh((current) => current + 1)}
+                generatingCommitFor={generatingCommitFor}
+                generationFeedback={selectedRepository ? commitGenerationFeedback[selectedRepository.id] : undefined}
+                onGenerateCommitMessage={generateCommitMessage}
+                onStopCommitGeneration={() => commitGenerationController.current?.abort()}
               />
             ) : tab === 'shelf' ? (
               <GitShelfSurface
@@ -3157,156 +3497,6 @@ interface GitUpdateInfo {
   entries: Array<{ repository: ProjectGitRepositoryWorkbenchItem; before: string; after: string; outcome: 'completed' | 'conflict' | 'failed'; output: string }>;
 }
 
-/** 已分配的文件按 changelist 显示，其余保留 Git 原有状态分组。 */
-function groupLocalChanges(repository: ProjectGitRepositoryWorkbenchItem, listName: (repository: ProjectGitRepositoryWorkbenchItem, path: string) => string) {
-  const defaultFiles: typeof repository.snapshot.fileStatuses = [];
-  const assigned = new Map<string, typeof defaultFiles>();
-  for (const file of repository.snapshot.fileStatuses) {
-    const name = listName(repository, file.path);
-    if (name) {
-      const entries = assigned.get(name) ?? [];
-      entries.push(file);
-      assigned.set(name, entries);
-    } else defaultFiles.push(file);
-  }
-  return [
-    ...[...assigned].map(([group, entries]) => ({ key: 'list:' + group, group, entries })),
-    { key: 'staged', group: 'Staged', entries: defaultFiles.filter((file) => file.indexStatus !== ' ' && file.indexStatus !== '?') },
-    { key: 'changes', group: 'Changes', entries: defaultFiles.filter((file) => file.indexStatus !== '?' && file.workingTreeStatus !== ' ') },
-    { key: 'unversioned', group: 'Unversioned Files', entries: defaultFiles.filter((file) => file.indexStatus === '?') },
-  ];
-}
-
-/** 本地变更快速浏览，Commit 继续打开项目已有的原生交付窗口。 */
-function GitLocalChangesSurface(props: {
-  repositories: ProjectGitRepositoryWorkbenchItem[];
-  changelistName: (repository: ProjectGitRepositoryWorkbenchItem, path: string) => string;
-  busy: BusyState;
-  onOpen: (repository: ProjectGitRepositoryWorkbenchItem, path: string) => void;
-  onExecute: (repository: ProjectGitRepositoryWorkbenchItem, action: ProjectGitAction, label: string) => Promise<ExecutionOutcome>;
-  onShelve: (repository: ProjectGitRepositoryWorkbenchItem, paths: string[]) => void;
-  onCommit: () => void | Promise<unknown>;
-}) {
-  const [selection, setSelection] = useState<{ repositoryId: string; path: string }>();
-  /** 同一 Shelf 条目保存来自一个 Git 根的路径。 */
-  const [checked, setChecked] = useState<{ repositoryId: string; paths: string[] }>();
-  const repositories = props.repositories.filter((repository) => repository.snapshot.fileStatuses.length);
-  const selected = repositories.find((repository) => repository.id === (checked?.repositoryId ?? selection?.repositoryId)) ?? repositories[0];
-  const file = selected?.id === selection?.repositoryId ? selected?.snapshot.fileStatuses.find((status) => status.path === selection?.path) : undefined;
-  const paths =
-    selected?.snapshot.fileStatuses.filter((status) => status.indexStatus !== '?' && (checked?.repositoryId === selected.id ? checked.paths.includes(status.path) : !file || status.path === file.path)).map((status) => status.path) ?? [];
-  /** Changelist 和单文件用同一批量选择，切换仓库时重新确定有效范围。 */
-  function togglePaths(repository: ProjectGitRepositoryWorkbenchItem, targets: string[], include: boolean) {
-    const current = selected?.id === repository.id ? paths : [];
-    setChecked({ repositoryId: repository.id, paths: include ? [...new Set([...current, ...targets])] : current.filter((path) => !targets.includes(path)) });
-  }
-  return (
-    <section className="git-workbench-tab-surface" aria-label="Local Changes">
-      <header className="git-log-toolbar">
-        <GitTlButton type="primary" onClick={props.onCommit} disabled={!repositories.length || props.busy !== null}>
-          Commit...
-        </GitTlButton>
-        <GitTlButton
-          type="default"
-          disabled={!selected || !file}
-          onClick={() => {
-            if (selected && file) props.onOpen(selected, file.path);
-          }}
-        >
-          Show Diff
-        </GitTlButton>
-        <GitTlButton
-          type="default"
-          disabled={!selected || !file || file.workingTreeStatus === ' ' || props.busy !== null}
-          onClick={() => {
-            if (selected && file) return props.onExecute(selected, { type: 'stage', paths: [file.path] }, 'Stage');
-          }}
-        >
-          Stage
-        </GitTlButton>
-        <GitTlButton
-          type="default"
-          disabled={!selected || !file || file.indexStatus === ' ' || file.indexStatus === '?' || props.busy !== null}
-          onClick={() => {
-            if (selected && file) return props.onExecute(selected, { type: 'unstage', paths: [file.path] }, 'Unstage');
-          }}
-        >
-          Unstage
-        </GitTlButton>
-        <GitTlButton
-          type="default"
-          disabled={!paths.length || props.busy !== null}
-          onClick={() => {
-            if (selected) props.onShelve(selected, paths);
-          }}
-        >
-          Shelve Changes...
-        </GitTlButton>
-      </header>
-      <div className="git-workbench-tab-body">
-        {!repositories.length ? (
-          <p className="project-git-empty-copy" role="status">
-            No local changes
-          </p>
-        ) : null}
-        {repositories.map((repository) => (
-          <details key={repository.id} open>
-            <summary>
-              <i className="git-log-root-color" style={{ background: repositoryColor(repository.id) }} />
-              {repository.name} <small>{repository.snapshot.fileStatuses.length} files</small>
-            </summary>
-            {groupLocalChanges(repository, props.changelistName).map(({ key, group, entries }) => {
-              if (!entries.length) return null;
-              const tracked = entries.filter((status) => status.indexStatus !== '?').map((status) => status.path);
-              return (
-                <details open key={key}>
-                  <summary>
-                    {tracked.length ? (
-                      <input
-                        type="checkbox"
-                        aria-label={'Select ' + group}
-                        checked={selected?.id === repository.id && tracked.every((path) => paths.includes(path))}
-                        onClick={(event) => event.stopPropagation()}
-                        onChange={(event) => togglePaths(repository, tracked, event.currentTarget.checked)}
-                      />
-                    ) : null}
-                    {group} <small>{entries.length}</small>
-                  </summary>
-                  {entries.map((status) => (
-                    <div className="git-tab-checkable-file" key={status.path}>
-                      <input
-                        type="checkbox"
-                        aria-label={'Select ' + status.path}
-                        disabled={status.indexStatus === '?'}
-                        checked={selected?.id === repository.id && paths.includes(status.path)}
-                        onChange={(event) => togglePaths(repository, [status.path], event.currentTarget.checked)}
-                      />
-                      <Button
-                        unstyled
-                        type="button"
-                        className="git-tab-file-row"
-                        aria-pressed={selection?.repositoryId === repository.id && selection.path === status.path}
-                        onClick={() => {
-                          setSelection({ repositoryId: repository.id, path: status.path });
-                          if (checked?.repositoryId !== repository.id) setChecked(undefined);
-                        }}
-                        onDoubleClick={() => props.onOpen(repository, status.path)}
-                      >
-                        <FileTypeIcon path={status.path} kind={status.isSubmodule ? 'submodule' : undefined} />
-                        <span data-file-status={status.category}>{status.path}</span>
-                      </Button>
-                    </div>
-                  ))}
-                </details>
-              );
-            })}
-          </details>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 /** Shelf 列表来自仓库的独立引用，打开差异时固定保存的提交。 */
 function GitShelfSurface(props: {
   projectId: string;
@@ -3771,7 +3961,7 @@ function OperationsMenu(props: {
 
 function readRememberedTab(projectId: string): GitTab {
   const value = typeof window === 'undefined' ? null : window.localStorage.getItem(`zeus.project-git-tab-v2:${projectId}`);
-  return value === 'stash' ? value : 'log';
+  return value === 'local' || value === 'shelf' || value === 'stash' || value === 'log' || value === 'console' ? value : 'log';
 }
 
 function displayStashSubject(subject: string, zh: boolean): string {

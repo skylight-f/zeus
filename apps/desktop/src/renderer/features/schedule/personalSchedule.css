@@ -227,6 +227,9 @@
   --schedule-calendar-line: var(--astra-product-line-soft);
   --schedule-calendar-event-dot: light-dark(#00bd58, #24df80);
   --schedule-calendar-secondary: var(--astra-product-muted);
+  --schedule-calendar-holiday-festival: light-dark(#c62828, #ff8a80);
+  --schedule-calendar-holiday-rest: light-dark(#0f7a43, #4fd18a);
+  --schedule-calendar-holiday-work: light-dark(#a05600, #f0b429);
   display: grid;
   min-width: 560px;
   min-height: 100%;
@@ -280,6 +283,19 @@
   font-size: 11px;
 }
 
+.personal-schedule-day-label > span[data-holiday-kind='festival'] {
+  color: var(--schedule-calendar-holiday-festival);
+  font-weight: 600;
+}
+
+.personal-schedule-day-label > span[data-holiday-kind='rest'] {
+  color: var(--schedule-calendar-holiday-rest);
+}
+
+.personal-schedule-day-label > span[data-holiday-kind='work'] {
+  color: var(--schedule-calendar-holiday-work);
+}
+
 .personal-schedule-day[data-past] time,
 .personal-schedule-day[data-outside] time {
   color: var(--schedule-calendar-secondary);
@@ -302,7 +318,7 @@
   font-weight: 700;
 }
 
-.personal-schedule-day-label time[aria-current='date'] + span {
+.personal-schedule-day-label time[aria-current='date'] + span:not([data-holiday-kind]) {
   color: var(--astra-accent);
 }
 

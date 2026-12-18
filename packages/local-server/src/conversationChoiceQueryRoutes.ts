@@ -12,6 +12,15 @@ export function registerConversationChoiceQueryRoutes(options: { server: Fastify
     return options.application.searchContent(project.id, query);
   });
 
+  /** 只按用户发言字面检索；长度与权限边界沿用正文搜索。 */
+  options.server.get('/api/projects/:projectId/user-message-search', async (request: FastifyRequest<{ Params: { projectId: string }; Querystring: { query?: string } }>, reply) => {
+    const project = options.application.project(request.params.projectId);
+    if (!project) return reply.code(404).send({ error: 'ASTRA_PROJECT_NOT_FOUND', message: 'Project not found' });
+    const query = request.query.query;
+    if (typeof query !== 'string' || !query.trim() || query.length > 256) return reply.code(400).send({ error: 'ASTRA_SEARCH_QUERY_INVALID', message: '搜索内容须为 1 至 256 个字符。' });
+    return options.application.searchUserMessages(project.id, query);
+  });
+
   options.server.get('/api/projects/:projectId/conversation-choices', async (request: FastifyRequest<{ Params: { projectId: string } }>, reply) => {
     const project = options.application.project(request.params.projectId);
     if (!project) return reply.code(404).send({ error: 'ASTRA_PROJECT_NOT_FOUND', message: 'Project not found' });

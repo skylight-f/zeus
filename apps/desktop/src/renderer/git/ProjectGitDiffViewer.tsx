@@ -40,6 +40,8 @@ interface SideBySideDiffProps {
   hunkActionsDisabled?: boolean;
   onHunkAction?: (file: GitFileDiff, hunk: GitDiffHunk, index: number) => void;
   hunkActionLabel?: string;
+  onHunkDiscard?: (file: GitFileDiff, hunk: GitDiffHunk, index: number) => void;
+  hunkDiscardLabel?: string;
   /** 源码临时对比的关闭操作与文件操作保持在同一行。 */
   onClose?: () => void;
 }
@@ -256,6 +258,27 @@ function TextSideBySideDiff(props: SideBySideDiffProps & { /** 共享文件操�
   const visibleFile = continuous?.file ?? file;
   /** 正文读取失败或发生变化时禁止对旧片段执行操作。 */
   const actionsDisabled = props.hunkActionsDisabled || preview?.editing?.dirty || preview?.editing?.saving || Boolean(props.previewRequest && !continuous?.file);
+  /** 纯快照差异把片段按钮放到每个区块顶部；全文预览仍保留顶部选择器。 */
+  const inlineHunks =
+    !continuous?.file && props.onHunkAction
+      ? {
+          disabled: actionsDisabled,
+          actionLabel: props.hunkActionLabel ?? (props.zh ? '应用改动' : 'Apply hunk'),
+          onAction: (index: number) => {
+            const hunk = file.hunks[index];
+            if (hunk) props.onHunkAction?.(file, hunk, index);
+          },
+          ...(props.onHunkDiscard && props.hunkDiscardLabel
+            ? {
+                discardLabel: props.hunkDiscardLabel,
+                onDiscard: (index: number) => {
+                  const hunk = file.hunks[index];
+                  if (hunk) props.onHunkDiscard?.(file, hunk, index);
+                },
+              }
+            : {}),
+        }
+      : undefined;
   return (
     <section className={`project-git-diff-preview${props.fill ? ' is-fill' : ''}`} aria-label={props.zh ? '文件差异' : 'File diff'}>
       <header>
@@ -292,8 +315,8 @@ function TextSideBySideDiff(props: SideBySideDiffProps & { /** 共享文件操�
           <p role="alert">{props.zh ? continuous.error : 'The complete file could not be matched to this diff. Refresh the file and try again.'}</p>
         ) : (
           <>
-            {!props.previewRequest ? <p role="status">{props.zh ? '此快照仅包含差异片段。' : 'This snapshot contains changed sections only.'}</p> : null}
-            {selectedHunk && props.onHunkAction && !props.items?.some((item) => item.submodule) ? (
+            {!props.previewRequest && !inlineHunks ? <p role="status">{props.zh ? '此快照仅包含差异片段。' : 'This snapshot contains changed sections only.'}</p> : null}
+            {selectedHunk && props.onHunkAction && !inlineHunks && !props.items?.some((item) => item.submodule) ? (
               <div className="project-git-diff-hunk-commands">
                 <AstraSelect
                   ariaLabel={props.zh ? '选择改动片段' : 'Select changed section'}
@@ -316,6 +339,11 @@ function TextSideBySideDiff(props: SideBySideDiffProps & { /** 共享文件操�
                     {props.hunkActionLabel}
                   </Button>
                 ) : null}
+                {props.onHunkDiscard && props.hunkDiscardLabel ? (
+                  <Button unstyled type="button" className="is-danger" disabled={actionsDisabled} onClick={() => props.onHunkDiscard?.(file, selectedHunk, selectedIndex)}>
+                    {props.hunkDiscardLabel}
+                  </Button>
+                ) : null}
               </div>
             ) : null}
             {visibleFile.hunks.length === 0 ? <p className="project-git-empty-copy">{fileDiffEmptyMessage(file, props.zh)}</p> : null}
@@ -326,7 +354,8 @@ function TextSideBySideDiff(props: SideBySideDiffProps & { /** 共享文件操�
                 unified={unified}
                 revertDisabled={props.hunkActionsDisabled || Boolean(props.previewRequest && !continuous?.file)}
                 resizable
-                omitHunkHeaders={Boolean(continuous?.file)}
+                omitHunkHeaders={inlineHunks ? false : Boolean(continuous?.file)}
+                hunkActions={props.items?.some((item) => item.submodule) ? undefined : inlineHunks}
                 blameLocale={props.zh ? 'zh-CN' : 'en-US'}
                 revealLine={revealLine}
                 label={props.zh ? '文件差异' : 'File diff'}

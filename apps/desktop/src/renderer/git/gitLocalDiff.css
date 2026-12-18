@@ -1,0 +1,497 @@
+/* 本地变更页差异阅读器：对齐 AstraGit 的标题层级、区块头、行选择与操作条。 */
+.project-git-local-diff {
+  --local-git-addition: #16a34a;
+  --local-git-deletion: #dc2626;
+  --local-git-addition-bg: color-mix(in srgb, #22c55e 13%, var(--astra-product-panel));
+  --local-git-deletion-bg: color-mix(in srgb, #ef4444 11%, var(--astra-product-panel));
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--astra-product-panel);
+}
+.project-git-local-diff > header {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 8px;
+  box-sizing: border-box;
+  min-block-size: 58px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--astra-product-line);
+  background: var(--astra-product-panel);
+}
+.project-git-local-diff .project-git-diff-file-heading {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.project-git-local-diff .project-git-diff-file-heading > :is(strong, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-git-local-diff .project-git-diff-file-heading > strong {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+.project-git-local-diff .project-git-diff-file-heading > span {
+  color: var(--astra-product-muted);
+  font:
+    11.5px/1.35 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace;
+}
+.project-git-local-diff > header > .project-git-diff-stat,
+.project-git-local-diff > header > em.project-git-diff-stat {
+  flex: none;
+  min-width: 34px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.project-git-local-diff > header > span.project-git-diff-stat {
+  background: color-mix(in srgb, #22c55e 14%, transparent);
+  color: var(--local-git-addition);
+}
+.project-git-local-diff > header > em.project-git-diff-stat {
+  background: color-mix(in srgb, #ef4444 13%, transparent);
+  color: var(--local-git-deletion);
+}
+.project-git-local-diff .project-git-diff-mode {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--astra-product-panel-muted);
+}
+.project-git-local-diff .project-git-diff-mode button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--astra-product-muted);
+}
+.project-git-local-diff .project-git-diff-mode button.is-active {
+  background: color-mix(in srgb, var(--astra-product-accent) 12%, var(--astra-product-panel));
+  color: var(--astra-product-accent);
+}
+.project-git-local-diff .project-git-diff-mode svg {
+  width: 14px;
+  height: 14px;
+}
+.project-git-local-diff .project-git-diff-side-by-side {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+  background: var(--astra-product-panel);
+}
+.project-git-local-diff .project-git-diff-side-head {
+  display: grid;
+  flex: 0 0 30px;
+  grid-template-columns: minmax(0, var(--git-diff-columns, 50%)) 6px minmax(0, 1fr);
+  align-items: stretch;
+  background: var(--astra-product-panel-muted);
+  border-block: 1px solid var(--astra-product-line);
+}
+.project-git-local-diff .project-git-diff-side-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  padding-inline: 12px;
+  color: var(--astra-product-muted);
+  font-size: 11.5px;
+}
+.project-git-local-diff .project-git-diff-side-label:last-child {
+  grid-column: 3;
+}
+.project-git-local-diff .project-git-diff-side-label strong {
+  flex: none;
+  font-weight: 600;
+}
+.project-git-local-diff .project-git-diff-side-label code {
+  min-inline-size: 0;
+  overflow: hidden;
+  background: transparent;
+  color: inherit;
+  font:
+    11.5px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-git-local-diff .project-git-diff-side-head > .git-separator-diff-columns {
+  width: 100%;
+  height: 100%;
+  background: var(--astra-product-line) content-box;
+}
+.project-git-local-diff .project-git-diff-hunks {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scroll-padding-block-start: 42px;
+  outline: none;
+}
+.project-git-local-diff .project-git-diff-hunk {
+  flex: none;
+  border-bottom: 1px solid var(--astra-product-line);
+}
+.project-git-local-diff .project-git-diff-hunk-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 42px;
+  padding: 6px 12px;
+  box-sizing: border-box;
+  background: var(--astra-product-panel-muted);
+  border-block: 1px solid var(--astra-product-line);
+}
+.project-git-local-diff .project-git-diff-hunk:first-child > .project-git-diff-hunk-header {
+  border-block-start: 0;
+}
+.project-git-local-diff .project-git-diff-hunk-header > span:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.project-git-local-diff .project-git-diff-hunk-header strong {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--astra-product-text);
+}
+.project-git-local-diff .project-git-diff-hunk-header small {
+  overflow: hidden;
+  color: var(--astra-product-muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-git-local-diff .project-git-diff-hunk-commands {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+}
+.project-git-local-diff .project-git-diff-hunk-commands button {
+  min-height: 26px;
+  padding: 2px 9px;
+  border: 1px solid var(--astra-product-line);
+  border-radius: 5px;
+  background: var(--astra-product-panel);
+  color: var(--astra-product-text);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.project-git-local-diff .project-git-diff-hunk-commands button:hover:not(:disabled) {
+  background: var(--astra-interaction-hover);
+}
+.project-git-local-diff .project-git-diff-hunk-commands button.is-danger {
+  color: var(--astra-control-danger-text, #a52c2c);
+}
+.project-git-local-diff .project-git-diff-hunk-commands button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.project-git-local-diff .project-git-diff-hunk-body {
+  min-width: 0;
+}
+.project-git-local-diff .astragit-text-diff {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--astra-product-line);
+  color: var(--astra-product-text);
+}
+.project-git-local-diff .astragit-text-diff.is-side-by-side {
+  grid-template-columns: minmax(0, var(--git-diff-columns, 50%)) 6px minmax(0, 1fr);
+}
+.project-git-local-diff .astragit-text-diff > .astragit-diff-pane.is-right {
+  grid-column: 3;
+}
+.project-git-local-diff .astragit-diff-pane {
+  min-inline-size: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--astra-product-panel);
+  outline-offset: -2px;
+}
+.project-git-local-diff .astragit-diff-lines {
+  inline-size: max-content;
+  min-inline-size: 100%;
+  font:
+    12px/21px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace;
+  tab-size: 4;
+}
+.project-git-local-diff .astragit-diff-line {
+  display: grid;
+  grid-template-columns: 6ch 2ch minmax(0, 1fr);
+  min-block-size: 21px;
+  align-items: stretch;
+}
+.project-git-local-diff .astragit-text-diff.is-unified .astragit-diff-line {
+  grid-template-columns: 6ch 6ch 2ch minmax(0, 1fr);
+}
+.project-git-local-diff .astragit-diff-line-number,
+.project-git-local-diff .astragit-diff-line-sign {
+  box-sizing: border-box;
+  padding-inline: 4px;
+  color: var(--astra-product-muted);
+  text-align: end;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.project-git-local-diff .astragit-diff-line.is-context > .astragit-diff-line-number,
+.project-git-local-diff .astragit-diff-line.is-context > .git-line-select {
+  background: var(--astra-product-panel-muted);
+}
+.project-git-local-diff .astragit-diff-line-number {
+  border: 0;
+  font: inherit;
+  line-height: 21px;
+}
+.project-git-local-diff .astragit-diff-line-sign {
+  padding-inline: 0;
+  text-align: center;
+}
+.project-git-local-diff .astragit-diff-line > code {
+  display: block;
+  padding: 0 12px 0 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: pre;
+}
+.project-git-local-diff .astragit-diff-line.is-addition {
+  background: var(--local-git-addition-bg);
+}
+.project-git-local-diff .astragit-diff-line.is-deletion {
+  background: var(--local-git-deletion-bg);
+}
+.project-git-local-diff .astragit-diff-line.is-addition .astragit-diff-line-sign {
+  color: var(--local-git-addition);
+}
+.project-git-local-diff .astragit-diff-line.is-deletion .astragit-diff-line-sign {
+  color: var(--local-git-deletion);
+}
+.project-git-local-diff .astragit-diff-line mark {
+  padding: 0;
+  border-radius: 4px;
+  color: inherit;
+  background: transparent;
+}
+.project-git-local-diff .astragit-diff-line.is-addition mark {
+  background: color-mix(in srgb, #22c55e 30%, transparent);
+}
+.project-git-local-diff .astragit-diff-line.is-deletion mark {
+  background: color-mix(in srgb, #ef4444 26%, transparent);
+}
+.project-git-local-diff .astragit-diff-line.is-empty,
+.project-git-local-diff .astragit-diff-line.is-metadata {
+  background: var(--astra-product-panel-muted);
+  color: var(--astra-product-muted);
+}
+
+/* 逐行选择：点击增删行及行号、Shift 连选、Ctrl/⌘ 多选、右键菜单。 */
+.project-git-local-diff .astragit-diff-line > .git-line-select {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.project-git-local-diff .astragit-diff-line > .git-line-select:focus-visible {
+  outline: 2px solid var(--astra-product-accent);
+  outline-offset: -2px;
+}
+.project-git-local-diff .astragit-diff-line > .git-line-select:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.project-git-local-diff .astragit-diff-line[data-line-selected] {
+  box-shadow: inset 3px 0 var(--astra-product-accent);
+  background: color-mix(in srgb, var(--astra-product-accent) 15%, var(--astra-product-panel));
+}
+.project-git-local-diff .astragit-diff-line[data-line-selected] > .git-line-select {
+  color: var(--astra-product-accent);
+  font-weight: 600;
+}
+.project-git-local-diff .astragit-diff-line.is-empty[data-line-interactive] {
+  cursor: pointer;
+}
+.project-git-local-diff .astragit-diff-line.is-empty[data-line-selected] {
+  background: color-mix(in srgb, var(--astra-product-accent) 15%, var(--astra-product-panel));
+}
+
+.git-line-changes {
+  display: flex;
+  flex: 1;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.project-git-local-diff > .git-lines-toolbar,
+.git-lines-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex: none;
+  min-height: 56px;
+  padding: 8px 16px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--astra-product-line);
+  background: var(--astra-product-panel-muted);
+  font: 12px/1.45 var(--astra-font-family-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif);
+}
+.git-lines-context {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.git-lines-status {
+  margin: 0;
+  color: var(--astra-product-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.git-lines-context > small {
+  display: block;
+  color: var(--astra-product-muted);
+  font-size: 11.5px;
+}
+.git-lines-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-inline-start: auto;
+}
+.git-lines-toolbar button,
+.git-lines-error button {
+  min-height: 26px;
+  padding: 3px 9px;
+  border: 1px solid var(--astra-product-line);
+  border-radius: 5px;
+  background: var(--astra-product-panel);
+  color: var(--astra-product-text);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.git-lines-toolbar button:not(:disabled):hover {
+  background: var(--astra-interaction-hover);
+}
+.git-lines-toolbar button:focus-visible {
+  outline: 2px solid var(--astra-product-accent);
+  outline-offset: 1px;
+}
+.git-lines-toolbar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.git-lines-toolbar button[data-primary]:not(:disabled) {
+  border-color: color-mix(in srgb, var(--astra-product-accent) 30%, var(--astra-product-line));
+  background: color-mix(in srgb, var(--astra-product-accent) 10%, var(--astra-product-panel));
+  color: var(--astra-product-accent);
+  font-weight: 600;
+}
+.git-lines-toolbar button[data-danger]:not(:disabled) {
+  color: var(--astra-control-danger-text, #a63f42);
+}
+
+/* 文件状态列表：状态徽标、文件名与目录同行、常显操作入口。 */
+.macos-ai-app.astra-shell .project-git-change-tree > header {
+  min-height: 30px;
+}
+.macos-ai-app.astra-shell .project-git-change-tree > header > strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+.macos-ai-app.astra-shell .project-git-file-selection-status {
+  margin: 0;
+  padding: 0 10px 7px;
+  color: var(--astra-product-muted);
+  font-size: 11px;
+  line-height: 16px;
+}
+.macos-ai-app.astra-shell .project-git-change-file-label > strong {
+  font-weight: 600;
+  font-size: 12px;
+}
+.macos-ai-app.astra-shell .project-git-change-file-label > small {
+  font-size: 11px;
+}
+.macos-ai-app.astra-shell .project-git-change-file-row > .project-git-file-actions {
+  opacity: 0.65;
+  color: var(--astra-product-muted);
+}
+.macos-ai-app.astra-shell .project-git-change-file-row:hover > .project-git-file-actions,
+.macos-ai-app.astra-shell .project-git-change-file-row.is-current > .project-git-file-actions {
+  opacity: 1;
+}
+.macos-ai-app.astra-shell svg.git-file-status-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+.git-file-status-icon .git-file-status-background {
+  fill: #64748b;
+}
+.git-file-status-icon[data-status='modified'] .git-file-status-background {
+  fill: #facc15;
+}
+.git-file-status-icon:is([data-status='added'], [data-status='untracked'], [data-status='copied']) .git-file-status-background {
+  fill: #22c55e;
+}
+.git-file-status-icon:is([data-status='deleted'], [data-status='conflict']) .git-file-status-background {
+  fill: #ef4444;
+}
+.git-file-status-icon .git-file-status-symbol {
+  stroke: #111827;
+}
+.git-file-status-icon .git-file-status-symbol [fill='white'] {
+  fill: #111827;
+}
