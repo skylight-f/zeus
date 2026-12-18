@@ -54,7 +54,7 @@ type Props = Common & {
 };
 export function workName(work: Work, projects: readonly Project[], zh: boolean) {
   if (work.project === sharedWork) return zh ? '跨端联调' : 'Integration';
-  return projects.find((p) => p.id === work.project)?.name ?? (work.project ? (zh ? '已移除的代码项目' : 'Removed project') : zh ? '未拆分' : 'Unsplit');
+  return projects.find((p) => p.id === work.project)?.name ?? (work.project ? (zh ? '已移除的代码项目' : 'Removed project') : zh ? '未指定项目' : 'No project');
 }
 export function PersonalScheduleDialog(p: Props) {
   const { state, data, save, close, zh, items, groups, projects, change } = p;
@@ -143,7 +143,7 @@ export function PersonalScheduleDialog(p: Props) {
     return (
       <Panel
         {...common}
-        title={zh ? '拆分到代码项目' : 'Split by project'}
+        title={zh ? '分配到代码项目' : 'Assign to code projects'}
         disabled={!valid}
         submit={() => {
           const next = selected.map((project) => all.find((w) => w.project === project) ?? (active && target === project ? { ...active, project } : { project, hours: {} }));
@@ -198,7 +198,7 @@ export function PersonalScheduleDialog(p: Props) {
           {item.groupName} · {workName(work, projects, zh)}
         </small>
         <button type="button" onClick={() => p.split(item)}>
-          {zh ? '管理拆分' : 'Split'}
+          {zh ? '分配到项目' : 'Assign to project'}
         </button>
       </div>
       <label>

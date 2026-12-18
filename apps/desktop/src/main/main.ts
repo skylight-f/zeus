@@ -64,7 +64,7 @@ import { createPersistentWindow } from './persistentWindow.js';
 import { createGitDeliveryWindowPresentation } from './gitDeliveryWindowPresentation.js';
 import { activeSystemWindow, registerSystemWindowIpc, systemWindowChrome, systemWindowOpenHandler, trackSystemWindowAppearance } from './systemWindows.js';
 import { broadcastWindowTitleBarMenuModel, registerWindowTitleBarIpc, trackWindowsMainWindowTitleBar, windowsMainWindowChrome } from './windowTitleBar.js';
-import { showAboutWindow } from './aboutWindow.js';
+import { resolveAboutTechStack, showAboutWindow } from './aboutWindow.js';
 import { resolveTestDisplayPlacement } from './testDisplayPlacement.js';
 import { createNativeTaskClipboardReader, readClipboardText, writeClipboardText } from './clipboardAccess.js';
 import {
@@ -1473,6 +1473,7 @@ function setupMenu(): void {
             iconPath: applicationIconPath(),
             markPath: join(desktopRoot(), 'assets', 'startup-mark.png'),
             preloadPath: join(desktopRoot(), 'dist/preload/about-dialog.cjs'),
+            techStack: resolveAboutTechStack(desktopRoot()),
             parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
           });
         },

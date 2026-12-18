@@ -557,15 +557,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 执行结果沿用统一语义色：成功绿色（#00cc00），失败红色；运行中保留品牌蓝。 */
 .status-succeeded {
-  color: var(--astra-status-success-text);
+  color: #00cc00;
 }
 
 .status-failed,
 .status-timed_out,
 .status-rejected,
 .status-stale {
-  color: var(--astra-control-danger-text);
+  color: var(--astra-danger-text, #c0392b);
 }
 
 .status-running,

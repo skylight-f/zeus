@@ -337,12 +337,13 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
       </div>
     );
   }
-  function row(item: ScheduleItem, works: Work[], summary: boolean) {
+  function row(item: ScheduleItem, works: Work[], summary: boolean, childRow = false) {
     const w = works[0],
-      child = !summary && !!w.project;
+      child = !summary && childRow;
     const open = !hidden.has(item.id);
     const name = child ? workName(w, projects, zh) : item.title;
     const split = () => setDialog({ type: 'split', item });
+    const projectCount = new Set(works.map((entry) => entry.project).filter(Boolean)).size;
     const color = child
       ? w.project === sharedWork
         ? 2
@@ -359,13 +360,22 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
             <span>
               <b>{name}</b>
               {!child && (
-                <small>{[item.code, item.priority, summary ? (zh ? works.length + ' 项工作' : works.length + ' parts') : '', item.end != null ? (zh ? '截止 ' : 'Due ') + dateLabel(item.end) : ''].filter(Boolean).join(' · ')}</small>
+                <small>
+                  {[
+                    item.code,
+                    item.priority,
+                    summary ? (zh ? `已分配到 ${projectCount} 个项目` : `Assigned to ${projectCount} ${projectCount === 1 ? 'project' : 'projects'}`) : '',
+                    item.end != null ? (zh ? '截止 ' : 'Due ') + dateLabel(item.end) : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </small>
               )}
             </span>
           </button>
           {!child && (
             <button className="ps-link" onClick={split}>
-              {summary ? (zh ? '管理' : 'Manage') : zh ? '拆分' : 'Split'}
+              {zh ? '分配到项目' : 'Assign to project'}
             </button>
           )}
         </div>
@@ -512,11 +522,11 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
               {!hidden.has(id) &&
                 rows.map((item) => {
                   const works = shown(item),
-                    split = !!works[0].project;
+                    split = works.some((w) => !!w.project);
                   return (
                     <div key={item.id}>
                       {row(item, works, split)}
-                      {split && !hidden.has(item.id) && works.map((w) => row(item, [w], false))}
+                      {split && !hidden.has(item.id) && works.map((w) => row(item, [w], false, true))}
                     </div>
                   );
                 })}

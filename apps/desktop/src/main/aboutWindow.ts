@@ -1,8 +1,63 @@
 import { BrowserWindow, nativeTheme, screen } from 'electron';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 /** 关于窗口使用固定尺寸，布局按居中内容和底部操作区排布。 */
-const aboutWindowSize = { width: 420, height: 400 };
+const aboutWindowSize = { width: 580, height: 600 };
+
+type AboutTechStackGroupId = 'core' | 'ai' | 'service' | 'feature';
+
+export interface AboutTechStackItem {
+  name: string;
+  version: string;
+}
+
+export interface AboutTechStackSection {
+  id: AboutTechStackGroupId;
+  items: AboutTechStackItem[];
+}
+
+const aboutTechStackGroupIds: AboutTechStackGroupId[] = ['core', 'ai', 'service', 'feature'];
+
+const aboutTechStackGroupLabels: Record<AboutTechStackGroupId, { zh: string; en: string }> = {
+  core: { zh: '基础架构', en: 'Foundation' },
+  ai: { zh: 'AI 与执行', en: 'AI Runtime' },
+  service: { zh: '服务存储', en: 'Services' },
+  feature: { zh: '功能组件', en: 'Components' },
+};
+
+/** 读取构建时生成的依赖版本，并补充主进程可确认的运行时版本。 */
+export function resolveAboutTechStack(root: string): AboutTechStackSection[] {
+  let manifest: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(join(root, 'dist', 'main', 'tech-stack.json'), 'utf8'));
+    if (parsed && typeof parsed === 'object') manifest = parsed as Record<string, unknown>;
+  } catch {
+    // 构建元信息缺失时仍展示运行时版本。
+  }
+  const packageItems = (id: AboutTechStackGroupId): AboutTechStackItem[] => {
+    const raw = manifest[id];
+    if (!Array.isArray(raw)) return [];
+    return raw.flatMap((entry) => {
+      if (!entry || typeof entry !== 'object') return [];
+      const record = entry as Record<string, unknown>;
+      const name = typeof record.name === 'string' ? record.name.trim() : '';
+      const version = typeof record.version === 'string' ? record.version.trim() : '';
+      return name && version ? [{ name, version }] : [];
+    });
+  };
+  const runtimeItem = (name: string, version: string | undefined): AboutTechStackItem[] => {
+    const normalized = version?.trim();
+    return normalized ? [{ name, version: normalized }] : [];
+  };
+  const sections: Record<AboutTechStackGroupId, AboutTechStackItem[]> = {
+    core: [...runtimeItem('Electron', process.versions.electron), ...runtimeItem('Node.js', process.versions.node), ...runtimeItem('Chromium', process.versions.chrome), ...packageItems('core')],
+    ai: packageItems('ai'),
+    service: [...packageItems('service'), ...runtimeItem('SQLite', process.versions.sqlite)],
+    feature: packageItems('feature'),
+  };
+  return aboutTechStackGroupIds.flatMap((id) => (sections[id].length > 0 ? [{ id, items: sections[id] }] : []));
+}
 
 /** 同时只保留一个关于窗口，菜单再次点击时唤回已有窗口。 */
 let activeAboutWindow: BrowserWindow | undefined;
@@ -15,6 +70,7 @@ export interface AboutWindowOptions {
   iconPath: string;
   markPath: string;
   preloadPath: string;
+  techStack: AboutTechStackSection[];
   parent?: BrowserWindow;
 }
 
@@ -32,6 +88,7 @@ export function showAboutWindow(options: AboutWindowOptions): void {
     version: options.version,
     language: options.language,
     mark: readMarkDataUrl(options.markPath),
+    techStack: options.techStack,
   });
   const bounds = resolveAboutWindowBounds(options.parent);
   const window = new BrowserWindow({
@@ -107,13 +164,17 @@ function readMarkDataUrl(markPath: string): string {
 const aboutWindowCredits = ['聚智能，成所想。', 'Many minds. One purpose.'];
 
 /** 本地文档只渲染应用元信息，不加载网络资源、脚本库或宿主能力。 */
-function aboutWindowHtml(input: { appName: string; version: string; language: 'zh-CN' | 'en-US'; mark: string }): string {
+function aboutWindowHtml(input: { appName: string; version: string; language: 'zh-CN' | 'en-US'; mark: string; techStack: AboutTechStackSection[] }): string {
   const zh = input.language !== 'en-US';
   const data = JSON.stringify({
     title: zh ? `关于 ${input.appName}` : `About ${input.appName}`,
     appName: input.appName,
     version: zh ? `版本 ${input.version}` : `Version ${input.version}`,
     credits: aboutWindowCredits,
+    techStack: input.techStack.map((section) => ({
+      label: zh ? aboutTechStackGroupLabels[section.id].zh : aboutTechStackGroupLabels[section.id].en,
+      items: section.items,
+    })),
     close: zh ? '确定' : 'OK',
     mark: input.mark,
   }).replaceAll('<', '\\u003c');
@@ -207,6 +268,44 @@ function aboutWindowHtml(input: { appName: string; version: string; language: 'z
   }
   .about-credits p { margin: 0; }
   .about-credits p:last-child { color: var(--about-subtle); font-size: 12.5px; }
+  .about-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    margin: 18px 0 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--about-border);
+    color: var(--about-subtle);
+    font-size: 12px;
+    line-height: 1.5;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+  }
+  .about-stack:empty { display: none; }
+  .about-stack-section {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .about-stack-heading {
+    flex: 0 0 68px;
+    color: var(--about-muted);
+    font-weight: 600;
+  }
+  .about-stack-items {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: 2px 0;
+  }
+  .about-stack-item { white-space: nowrap; }
+  .about-stack-item + .about-stack-item::before {
+    content: '·';
+    margin: 0 7px;
+    opacity: 0.65;
+  }
   .about-footer {
     display: flex;
     align-items: center;
@@ -241,6 +340,7 @@ function aboutWindowHtml(input: { appName: string; version: string; language: 'z
     <h1 id="about-name"></h1>
     <p class="about-version" id="about-version"></p>
     <div class="about-credits" id="about-credits"></div>
+    <div class="about-stack" id="about-stack"></div>
   </section>
   <footer class="about-footer">
     <button id="about-close" type="button" autofocus></button>
@@ -259,6 +359,24 @@ function aboutWindowHtml(input: { appName: string; version: string; language: 'z
     const paragraph = document.createElement('p');
     paragraph.textContent = line;
     credits.append(paragraph);
+  }
+  const stack = document.getElementById('about-stack');
+  for (const section of data.techStack) {
+    const row = document.createElement('div');
+    row.className = 'about-stack-section';
+    const heading = document.createElement('span');
+    heading.className = 'about-stack-heading';
+    heading.textContent = section.label;
+    const items = document.createElement('span');
+    items.className = 'about-stack-items';
+    for (const item of section.items) {
+      const entry = document.createElement('span');
+      entry.className = 'about-stack-item';
+      entry.textContent = item.name + ' ' + item.version;
+      items.append(entry);
+    }
+    row.append(heading, items);
+    stack.append(row);
   }
   const closeButton = document.getElementById('about-close');
   closeButton.textContent = data.close;
