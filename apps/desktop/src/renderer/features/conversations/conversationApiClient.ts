@@ -142,6 +142,8 @@ export interface ConversationApiClient {
   renameConversation: (projectId: string, conversationId: string, title: string) => Promise<NativeConversationChoice>;
   /** 将会话关联到工作项（任务/需求/bug），或传 null 移出关联。 */
   assignConversationWorkItem: (projectId: string, conversationId: string, workItemId: string | null) => Promise<NativeConversationChoice>;
+  /** 切换会话所属项目；目标项目必须为可用的业务项目。 */
+  moveConversationToProject: (projectId: string, conversationId: string, targetProjectId: string) => Promise<NativeConversationChoice>;
   restoreArchivedNativeConversation: (projectId: string, conversationId: string) => Promise<{ acknowledged: true }>;
   updateNativePermissionMode: (projectId: string, conversationId: string, permissionMode: NativePermissionMode) => Promise<{ acknowledged: true }>;
   updateNativeCollaborationMode: (projectId: string, conversationId: string, collaborationMode: NativeCollaborationMode) => Promise<{ acknowledged: true }>;
@@ -321,6 +323,10 @@ export function createConversationApiClient(transport: LocalApiTransport): Conve
     assignConversationWorkItem: async (projectId, conversationId, workItemId) => {
       const body = await buildConversationCommandRequest({ commandType: conversationClientCommandTypes.workItemAssign, conversationId, value: { workItemId } });
       return transport.request<NativeConversationChoice>(`${conversationPath(projectId, conversationId)}/work-item`, jsonRequest('PUT', body));
+    },
+    moveConversationToProject: async (projectId, conversationId, targetProjectId) => {
+      const body = await buildConversationCommandRequest({ commandType: conversationClientCommandTypes.projectAssign, conversationId, value: { targetProjectId } });
+      return transport.request<NativeConversationChoice>(`${conversationPath(projectId, conversationId)}/project`, jsonRequest('PUT', body));
     },
     restoreArchivedNativeConversation: async (projectId, conversationId) => {
       const body = await buildConversationCommandRequest({ commandType: conversationClientCommandTypes.providerThreadRestore, conversationId, value: {} });

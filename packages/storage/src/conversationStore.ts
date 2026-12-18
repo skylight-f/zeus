@@ -1876,6 +1876,27 @@ export class ConversationRepository {
     return updated;
   }
 
+  /** 切换会话所属项目并解除原项目工作项关联；历史内容与执行目录保持不变。 */
+  updateProjectId(conversationId: string, projectId: string): AstraConversationWithMessagesRecord {
+    const existing = this.getById(conversationId);
+    if (!existing) {
+      throw new Error(`Astra conversation not found: ${conversationId}`);
+    }
+    if (existing.projectId === projectId) return existing;
+    const timestamp = nowIso();
+    this.db.durableTransactionSync(() => {
+      this.db.execute(`UPDATE conversations SET project_id = ?, work_item_id = NULL, updated_at = ? WHERE id = ?`, [projectId, timestamp, conversationId]);
+      this.db.execute(`UPDATE conversation_resources SET project_id = ? WHERE conversation_id = ?`, [projectId, conversationId]);
+      this.db.execute(`UPDATE turn_change_sets SET project_id = ? WHERE conversation_id = ?`, [projectId, conversationId]);
+      this.db.execute(`UPDATE conversation_session_file_edit_grants SET project_id = ? WHERE conversation_id = ?`, [projectId, conversationId]);
+    });
+    const updated = this.getById(conversationId);
+    if (!updated) {
+      throw new Error(`Astra conversation not found: ${conversationId}`);
+    }
+    return updated;
+  }
+
   listByProjectLegacy(projectId: string, limit = 20): AstraConversationWithMessagesRecord[] {
     return this.listByProject(projectId, { limit }).items;
   }

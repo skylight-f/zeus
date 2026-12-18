@@ -724,6 +724,14 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
           else if (projectId) void refreshNativeProjectConversationChoices(projectId);
           void refreshArchivedConversations();
         }
+        if (event.type === 'conversation.project.changed') {
+          const previousProjectId = typeof event.payload.previousProjectId === 'string' ? event.payload.previousProjectId : null;
+          const projectId = typeof event.payload.projectId === 'string' ? event.payload.projectId : null;
+          const previousWorkItemId = typeof event.payload.previousWorkItemId === 'string' ? event.payload.previousWorkItemId : null;
+          if (previousProjectId) void refreshNativeProjectConversationChoices(previousProjectId).catch((error: unknown) => recordRealtimeSynchronizationError('conversation-project-realtime-refresh', error));
+          if (projectId) void refreshNativeProjectConversationChoices(projectId).catch((error: unknown) => recordRealtimeSynchronizationError('conversation-project-realtime-refresh', error));
+          if (previousWorkItemId) void refreshNativeConversationChoices(previousWorkItemId).catch((error: unknown) => recordRealtimeSynchronizationError('conversation-project-realtime-refresh', error));
+        }
         if (event.type === 'project.git_delivery.changed' && typeof event.payload.projectId === 'string') {
           // 交付进度只更新运行投影，不能把等待和提交说明生成当作 Git 变化。
           if (typeof event.payload.taskId === 'string') taskGitDeliveryChangedRef.current(event.payload.taskId);
@@ -1922,6 +1930,50 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     await reconcileNativeConversationProjectSnapshot(conversation.projectId);
   }
 
+  /** 切换会话所属项目后同步新旧项目目录；当前会话仍打开时切换到目标项目并保持选中。 */
+  async function moveConversationToProject(conversation: NativeConversationChoice, targetProjectId: string): Promise<void> {
+    const client = props.nativeConversationClient;
+    if (!client || !targetProjectId || targetProjectId === conversation.projectId) return;
+    const previousProjectId = conversation.projectId;
+    const previousWorkItemId = conversation.workItemId;
+    const wasSelected = selectedNativeConversationIdRef.current === resolveConversationNavigationId(conversation);
+    const updated = await client.conversations.moveConversationToProject(previousProjectId, conversation.id, targetProjectId);
+    setNativeConversationChoicesByProject((current) => {
+      const next = { ...current };
+      for (const [projectId, snapshot] of Object.entries(current)) {
+        if (projectId !== previousProjectId) continue;
+        next[projectId] = {
+          ...snapshot,
+          choices: snapshot.choices.filter((choice) => choice.id !== conversation.id),
+          items: snapshot.items.filter((choice) => choice.id !== conversation.id),
+        };
+      }
+      next[targetProjectId] = upsertProjectConversationChoiceSnapshot(current[targetProjectId], updated);
+      nativeConversationChoicesByProjectRef.current = next;
+      return next;
+    });
+    if (previousWorkItemId) {
+      setNativeConversationChoicesByTask((current) => {
+        const snapshot = current[previousWorkItemId];
+        if (!snapshot) return current;
+        const choices = snapshot.choices.filter((choice) => choice.id !== conversation.id);
+        const next = {
+          ...current,
+          [previousWorkItemId]: { ...snapshot, hasHistory: choices.length > 0, requiresChoice: choices.length > 0, choices, items: choices },
+        };
+        nativeConversationChoicesByTaskRef.current = next;
+        return next;
+      });
+    }
+    reconcileNativeConversationProjectionStates([updated]);
+    await Promise.all([
+      reconcileNativeConversationProjectSnapshot(previousProjectId).catch((error: unknown) => recordLocalError('conversation-project-refresh', error, true)),
+      reconcileNativeConversationProjectSnapshot(targetProjectId).catch((error: unknown) => recordLocalError('conversation-project-refresh', error, true)),
+      previousWorkItemId ? refreshNativeConversationChoices(previousWorkItemId).catch((error: unknown) => recordLocalError('conversation-project-refresh', error, true)) : Promise.resolve(),
+    ]);
+    if (wasSelected) await openNativeConversationPage(updated).catch((error: unknown) => recordLocalError('conversation-project-selection', error));
+  }
+
   async function restoreTaskConversation(conversation: NativeConversationChoice): Promise<void> {
     const client = props.nativeConversationClient;
     if (!client || restoringArchivedConversationId) return;
@@ -2455,6 +2507,14 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     const workItem = snapshot.tasks.find((candidate) => candidate.id === workItemId);
     if (!workItem) return;
     void runAfterWorkspaceLeave(async () => {
+      /** 工作项可能属于其他项目；任务会话在服务端按工作项所属项目创建，这里同步切换当前项目。 */
+      if (activeProjectIdRef.current !== workItem.projectId) {
+        const workItemProject = snapshot.projects.find((candidate) => candidate.id === workItem.projectId);
+        if (workItemProject) {
+          activeProjectIdRef.current = workItemProject.id;
+          setProjectDetail(workItemProject);
+        }
+      }
       nativeConversationSelectionRevision.current += 1;
       resetProjectCreateDialog();
       setActiveNavTarget('conversations');
@@ -3541,6 +3601,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     archiveConversation,
     renameConversation,
     assignConversationWorkItem,
+    moveConversationToProject,
     deleteConversation,
     deleteArchivedConversations,
     authorizeTaskCreateFiles,

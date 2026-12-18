@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ArchiveIcon as Archive } from '@phosphor-icons/react/dist/csr/Archive';
 import { FolderIcon as Folder } from '@phosphor-icons/react/dist/csr/Folder';
+import { FoldersIcon as Folders } from '@phosphor-icons/react/dist/csr/Folders';
 import { MagnifyingGlassIcon as MagnifyingGlass } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
 import { PencilSimpleIcon as PencilSimple } from '@phosphor-icons/react/dist/csr/PencilSimple';
 import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
@@ -29,6 +30,15 @@ export interface ConversationWorkItemOption {
   taskCode?: string;
   title: string;
   statusLabel?: string;
+  /** 工作项所属项目，供跨项目关联时区分与搜索。 */
+  projectName?: string;
+}
+
+/** 切换项目时可选的业务项目摘要。 */
+export interface ConversationProjectOption {
+  projectId: string;
+  name: string;
+  localPath?: string;
 }
 
 /** 菜单只接收真实可执行的会话操作。 */
@@ -56,6 +66,10 @@ export interface ConversationContextMenuProps {
   workItems?: readonly ConversationWorkItemOption[];
   /** 会话当前关联的工作项；未关联时为 null。 */
   currentWorkItemId?: string | null;
+  /** 切换会话所属项目；目标项目必须为业务项目。 */
+  onMoveConversationToProject?: (conversation: NativeConversationChoice, projectId: string) => void | Promise<void>;
+  /** 可切换的项目列表。 */
+  projects?: readonly ConversationProjectOption[];
   /** 彻底删除会话 */
   onDelete?: (conversation: NativeConversationChoice) => void | Promise<void>;
 }
@@ -67,13 +81,21 @@ const labels = {
     renameShortcut: platformShortcutLabel('⌥⌘R'),
     assign: '关联工作项…',
     assignDialogTitle: '关联工作项',
-    assignDialogDescription: '选择该会话关联的工作项（任务/需求/bug）；不关联时按时间平铺显示。',
+    assignDialogDescription: '选择该会话关联的工作项（任务/需求/bug，可跨项目）；不关联时按时间平铺显示。',
     assignSearchPlaceholder: '搜索工作项',
     assignSearchLabel: '搜索工作项',
     assignNone: '不关联工作项',
     assignNoneHint: '按时间平铺显示',
     assignNoMatches: '没有匹配的工作项',
-    assignEmpty: '当前项目还没有工作项',
+    assignEmpty: '还没有可关联的工作项',
+    switchProject: '切换项目…',
+    switchProjectDialogTitle: '切换项目',
+    switchProjectDialogDescription: '选择该会话要归入的项目；切换后会话会从当前项目移动到目标项目，原关联工作项会解除。',
+    switchProjectSearchPlaceholder: '搜索项目',
+    switchProjectSearchLabel: '搜索项目',
+    switchProjectEmpty: '没有可用的项目',
+    switchProjectNoMatches: '没有匹配的项目',
+    switchProjectCurrent: '当前项目',
     archive: '归档',
     archiveShortcut: platformShortcutLabel('⇧⌘A'),
     renameDialogTitle: '重命名会话',
@@ -94,13 +116,21 @@ const labels = {
     renameShortcut: platformShortcutLabel('⌥⌘R'),
     assign: 'Assign to work item…',
     assignDialogTitle: 'Assign to work item',
-    assignDialogDescription: 'Choose the work item (task/requirement/bug) for this conversation; unassigned conversations are listed by time.',
+    assignDialogDescription: 'Choose the work item (task/requirement/bug, across projects) for this conversation; unassigned conversations are listed by time.',
     assignSearchPlaceholder: 'Search work items',
     assignSearchLabel: 'Search work items',
     assignNone: 'No work item',
     assignNoneHint: 'List by time',
     assignNoMatches: 'No matching work items',
-    assignEmpty: 'This project has no work items yet',
+    assignEmpty: 'No work items to associate yet',
+    switchProject: 'Switch project…',
+    switchProjectDialogTitle: 'Switch project',
+    switchProjectDialogDescription: 'Choose the project this conversation belongs to. It will move from the current project and its current work item assignment will be cleared.',
+    switchProjectSearchPlaceholder: 'Search projects',
+    switchProjectSearchLabel: 'Search projects',
+    switchProjectEmpty: 'No projects available',
+    switchProjectNoMatches: 'No matching projects',
+    switchProjectCurrent: 'Current project',
     archive: 'Archive',
     archiveShortcut: platformShortcutLabel('⇧⌘A'),
     renameDialogTitle: 'Rename conversation',
@@ -123,7 +153,7 @@ const labels = {
  * 会话右键菜单
  */
 export function ConversationContextMenu(props: ConversationContextMenuProps) {
-  const { conversation, open, position, onClose, language, onArchive, onRestore, onRename, onAssignWorkItem, onDelete } = props;
+  const { conversation, open, position, onClose, language, onArchive, onRestore, onRename, onAssignWorkItem, onMoveConversationToProject, onDelete } = props;
 
   /** 当前语言下的菜单文案。 */
   const copy = labels[language];
@@ -148,7 +178,17 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
   const assignSearchRef = useRef<HTMLInputElement>(null);
   const workItemOptions = props.workItems ?? [];
   const normalizedAssignFilter = assignFilter.trim().toLocaleLowerCase();
-  const filteredWorkItems = workItemOptions.filter((workItem) => !normalizedAssignFilter || `${workItem.taskCode ?? ''} ${workItem.title}`.toLocaleLowerCase().includes(normalizedAssignFilter));
+  const filteredWorkItems = workItemOptions.filter((workItem) => !normalizedAssignFilter || `${workItem.projectName ?? ''} ${workItem.taskCode ?? ''} ${workItem.title}`.toLocaleLowerCase().includes(normalizedAssignFilter));
+  /** 切换项目弹窗的筛选、选择和提交状态。 */
+  const [projectDialogOpen, setProjectDialogOpen] = useState(false);
+  const [projectBusy, setProjectBusy] = useState(false);
+  const [projectSelection, setProjectSelection] = useState<string | null>(null);
+  const [projectFilter, setProjectFilter] = useState('');
+  const projectPending = useRef(false);
+  const projectSearchRef = useRef<HTMLInputElement>(null);
+  const projectOptions = props.projects ?? [];
+  const normalizedProjectFilter = projectFilter.trim().toLocaleLowerCase();
+  const filteredProjects = projectOptions.filter((project) => !normalizedProjectFilter || `${project.name} ${project.localPath ?? ''}`.toLocaleLowerCase().includes(normalizedProjectFilter));
 
   // 打开重命名对话框时聚焦输入框
   useEffect(() => {
@@ -167,6 +207,13 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
     return () => window.cancelAnimationFrame(frame);
   }, [assignDialogOpen]);
 
+  // 打开切换项目弹窗时聚焦搜索框
+  useEffect(() => {
+    if (!projectDialogOpen) return;
+    const frame = window.requestAnimationFrame(() => projectSearchRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [projectDialogOpen]);
+
   // 对话关闭时重置重命名状态
   useEffect(() => {
     if (!open) {
@@ -180,6 +227,11 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
       setAssignSelection(null);
       setAssignFilter('');
       assignPending.current = false;
+      setProjectDialogOpen(false);
+      setProjectBusy(false);
+      setProjectSelection(null);
+      setProjectFilter('');
+      projectPending.current = false;
     }
   }, [open, conversation.title]);
 
@@ -262,6 +314,45 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
       });
   }
 
+  /** 打开切换项目弹窗，默认选中当前项目。 */
+  function handleProjectOpen(): void {
+    setProjectSelection(conversation.projectId);
+    setProjectFilter('');
+    setProjectDialogOpen(true);
+  }
+
+  function handleProjectCancel(): void {
+    if (projectBusy) return;
+    setProjectDialogOpen(false);
+    setProjectFilter('');
+  }
+
+  /** 保存项目切换；失败时保留弹窗，错误由全局弹窗呈现。 */
+  function handleProjectSubmit(event: FormEvent<HTMLFormElement>): void | Promise<void> {
+    event.preventDefault();
+    if (projectPending.current || !onMoveConversationToProject) return;
+    const nextProjectId = projectSelection;
+    if (!nextProjectId || nextProjectId === conversation.projectId) {
+      setProjectDialogOpen(false);
+      onClose();
+      return;
+    }
+    projectPending.current = true;
+    setProjectBusy(true);
+    return Promise.resolve(onMoveConversationToProject(conversation, nextProjectId))
+      .then(() => {
+        setProjectDialogOpen(false);
+        onClose();
+      })
+      .catch((error: unknown) => {
+        reportApplicationError(error, { language: language === 'zh-CN' ? 'zh-CN' : 'en' });
+      })
+      .finally(() => {
+        projectPending.current = false;
+        setProjectBusy(false);
+      });
+  }
+
   /** 确认删除；失败时保留弹窗，错误由全局弹窗呈现。 */
   function handleDeleteSubmit(event: FormEvent<HTMLFormElement>): void | Promise<void> {
     event.preventDefault();
@@ -304,6 +395,14 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
               <PencilSimple aria-hidden="true" />
               <span>{copy.rename}</span>
               <kbd>{copy.renameShortcut}</kbd>
+            </Button>
+          ) : null}
+
+          {/* 切换项目 */}
+          {onMoveConversationToProject ? (
+            <Button unstyled type="button" role="menuitem" onClick={handleProjectOpen}>
+              <Folders aria-hidden="true" />
+              <span>{copy.switchProject}</span>
             </Button>
           ) : null}
 
@@ -378,6 +477,70 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
         </ModalPortal>
       )}
 
+      {/* 切换项目对话框 */}
+      {projectDialogOpen && (
+        <ModalPortal
+          rootClassName="conversation-rename-dialog-portal-root"
+          backdropClassName="conversation-rename-dialog-backdrop"
+          dismissDisabled={projectBusy}
+          onDismiss={handleProjectCancel}
+          role="dialog"
+          aria-labelledby="conversation-project-dialog-title"
+          aria-describedby="conversation-project-dialog-description"
+        >
+          <Form className="conversation-rename-dialog conversation-assign-dialog astra-solid-form-surface" onSubmit={handleProjectSubmit}>
+            <header className="conversation-rename-dialog-header">
+              <strong id="conversation-project-dialog-title">{copy.switchProjectDialogTitle}</strong>
+              <small id="conversation-project-dialog-description">{copy.switchProjectDialogDescription}</small>
+            </header>
+            <div className="conversation-rename-dialog-body">
+              <div className="conversation-assign-search">
+                <MagnifyingGlass aria-hidden="true" />
+                <input
+                  ref={projectSearchRef}
+                  id="conversation-project-search"
+                  value={projectFilter}
+                  placeholder={copy.switchProjectSearchPlaceholder}
+                  aria-label={copy.switchProjectSearchLabel}
+                  spellCheck={false}
+                  disabled={projectBusy}
+                  onChange={(event) => setProjectFilter(event.currentTarget.value)}
+                />
+              </div>
+              <div className="conversation-assign-options" role="radiogroup" aria-label={copy.switchProjectDialogTitle}>
+                {filteredProjects.map((project) => {
+                  const selected = projectSelection === project.projectId;
+                  const current = conversation.projectId === project.projectId;
+                  return (
+                    <button
+                      key={project.projectId}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      className={`conversation-assign-option${selected ? ' is-selected' : ''}`}
+                      disabled={projectBusy}
+                      onClick={() => setProjectSelection(project.projectId)}
+                    >
+                      <span className="conversation-assign-option-title">{project.name}</span>
+                      {current || project.localPath ? <small className="conversation-assign-option-meta">{[current ? copy.switchProjectCurrent : null, project.localPath].filter(Boolean).join(' · ')}</small> : null}
+                    </button>
+                  );
+                })}
+                {projectOptions.length === 0 ? <p className="conversation-assign-empty">{copy.switchProjectEmpty}</p> : filteredProjects.length === 0 ? <p className="conversation-assign-empty">{copy.switchProjectNoMatches}</p> : null}
+              </div>
+            </div>
+            <footer className="conversation-rename-dialog-footer">
+              <Button variant="secondary" size="regular" onClick={handleProjectCancel} disabled={projectBusy}>
+                {copy.renameCancel}
+              </Button>
+              <Button type="submit" variant="primary" size="regular" busy={projectBusy} disabled={!projectSelection || projectSelection === conversation.projectId || projectBusy}>
+                {projectBusy ? copy.renameSaving : copy.renameSave}
+              </Button>
+            </footer>
+          </Form>
+        </ModalPortal>
+      )}
+
       {/* 归属到需求对话框 */}
       {assignDialogOpen && (
         <ModalPortal
@@ -433,7 +596,9 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
                       onClick={() => setAssignSelection(workItem.workItemId)}
                     >
                       <span className="conversation-assign-option-title">{workItem.title}</span>
-                      {workItem.taskCode || workItem.statusLabel ? <small className="conversation-assign-option-meta">{[workItem.taskCode, workItem.statusLabel].filter(Boolean).join(' · ')}</small> : null}
+                      {workItem.projectName || workItem.taskCode || workItem.statusLabel ? (
+                        <small className="conversation-assign-option-meta">{[workItem.projectName, workItem.taskCode, workItem.statusLabel].filter(Boolean).join(' · ')}</small>
+                      ) : null}
                     </button>
                   );
                 })}

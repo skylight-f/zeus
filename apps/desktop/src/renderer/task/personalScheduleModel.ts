@@ -198,8 +198,8 @@ export function updateScheduleItemProjects(data: ScheduleData, item: ScheduleIte
   const storedItem = data.entries[item.id]?.item ?? item;
   return { ...data, entries: { ...data.entries, [item.id]: { item: storedItem, work: next } } };
 }
-/** 把已归属需求的会话所在项目补入计划拆分，保留既有工时与手动拆分。 */
-export function syncRequirementScheduleSplits(data: ScheduleData, items: readonly ScheduleItem[], requirements: readonly { itemId: string; projectIds: readonly string[] }[]): ScheduleData | null {
+/** 把已归属事项的会话所在项目补入计划拆分，保留既有工时与手动拆分。 */
+export function syncConversationScheduleSplits(data: ScheduleData, items: readonly ScheduleItem[], requirements: readonly { itemId: string; projectIds: readonly string[] }[]): ScheduleData | null {
   const byId = new Map(items.map((item) => [item.id, item]));
   let changed = false;
   const entries = { ...data.entries };

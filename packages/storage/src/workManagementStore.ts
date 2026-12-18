@@ -1554,11 +1554,12 @@ export class TaskRepository {
   }
 
   /** 会话入口补齐分页之外的任务，不读取正文或丢失活动与未读入口。 */
-  summariesByIds(projectId: string, taskIds: readonly string[]): AstraTaskSummary[] {
+  summariesByIds(projectId: string | null, taskIds: readonly string[]): AstraTaskSummary[] {
     const result: AstraTaskSummary[] = [];
     for (let offset = 0; offset < taskIds.length; offset += 200) {
       const batch = taskIds.slice(offset, offset + 200);
-      result.push(...this.readSummaries(`project_id = ? AND deleted_at IS NULL AND id IN (${batch.map(() => '?').join(',')})`, [projectId, ...batch]));
+      const placeholders = batch.map(() => '?').join(',');
+      result.push(...(projectId === null ? this.readSummaries(`deleted_at IS NULL AND id IN (${placeholders})`, batch) : this.readSummaries(`project_id = ? AND deleted_at IS NULL AND id IN (${placeholders})`, [projectId, ...batch])));
     }
     return result;
   }

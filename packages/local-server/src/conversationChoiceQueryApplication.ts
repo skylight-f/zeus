@@ -207,11 +207,14 @@ export class ConversationChoiceQueryApplication {
       taskChoices.set(conversation.workItemId, choices);
     }
     const sortedProjectChoices = projectChoices.sort(compareConversationWorkStartedDesc);
+    /** 会话可以关联其他项目的工作项，任务摘要与所属项目必须按工作项本身读取。 */
+    const taskSummaries = this.ports.tasks.summariesByIds(null, [...taskChoices.keys()]);
+    const taskProjectById = new Map(taskSummaries.map((task) => [task.id, task.projectId]));
     return {
       projectId,
       projectChoices: { projectId, choices: sortedProjectChoices, items: sortedProjectChoices },
-      tasks: this.ports.tasks.summariesByIds(projectId, [...taskChoices.keys()]),
-      taskChoicesByTaskId: Object.fromEntries([...taskChoices].map(([taskId, choices]) => [taskId, this.toTaskSnapshot(taskId, projectId, choices)])),
+      tasks: taskSummaries,
+      taskChoicesByTaskId: Object.fromEntries([...taskChoices].map(([taskId, choices]) => [taskId, this.toTaskSnapshot(taskId, taskProjectById.get(taskId) ?? projectId, choices)])),
     };
   }
 

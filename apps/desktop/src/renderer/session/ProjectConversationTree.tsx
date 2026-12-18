@@ -31,7 +31,7 @@ import { useNewItemMotionIds } from '../ui/useNewItemMotion.js';
 import type { TaskAgentRunStatus } from '../apiClient.js';
 import { taskAgentRunStatusLabels } from '../task/TaskRunStatusChip.js';
 import { beginConversationNavigationTrace } from '../performanceTraceContext.js';
-import { ConversationContextMenu, type ConversationContextMenuLanguage, type ConversationWorkItemOption } from './ConversationContextMenu.js';
+import { ConversationContextMenu, type ConversationContextMenuLanguage, type ConversationProjectOption, type ConversationWorkItemOption } from './ConversationContextMenu.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { Button } from '../ui/Button.js';
 import { Tag } from '@skylight-f/tl-design';
@@ -70,6 +70,8 @@ export type ConversationTreeRuntimeState = 'connecting' | 'reconnecting' | 'paus
 
 export interface ProjectConversationTreeProps {
   groups: ProjectConversationGroup[];
+  /** 全部项目分组：工作项分组与关联菜单跨项目解析工作项时使用。 */
+  workItemGroups?: ProjectConversationGroup[];
   selectedConversationId?: string | null;
   conversationStates?: Record<string, ConversationTreeRuntimeState>;
   onSelectConversation: (conversation: NativeConversationChoice) => void;
@@ -86,6 +88,10 @@ export interface ProjectConversationTreeProps {
   onRenameConversation?: (conversation: NativeConversationChoice, newTitle: string) => Promise<void> | void;
   /** 调整会话关联的工作项；null 表示移出关联。 */
   onAssignWorkItem?: (conversation: NativeConversationChoice, workItemId: string | null) => Promise<void> | void;
+  /** 切换会话所属项目。 */
+  onMoveConversationToProject?: (conversation: NativeConversationChoice, projectId: string) => Promise<void> | void;
+  /** 可切换的业务项目列表。 */
+  projects?: readonly ConversationProjectOption[];
   /** 彻底删除会话 */
   onDeleteConversation?: (conversation: NativeConversationChoice) => Promise<void> | void;
   language: SessionUiLanguage;
@@ -471,8 +477,8 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
     });
   }
 
-  const contextMenuProject = contextMenuState ? flattenedGroups.find(({ project }) => project.projectId === contextMenuState.conversation.projectId)?.project : undefined;
-  const contextMenuWorkItem = contextMenuProject ? buildWorkItemContext(contextMenuProject) : null;
+  const workItemGroups = props.workItemGroups?.length ? props.workItemGroups : props.groups;
+  const workItemContext = buildWorkItemContext(workItemGroups);
   const contextMenuWorkItemId = contextMenuState ? contextMenuState.conversation.workItemId : null;
 
   return (
@@ -498,7 +504,7 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
           )}
           {flattenedGroups.map(({ project, conversations, visibleConversations }) => {
             /** 当前项目视图把已关联工作项的会话按工作项成组，其余会话按时间平铺，两类按最近活跃混排。 */
-            const workItemLayout = props.compactProjectLabel && !normalizedQuery ? buildWorkItemConversationLayout(project, visibleConversations) : null;
+            const workItemLayout = props.compactProjectLabel && !normalizedQuery ? buildWorkItemConversationLayout(visibleConversations, workItemContext.workItems) : null;
             return (
               <section className="session-conversation-project-group" key={project.projectId} aria-label={project.projectName}>
                 {!props.compactProjectLabel && props.onStartConversation ? <ProjectConversationHeader project={project} language={props.language} onStartConversation={props.onStartConversation} /> : null}
@@ -616,8 +622,10 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
           onRename={props.onRenameConversation}
           onDelete={props.onDeleteConversation ? deleteConversation : undefined}
           onAssignWorkItem={props.onAssignWorkItem}
-          workItems={contextMenuWorkItem?.options}
+          workItems={workItemContext.options}
           currentWorkItemId={contextMenuWorkItemId}
+          onMoveConversationToProject={props.onMoveConversationToProject}
+          projects={props.projects}
         />
       </>
     </TLDesignScope>
@@ -650,41 +658,47 @@ function workItemKindLabel(kind: string, language: SessionUiLanguage): string {
   return 'Task';
 }
 
-/** 关联工作项索引：会话按直接关联的工作项成组，工作项列表供归属菜单选择。 */
-function buildWorkItemContext(project: ProjectConversationGroup) {
-  const workItems = new Map(project.tasks.map((task) => [task.taskId, task]));
-  const options: ConversationWorkItemOption[] = project.tasks
-    .map((task) => ({
-      workItemId: task.taskId,
-      taskCode: task.taskCode,
-      title: task.taskTitle,
-      statusLabel: project.taskStatuses.find((status) => status.id === task.managementStatus)?.label || undefined,
-    }))
-    .sort((left, right) => left.taskCode.localeCompare(right.taskCode, undefined, { numeric: true }));
+/** 关联工作项索引：跨项目汇总工作项，供分组解析与归属菜单选择。 */
+function buildWorkItemContext(projects: readonly ProjectConversationGroup[]) {
+  const workItems = new Map<string, { task: ProjectConversationTaskGroup; project: ProjectConversationGroup }>();
+  const options: ConversationWorkItemOption[] = [];
+  for (const project of projects) {
+    for (const task of project.tasks) {
+      if (!workItems.has(task.taskId)) workItems.set(task.taskId, { task, project });
+      options.push({
+        workItemId: task.taskId,
+        projectName: project.projectName,
+        taskCode: task.taskCode,
+        title: task.taskTitle,
+        statusLabel: project.taskStatuses.find((status) => status.id === task.managementStatus)?.label || undefined,
+      });
+    }
+  }
+  options.sort((left, right) => (left.projectName ?? '').localeCompare(right.projectName ?? '') || (left.taskCode ?? '').localeCompare(right.taskCode ?? '', undefined, { numeric: true }));
   return { workItems, options };
 }
 
-/** 已关联工作项的会话按工作项成组；未关联的会话保持单条平铺，二者按最近活跃时间混排。 */
-function buildWorkItemConversationLayout(project: ProjectConversationGroup, conversations: FlattenedConversation[]): WorkItemConversationLayoutItem[] {
-  const { workItems } = buildWorkItemContext(project);
+/** 已关联工作项的会话按工作项成组（可跨项目）；未关联的会话保持单条平铺，二者按最近活跃时间混排。 */
+function buildWorkItemConversationLayout(conversations: FlattenedConversation[], workItems: ReadonlyMap<string, { task: ProjectConversationTaskGroup; project: ProjectConversationGroup }>): WorkItemConversationLayoutItem[] {
   const groups = new Map<string, WorkItemConversationGroup>();
   const items: WorkItemConversationLayoutItem[] = [];
   for (const entry of conversations) {
     const workItemId = entry.conversation.workItemId;
-    const workItem = workItemId ? workItems.get(workItemId) : undefined;
-    if (!workItemId || !workItem) {
+    const resolved = workItemId ? workItems.get(workItemId) : undefined;
+    if (!workItemId || !resolved) {
       items.push({ kind: 'conversation', entry });
       continue;
     }
     let group = groups.get(workItemId);
     if (!group) {
+      const { task: workItem, project: owner } = resolved;
       const statusId = workItem.managementStatus;
       group = {
         id: workItemId,
         title: workItem.taskTitle,
         kind: workItem.taskType ?? 'task',
         statusId,
-        statusLabel: project.taskStatuses.find((status) => status.id === statusId)?.label ?? '',
+        statusLabel: owner.taskStatuses.find((status) => status.id === statusId)?.label ?? '',
         conversations: [],
       };
       groups.set(workItemId, group);

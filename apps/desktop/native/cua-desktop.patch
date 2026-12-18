@@ -2621,14 +2621,19 @@ diff --git a/crates/cua-driver-sdk/src/embedded.rs b/crates/cua-driver-sdk/src/e
 index f17dacc..a3abfc6 100644
 --- a/crates/cua-driver-sdk/src/embedded.rs
 +++ b/crates/cua-driver-sdk/src/embedded.rs
-@@ -865,6 +865,10 @@ pub(crate) fn allowed_environment_name(name: &str) -> bool {
+@@ -865,6 +865,15 @@ pub(crate) fn allowed_environment_name(name: &str) -> bool {
                  | "CUA_LOG"
                  | "CUA_DRIVER_RS_TELEMETRY_ENABLED"
                  | "CUA_TELEMETRY_ENABLED"
-+                // Astra 私有通知和浏览器桥只接收宿主生成的身份与地址。
++                // Astra 私有通知、浏览器桥和后台进程身份只接收宿主生成的值。
++                | "ASTRA_COMPUTER_PACKAGED"
 +                | "ASTRA_CUA_EVENT_TOKEN"
 +                | "ASTRA_CUA_BROWSER_ENDPOINT"
 +                | "ASTRA_CUA_BROWSER_PID"
++                // Windows 私有 worker 运行所需的系统环境。
++                | "USERPROFILE"
++                | "PROGRAMFILES"
++                | "PROGRAMFILES(X86)"
          )
  }
  

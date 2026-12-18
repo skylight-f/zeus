@@ -16,6 +16,7 @@ export const conversationClientCommandTypes = {
   delete: 'conversation.delete',
   rename: 'conversation.rename',
   workItemAssign: 'conversation.work_item.assign',
+  projectAssign: 'conversation.project.assign',
   /** 记录 Astra 系统消息或补充恢复事实。 */
   systemMessageSave: 'conversation.system_message.save',
 } as const;

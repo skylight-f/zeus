@@ -412,6 +412,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     archiveConversation,
     renameConversation,
     assignConversationWorkItem,
+    moveConversationToProject,
     deleteConversation,
     deleteArchivedConversations,
     authorizeTaskCreateFiles,
@@ -1425,6 +1426,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           onCompleteTask={props.onUpdateTaskManagementStatus ? completeSidebarTask : undefined}
           onRenameConversation={props.nativeConversationClient ? renameConversation : undefined}
           onAssignWorkItem={props.nativeConversationClient ? assignConversationWorkItem : undefined}
+          onMoveConversationToProject={props.nativeConversationClient ? moveConversationToProject : undefined}
           onDeleteConversation={props.nativeConversationClient ? deleteConversation : undefined}
           onOpenAutomaticUpdate={openAutomaticUpdate}
           onOpenProjectSection={openProjectSection}

@@ -1,5 +1,5 @@
 import { parseConversationSystemMessage, type ConversationSystemMessageInput, type ConversationSystemMessage } from '@astra/shared';
-import { assertContextCapacity } from '@astra/shared';
+import { assertContextCapacity, isManagedWorkspaceId } from '@astra/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { hasExactInputKeys, unexpectedInputKeys } from './conversationCommandInputKeys.js';
 import type {
@@ -67,6 +67,10 @@ interface WorkItemAssignInput {
   workItemId?: unknown;
 }
 
+interface ProjectAssignInput {
+  targetProjectId?: unknown;
+}
+
 interface GoalClearResult {
   cleared: boolean;
 }
@@ -112,6 +116,7 @@ export function registerConversationCommandRoutes(options: {
     | 'deleteConversation'
     | 'updateTitle'
     | 'updateWorkItemId'
+    | 'updateProjectId'
   >;
   /** 在命令事务内写系统消息与耐久事件。 */
   saveSystemMessage(conversationId: string, input: ConversationSystemMessageInput): ConversationSystemMessage;
@@ -396,8 +401,8 @@ export function registerConversationCommandRoutes(options: {
       const normalizedWorkItemId = workItemId === null ? null : (workItemId as string).trim();
       if (normalizedWorkItemId) {
         const workItem = options.tasks.getById(normalizedWorkItemId, { includeArchived: false });
-        if (!workItem || workItem.projectId !== request.params.projectId) {
-          throw routeError('ASTRA_WORK_ITEM_ASSIGNMENT_INVALID', 'Target work item does not exist in this project.', 400);
+        if (!workItem) {
+          throw routeError('ASTRA_WORK_ITEM_ASSIGNMENT_INVALID', 'Target work item does not exist.', 400);
         }
       }
       application.executeCore({
@@ -412,6 +417,48 @@ export function registerConversationCommandRoutes(options: {
       });
       const current = options.conversations.getById(request.params.conversationId);
       if (!current) throw notFound('ASTRA_NATIVE_CONVERSATION_NOT_FOUND', 'Native conversation not found');
+      return options.toConversationChoice(current);
+    } catch (error) {
+      return sendRouteError(reply, error);
+    }
+  });
+
+  server.put('/api/projects/:projectId/conversations/:conversationId/project', async (request: FastifyRequest<{ Params: ConversationParams; Body: ConversationMutationRequest<ProjectAssignInput> }>, reply) => {
+    try {
+      const parsed = parseCommand(request, conversationCommandTypes.projectAssign);
+      assertExactInputKeys(parsed.input, ['targetProjectId'], parsed.command.commandType);
+      const targetProjectId = parsed.input.targetProjectId;
+      if (typeof targetProjectId !== 'string' || !targetProjectId.trim()) {
+        throw routeError('ASTRA_CONVERSATION_PROJECT_INVALID', 'targetProjectId must be a project id.', 400);
+      }
+      const normalizedTargetProjectId = targetProjectId.trim();
+      const targetProject = options.projects.getById(normalizedTargetProjectId);
+      if (!targetProject || isManagedWorkspaceId(normalizedTargetProjectId)) {
+        throw routeError('ASTRA_CONVERSATION_PROJECT_INVALID', 'Target project does not exist.', 400);
+      }
+      const previous = requireNativeConversation(request.params, false);
+      application.executeCore({
+        parsed,
+        destinationId: 'conversation-project-assignment',
+        resourceId: request.params.conversationId,
+        mutateBusinessState: () => {
+          const conversation = requireNativeConversation(request.params, false);
+          if (!options.isConversationIdle(conversation)) throw routeError('ASTRA_CONVERSATION_PROJECT_IN_PROGRESS', 'Conversation project can change only while the conversation is idle.', 409);
+          if (conversation.workspaceId || conversation.environmentId) {
+            throw routeError('ASTRA_CONVERSATION_PROJECT_WORKTREE_UNSUPPORTED', 'Conversations bound to a task workspace cannot switch projects.', 409);
+          }
+          options.conversations.updateProjectId(conversation.id, normalizedTargetProjectId);
+          return { conversationId: conversation.id, previousProjectId: conversation.projectId, projectId: normalizedTargetProjectId, previousWorkItemId: conversation.workItemId };
+        },
+      });
+      const current = options.conversations.getById(request.params.conversationId);
+      if (!current) throw notFound('ASTRA_NATIVE_CONVERSATION_NOT_FOUND', 'Native conversation not found');
+      options.publishNativeEvent('conversation.project.changed', {
+        conversationId: current.id,
+        projectId: current.projectId,
+        previousProjectId: previous.projectId,
+        previousWorkItemId: previous.workItemId,
+      });
       return options.toConversationChoice(current);
     } catch (error) {
       return sendRouteError(reply, error);

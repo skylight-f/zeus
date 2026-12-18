@@ -858,6 +858,8 @@ export function SidebarNav(props: {
   onRenameConversation?: (conversation: NativeConversationChoice, title: string) => Promise<void>;
   /** 调整会话所属需求或移出需求。 */
   onAssignWorkItem?: (conversation: NativeConversationChoice, workItemId: string | null) => Promise<void>;
+  /** 切换会话所属项目。 */
+  onMoveConversationToProject?: (conversation: NativeConversationChoice, projectId: string) => Promise<void>;
   /** 只在真实会话客户端就绪时提供彻底删除能力。 */
   onDeleteConversation?: (conversation: NativeConversationChoice) => Promise<void>;
   onOpenAutomaticUpdate: () => void;
@@ -1190,6 +1192,7 @@ export function SidebarNav(props: {
       <ProjectConversationTree
         key={group.projectId}
         groups={[group.projectId === temporaryWorkspaceId ? { ...group, projectName: copy.withoutProject } : group]}
+        workItemGroups={props.conversationGroups}
         selectedConversationId={props.selectedConversationId}
         conversationStates={props.conversationStates}
         onSelectConversation={props.onSelectConversation}
@@ -1200,6 +1203,8 @@ export function SidebarNav(props: {
         onCompleteTask={props.onCompleteTask}
         onRenameConversation={props.onRenameConversation}
         onAssignWorkItem={props.onAssignWorkItem}
+        onMoveConversationToProject={props.onMoveConversationToProject}
+        projects={props.projects.filter((project) => !isManagedWorkspaceId(project.id)).map((project) => ({ projectId: project.id, name: project.name, localPath: project.localPath }))}
         onDeleteConversation={props.onDeleteConversation}
         language={props.appLanguage}
         appearance={props.appearance}

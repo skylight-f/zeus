@@ -32,7 +32,7 @@ import { buildPlanItems, formatPlanRange, planPeriod, todayForPlan, type PlanIte
 import { resolveTaskManagementStatus } from './taskWorkspaceModel.js';
 import { useZentaoPlanFeed, type ZentaoPlanClient } from './useZentaoPlanFeed.js';
 import { usePlanTasks } from './usePlanTasks.js';
-import { buildScheduleItems, localScheduleItemId, scheduleIdentity, syncRequirementScheduleSplits, usePersonalSchedule } from './personalScheduleModel.js';
+import { buildScheduleItems, localScheduleItemId, scheduleIdentity, syncConversationScheduleSplits, usePersonalSchedule } from './personalScheduleModel.js';
 import { PersonalSchedule } from './PersonalSchedule.js';
 import { TaskProjectSplitSelect } from './TaskProjectSplitSelect.js';
 import './task-plan.css';
@@ -155,20 +155,19 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
     () => buildScheduleItems(items, feed.items, identity, feed.instanceId, projectNames, directory, props.completedStatusId, schedule.data, zh, feed.confirmedKinds),
     [items, feed.items, identity, feed.instanceId, projectNames, directory, props.completedStatusId, schedule.data, zh, feed.confirmedKinds],
   );
-  /** 会话归属需求后，把会话所在代码项目同步拆入该需求的计划工作。 */
+  /** 会话归属事项后，把会话所在代码项目同步拆入该事项的计划工作（支持跨项目关联）。 */
   useEffect(() => {
     const conversationsByTask = props.conversationsByTask;
     if (!conversationsByTask?.size) return;
     const requirements: { itemId: string; projectIds: string[] }[] = [];
     for (const item of items) {
-      if (item.kind !== 'requirement') continue;
       const conversations = conversationsByTask.get(item.task.id);
       if (!conversations?.length) continue;
       const projectIds = [...new Set(conversations.map((conversation) => conversation.projectId).filter((projectId) => projectNames.has(projectId)))];
       if (projectIds.length) requirements.push({ itemId: localScheduleItemId(item, identity), projectIds });
     }
     if (!requirements.length) return;
-    const next = syncRequirementScheduleSplits(schedule.data, scheduleItems, requirements);
+    const next = syncConversationScheduleSplits(schedule.data, scheduleItems, requirements);
     if (next) schedule.save(next);
   }, [identity, items, projectNames, props.conversationsByTask, schedule.data, scheduleItems]);
   const scheduleItemsById = useMemo(() => new Map(scheduleItems.map((item) => [item.id, item])), [scheduleItems]);
