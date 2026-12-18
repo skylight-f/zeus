@@ -2927,6 +2927,16 @@ export function createConversationApplicationOperations(dependencies: Conversati
   ) {
     await validateNewConversationCapacity(project, body, reservation.contextCapacityTokens);
     if (!isNativeApiRecord(body) || body.mode !== 'create') throw nativeApiError('ASTRA_INVALID_CONVERSATION_START', 'Project conversations require mode create.');
+    let requestedWorkItemId: string | null = null;
+    if (body.workItemId !== undefined) {
+      if (typeof body.workItemId !== 'string' || !body.workItemId.trim()) throw nativeApiError('ASTRA_INVALID_CONVERSATION_START', 'workItemId must be a work item id.');
+      requestedWorkItemId = body.workItemId.trim();
+    }
+    if (requestedWorkItemId) {
+      const workItem = tasks.getById(requestedWorkItemId);
+      if (!workItem || workItem.projectId !== project.id) throw nativeApiError('ASTRA_TASK_NOT_FOUND', 'Work item was not found in the selected project.');
+      if (taskManagementStatusIsTerminal(workItem)) throw nativeApiError('ASTRA_TASK_REOPEN_REQUIRED', 'This task is completed or cancelled. Reopen the task before starting a new conversation.');
+    }
     if (body.source !== undefined && body.source !== 'code_review' && body.source !== 'delivery_conflict') throw nativeApiError('ASTRA_INVALID_CODE_REVIEW', '不支持的项目会话来源。');
     /** 组合冲突会话由已接纳步骤提供隔离目录，客户端不能指定 cwd。 */
     const deliveryWorkspace = body.source === 'delivery_conflict' ? resolveGitDeliveryConflictWorkspace(db, project.id, body.deliveryStepId) : null;
@@ -2977,7 +2987,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     /** 首发评论使用后续消息相同的长度与结构校验。 */
     const conversationContext = conversationSources.enrich(
       normalizeNativeConversationContext(body.conversationContext) ?? undefined,
-      { id: reservation.conversationId, projectId: project.id, workItemId: null },
+      { id: reservation.conversationId, projectId: project.id, workItemId: reservation.taskId ?? null },
       !body.source && typeof body.inheritConversationId === 'string' ? body.inheritConversationId : undefined,
     );
     const content = reviewWorkspace
@@ -3259,8 +3269,11 @@ export function createConversationApplicationOperations(dependencies: Conversati
           ? (conversations.getById(selectedConversationId)?.contextCapacityTokens ?? null)
           : null;
     assertContextCapacity(contextCapacityTokens);
-    /** 交付冲突复用来源任务，不生成另一项任务；重放仍沿用上方冻结的预留。 */
-    const deliveryTaskId = scope.startsWith('project-conversation:') && isNativeApiRecord(body) && body.source === 'delivery_conflict' ? resolveGitDeliveryConflictWorkspace(db, projectId, body.deliveryStepId).taskId : null;
+    /** 交付冲突复用来源任务，不生成另一项任务；项目新会话可直接关联所选工作项；重放仍沿用上方冻结的预留。 */
+    const selectedProjectWorkItemId =
+      scope.startsWith('project-conversation:') && isNativeApiRecord(body) && body.source !== 'delivery_conflict' && typeof body.workItemId === 'string' && body.workItemId.trim() ? body.workItemId.trim() : null;
+    const deliveryTaskId =
+      scope.startsWith('project-conversation:') && isNativeApiRecord(body) && body.source === 'delivery_conflict' ? resolveGitDeliveryConflictWorkspace(db, projectId, body.deliveryStepId).taskId : selectedProjectWorkItemId;
     return {
       contextCapacityTokens,
       contextCapacitySource: contextCapacityTokens === null ? 'engine_default' : 'explicit',

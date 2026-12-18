@@ -6,6 +6,7 @@ import type { CachedQuery } from '../cachedQuery.js';
 import { projectGitQueryEntries, type ProjectGitQueryClient } from '../git/projectGitWorkbenchState.js';
 import { ArrowsClockwiseIcon as ArrowsClockwise } from '@phosphor-icons/react/dist/csr/ArrowsClockwise';
 import { CircleNotchIcon as CircleNotch } from '@phosphor-icons/react/dist/csr/CircleNotch';
+import { ClipboardTextIcon as ClipboardText } from '@phosphor-icons/react/dist/csr/ClipboardText';
 import { DesktopIcon } from '@phosphor-icons/react/dist/csr/Desktop';
 import { FolderIcon as Folder } from '@phosphor-icons/react/dist/csr/Folder';
 import { GitBranchIcon as GitBranch } from '@phosphor-icons/react/dist/csr/GitBranch';
@@ -24,6 +25,10 @@ export interface NewConversationExecutionContextProps {
   projectId: string;
   projects: readonly Pick<ProjectRecord, 'id' | 'name' | 'localPath'>[];
   workspaceMode: 'direct' | 'worktree';
+  /** 新会话可直接关联的当前项目需求。 */
+  requirements?: readonly { value: string; label: string; searchText?: string }[];
+  requirementId?: string;
+  onRequirementChange?: (requirementId: string) => void;
   /** 新工作树分支必须使用的当前全局前缀。 */
   taskBranchPrefix: string;
   worktree?: ConversationWorktreeOptions;
@@ -155,6 +160,14 @@ export function NewConversationExecutionContext(props: NewConversationExecutionC
     ],
     [props.projects, zh],
   );
+  const requirementOptions = useMemo(
+    () => [
+      { value: '', label: zh ? '不关联需求' : 'No requirement', group: zh ? '归属' : 'Owner', searchText: zh ? '不关联 无 需求' : 'none unassigned requirement' },
+      ...(props.requirements ?? []).map((option) => ({ ...option, group: zh ? '需求' : 'Requirements' })),
+    ],
+    [props.requirements, zh],
+  );
+  const selectedRequirement = props.requirements?.find((option) => option.value === props.requirementId) ?? null;
 
   useEffect(() => {
     /** 项目切换后，迟到读取只更新其原项目缓存。 */
@@ -477,6 +490,25 @@ export function NewConversationExecutionContext(props: NewConversationExecutionC
             />
           </span>
         )}
+        {!temporary && props.requirements && props.requirements.length > 0 && props.onRequirementChange ? (
+          <span className="session-new-conversation-context-control">
+            <AstraSelect
+              ariaLabel={zh ? `关联需求：${selectedRequirement?.label ?? '不关联需求'}` : `Requirement: ${selectedRequirement?.label ?? 'No requirement'}`}
+              className="session-new-conversation-context-select"
+              emptyLabel={zh ? '没有匹配的需求' : 'No matching requirements'}
+              onChange={(requirementId) => props.onRequirementChange?.(requirementId)}
+              options={requirementOptions}
+              popoverMinWidth={320}
+              searchable
+              searchPlaceholder={zh ? '搜索需求' : 'Search requirements'}
+              size="compact"
+              triggerIcon={<ClipboardText weight="duotone" />}
+              triggerLabel={selectedRequirement?.label ?? (zh ? '关联需求' : 'Link requirement')}
+              value={props.requirementId ?? ''}
+              disabled={props.disabled || refreshing || branchBusy || projectBusy}
+            />
+          </span>
+        ) : null}
       </div>
 
       <MotionPresence>

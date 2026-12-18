@@ -451,10 +451,13 @@ export interface NativeConversationChoiceLoadCoordinator {
   /** 项目批量读取在发出时固定顺序，包含响应中新发现的任务。 */
   beginSnapshot(taskIds: readonly string[]): number;
 
-  /** 只接收读取期间未被较新请求或实时结果推进的任务。 */
+  /** 读取只接收未被较新请求或实时结果推进的任务。 */
   commitSnapshot(taskId: string, requestVersion: number, snapshot: NativeConversationChoicesSnapshot): NativeConversationChoicesSnapshot | null;
   isCurrent(taskId: string, requestVersion: number): boolean;
   preserveAccepted(choice: NativeConversationChoice): void;
+
+  /** 清掉其他任务遗留的同会话创建回执，避免旧任务快照重新补回已移走的会话。 */
+  discardAccepted(conversationId: string, keepTaskId?: string | null): void;
 
   forget(taskId: string, conversationId: string): void;
   commit(taskId: string, requestVersion: number, snapshot: NativeConversationChoicesSnapshot): NativeConversationChoicesSnapshot | null;
@@ -515,6 +518,13 @@ export function createNativeConversationChoiceLoadCoordinator(): NativeConversat
       accepted.set(choice.id, choice);
       acceptedByTask.set(choice.workItemId, accepted);
     },
+    discardAccepted(conversationId, keepTaskId) {
+      for (const [taskId, accepted] of acceptedByTask) {
+        if (taskId === keepTaskId) continue;
+        if (!accepted.delete(conversationId)) continue;
+        if (accepted.size === 0) acceptedByTask.delete(taskId);
+      }
+    },
     forget(taskId, conversationId) {
       // 已确认归档后，让归档前发出的目录读取失效。
       requestVersions.set(taskId, ++requestSequence);
@@ -531,8 +541,10 @@ export interface NativeProjectConversationChoiceLoadCoordinator {
   begin(projectId: string): number;
   isCurrent(projectId: string, requestVersion: number): boolean;
   preserveAccepted(choice: NativeConversationChoice): void;
+  /** 会话已关联工作项后清掉项目级创建回执，避免旧快照继续把它补回未分组列表。 */
+  discardAccepted(conversationId: string): void;
   forget(projectId: string, conversationId: string): void;
-  commit(projectId: string, requestVersion: number, snapshot: NativeProjectConversationChoicesSnapshot): NativeProjectConversationChoicesSnapshot | null;
+  commit(projectId: string, requestVersion: number, snapshot: NativeProjectConversationChoicesSnapshot, options?: { excludeConversationIds?: ReadonlySet<string> }): NativeProjectConversationChoicesSnapshot | null;
 }
 
 /** 项目 choices 的乱序保护与 task choices 独立，taskId=null 的 durable acceptance 不会被旧 GET 快照覆盖。 */
@@ -553,6 +565,12 @@ export function createNativeProjectConversationChoiceLoadCoordinator(): NativePr
       accepted.set(choice.id, choice);
       acceptedByProject.set(choice.projectId, accepted);
     },
+    discardAccepted(conversationId) {
+      for (const [projectId, accepted] of acceptedByProject) {
+        if (!accepted.delete(conversationId)) continue;
+        if (accepted.size === 0) acceptedByProject.delete(projectId);
+      }
+    },
     forget(projectId, conversationId) {
       // 已确认归档后，让归档前发出的目录读取失效。
       requestVersions.set(projectId, (requestVersions.get(projectId) ?? 0) + 1);
@@ -561,11 +579,19 @@ export function createNativeProjectConversationChoiceLoadCoordinator(): NativePr
       accepted.delete(conversationId);
       if (accepted.size === 0) acceptedByProject.delete(projectId);
     },
-    commit(projectId, requestVersion, snapshot) {
+    commit(projectId, requestVersion, snapshot, options) {
       if (!isCurrent(projectId, requestVersion) || snapshot.projectId !== projectId) return null;
+      const excludedIds = options?.excludeConversationIds;
+      if (excludedIds?.size) {
+        const accepted = acceptedByProject.get(projectId);
+        if (accepted) {
+          for (const conversationId of excludedIds) accepted.delete(conversationId);
+          if (accepted.size === 0) acceptedByProject.delete(projectId);
+        }
+      }
       const loadedIds = new Set(snapshot.choices.map((choice) => choice.id));
-      const preserved = [...(acceptedByProject.get(projectId)?.values() ?? [])].filter((choice) => !loadedIds.has(choice.id));
-      const choices = [...preserved, ...snapshot.choices].filter((choice) => choice.projectId === projectId && choice.workItemId === null).sort(compareConversationWorkStartedDesc);
+      const preserved = [...(acceptedByProject.get(projectId)?.values() ?? [])].filter((choice) => !loadedIds.has(choice.id) && !excludedIds?.has(choice.id));
+      const choices = [...preserved, ...snapshot.choices].filter((choice) => choice.projectId === projectId && choice.workItemId === null && !excludedIds?.has(choice.id)).sort(compareConversationWorkStartedDesc);
       return { projectId, choices, items: choices };
     },
   };
@@ -980,6 +1006,9 @@ export function createSessionWorkspaceTask(task: TaskRecord, settings: AppShellS
     id: task.id,
     projectId: task.projectId,
     title: task.title,
+    taskType: task.taskType,
+    ...(task.taskCode?.trim() ? { taskCode: task.taskCode.trim() } : {}),
+    terminal: managementStatusId === config.roles.completedStatusId || managementStatusId === config.roles.cancelledStatusId,
     managementStatus: {
       id: managementStatusId,
       label: formatConfiguredTaskManagementStatus(definition ?? managementStatusId, config, language),

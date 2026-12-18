@@ -1541,8 +1541,23 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
       /** 校准请求返回前到达的实时结果必须保留，不能在返回后重新分配顺序。 */
       const taskSnapshotVersion = nativeConversationChoiceLoadCoordinator.beginSnapshot(snapshotRef.current.tasks.filter((task) => task.projectId === projectId).map((task) => task.id));
       const loaded = await client.loadProjectConversationChoiceGroups(projectId);
-      const projectChoices = nativeProjectConversationChoiceLoadCoordinator.commit(projectId, projectRequestVersion, loaded.projectChoices);
-      const taskChoices = Object.entries(loaded.taskChoicesByTaskId).flatMap(([taskId, choices]) => {
+      const loadedTaskChoices = Object.entries(loaded.taskChoicesByTaskId);
+      /** 本次目录确认的全部会话归属：任务会话归其任务，其余归项目未分组。 */
+      const choiceTaskTargets = new Map<string, string | null>();
+      for (const [taskId, choices] of loadedTaskChoices) {
+        for (const choice of choices.choices) {
+          choiceTaskTargets.set(choice.id, taskId);
+          /** 清掉其他任务遗留的创建回执，防止旧任务快照重新补回已移走的会话。 */
+          nativeConversationChoiceLoadCoordinator.discardAccepted(choice.id, taskId);
+        }
+      }
+      for (const choice of loaded.projectChoices.choices) {
+        if (!choiceTaskTargets.has(choice.id)) choiceTaskTargets.set(choice.id, null);
+        nativeConversationChoiceLoadCoordinator.discardAccepted(choice.id, null);
+      }
+      const assignedIds = new Set([...choiceTaskTargets].filter(([, taskId]) => taskId !== null).map(([conversationId]) => conversationId));
+      const projectChoices = nativeProjectConversationChoiceLoadCoordinator.commit(projectId, projectRequestVersion, loaded.projectChoices, { excludeConversationIds: assignedIds });
+      const taskChoices = loadedTaskChoices.flatMap(([taskId, choices]) => {
         const merged = nativeConversationChoiceLoadCoordinator.commitSnapshot(taskId, taskSnapshotVersion, choices);
         return merged ? ([[taskId, merged]] as const) : [];
       });
@@ -1555,9 +1570,15 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
         });
         setNativeConversationChoiceProjectStates((current) => ({ ...current, [projectId]: completeNativeConversationChoiceTaskLoad(current[projectId]) }));
       }
-      if (taskChoices.length > 0) {
+      if (taskChoices.length > 0 || choiceTaskTargets.size > 0) {
         setNativeConversationChoicesByTask((current) => {
           const next = { ...current, ...Object.fromEntries(taskChoices) };
+          /** 目录确认已归属其他任务或项目的会话，不再留在原任务快照里重复展示。 */
+          for (const [taskId, snapshot] of Object.entries(next)) {
+            const choices = snapshot.choices.filter((choice) => !choiceTaskTargets.has(choice.id) || choiceTaskTargets.get(choice.id) === taskId);
+            if (choices.length === snapshot.choices.length) continue;
+            next[taskId] = { ...snapshot, hasHistory: choices.length > 0, requiresChoice: choices.length > 0, choices, items: choices };
+          }
           nativeConversationChoicesByTaskRef.current = next;
           return next;
         });

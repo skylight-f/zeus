@@ -1,5 +1,5 @@
 import { browserCredentialPromptHtml } from './browserCredentialPrompt.js';
-import { BrowserWindow, clipboard, ipcMain, nativeImage, type IpcMainEvent } from 'electron';
+import { BrowserWindow, ipcMain, type IpcMainEvent } from 'electron';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { constants as fileConstants, createReadStream } from 'node:fs';
 import { copyFile, mkdir, open, rename, rm, stat } from 'node:fs/promises';
@@ -24,6 +24,7 @@ import {
 } from '@astra/local-server';
 import type { AstraBrowserSettings } from '@astra/shared';
 import { closeLocalHttpServer } from './closeLocalHttpServer.js';
+import { readClipboardEntries, readClipboardText, writeClipboardEntries, writeClipboardText } from './clipboardAccess.js';
 
 type ExternalSurface = 'chrome' | 'edge';
 
@@ -216,11 +217,11 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
     return jsonResult({ version: browserFrozenContractVersion, surface, count: entries.length, entries });
   }
 
-  private performClipboard(args: Record<string, unknown>): { contentItems: BrowserAutomationContentItem[]; success: boolean } {
+  private async performClipboard(args: Record<string, unknown>): Promise<{ contentItems: BrowserAutomationContentItem[]; success: boolean }> {
     const action = requireString(args.action, 'action');
-    if (action === 'read') return jsonResult({ text: clipboard.readText(), format: 'text/plain' });
+    if (action === 'read') return jsonResult({ text: await readClipboardText(), format: 'text/plain' });
     if (action === 'write') {
-      clipboard.writeText(typeof args.text === 'string' ? args.text : '');
+      await writeClipboardText(typeof args.text === 'string' ? args.text : '');
       return jsonResult({ written: true, format: 'text/plain' });
     }
     return textResult(`ASTRA_BROWSER_ARGUMENT_INVALID: unsupported clipboard action ${action}.`, false);
@@ -236,38 +237,29 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
     });
     if (!validation.success) return validation;
     remainingBrowserAutomationTime(input.deadlineUnixMs!);
-    if (path === 'TabClipboardAPI.readText') return jsonResult(clipboard.readText());
+    if (path === 'TabClipboardAPI.readText') return jsonResult(await readClipboardText());
     if (path === 'TabClipboardAPI.read') {
-      const entries = clipboard.availableFormats().map((mimeType) => {
-        if (mimeType === 'text/plain') return { mimeType, text: clipboard.readText() };
-        if (mimeType === 'text/html') return { mimeType, text: clipboard.readHTML() };
-        if (mimeType === 'text/rtf') return { mimeType, text: clipboard.readRTF() };
-        return { mimeType, base64: clipboard.readBuffer(mimeType).toString('base64') };
-      });
+      const entries = (await readClipboardEntries()).map((entry) =>
+        entry.text !== undefined ? { mimeType: entry.mimeType, text: entry.text } : { mimeType: entry.mimeType, base64: Buffer.from(entry.bytes ?? new Uint8Array()).toString('base64') },
+      );
       return jsonResult([{ entries, presentationStyle: 'unspecified' }]);
     }
     if (path === 'TabClipboardAPI.writeText') {
-      clipboard.writeText(typeof args.text === 'string' ? args.text : '');
+      await writeClipboardText(typeof args.text === 'string' ? args.text : '');
       return jsonResult({ written: true });
     }
     if (path === 'TabClipboardAPI.write') {
       const items = Array.isArray(args.items) ? args.items.map(asRecord) : [];
       const entries = items.flatMap((item) => (Array.isArray(item.entries) ? item.entries.map(asRecord) : []));
       if (entries.length === 0) return textResult('ASTRA_BROWSER_CLIPBOARD_FORMAT_INVALID: at least one clipboard entry is required.', false);
-      const data: Electron.Data = {};
-      const custom: Array<{ mimeType: string; bytes: Buffer }> = [];
-      for (const entry of entries) {
-        const mimeType = requireString(entry.mimeType, 'mimeType');
-        const text = typeof entry.text === 'string' ? entry.text : undefined;
-        const bytes = typeof entry.base64 === 'string' ? Buffer.from(entry.base64, 'base64') : text === undefined ? undefined : Buffer.from(text, 'utf8');
-        if (mimeType === 'text/plain' && text !== undefined) data.text = text;
-        else if (mimeType === 'text/html' && text !== undefined) data.html = text;
-        else if (mimeType === 'text/rtf' && text !== undefined) data.rtf = text;
-        else if (mimeType === 'image/png' && bytes) data.image = nativeImage.createFromBuffer(bytes);
-        else if (bytes) custom.push({ mimeType, bytes });
-      }
-      if (Object.keys(data).length > 0) clipboard.write(data);
-      for (const entry of custom) clipboard.writeBuffer(entry.mimeType, entry.bytes);
+      await writeClipboardEntries(
+        entries.map((entry) => {
+          const mimeType = requireString(entry.mimeType, 'mimeType');
+          const text = typeof entry.text === 'string' ? entry.text : undefined;
+          const bytes = typeof entry.base64 === 'string' ? Buffer.from(entry.base64, 'base64') : text === undefined ? undefined : Buffer.from(text, 'utf8');
+          return { mimeType, ...(text === undefined ? {} : { text }), ...(bytes === undefined ? {} : { bytes }) };
+        }),
+      );
       return jsonResult({ written: true, formats: entries.map((entry) => entry.mimeType) });
     }
     return textResult(`ASTRA_BROWSER_METHOD_NOT_IMPLEMENTED: ${path}`, false);

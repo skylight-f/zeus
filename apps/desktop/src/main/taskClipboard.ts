@@ -15,11 +15,11 @@ type NativeClipboardImage = {
 };
 
 export type NativeTaskClipboardReader = {
-  readImage(): NativeClipboardImage;
-  availableFormats(): string[];
-  readBuffer(format: string): Uint8Array;
-  readText(): string;
-  readHTML(): string;
+  readImage(): Promise<NativeClipboardImage>;
+  availableFormats(): Promise<string[]>;
+  readBuffer(format: string): Promise<Uint8Array>;
+  readText(): Promise<string>;
+  readHTML(): Promise<string>;
 };
 
 export type TaskClipboardReadOptions = {
@@ -168,13 +168,13 @@ export function extractTaskClipboardFileReferences(values: Array<string | undefi
 }
 
 export async function readTaskClipboardAttachmentsFromClipboard(reader: NativeTaskClipboardReader, options: TaskClipboardReadOptions = {}): Promise<TaskClipboardAttachmentPayload[]> {
-  const clipboardTexts = readNativeClipboardReferenceTexts(reader);
+  const clipboardTexts = await readNativeClipboardReferenceTexts(reader);
   /** 标准格式已有文件引用时无需启动系统回退读取，避免每次粘贴都等待外部进程。 */
   const fileReferences = extractTaskClipboardFileReferences(clipboardTexts);
   if (fileReferences.length === 0) fileReferences.push(...extractTaskClipboardFileReferences(await readSystemClipboardFileReferences(options)));
   // Windows 的文件剪贴板图片可能只是资源管理器图标，必须保留原文件。
   if (process.platform !== 'win32' && isSingleUnsupportedImageReference(fileReferences)) {
-    const normalizedImageAttachment = safelyReadTaskClipboardImageAttachment(reader);
+    const normalizedImageAttachment = await safelyReadTaskClipboardImageAttachment(reader);
     if (normalizedImageAttachment) return [normalizedImageAttachment];
   }
   const fileReferenceAttachments = await readTaskAttachmentFilePathPayloads(fileReferences);
@@ -182,13 +182,13 @@ export async function readTaskClipboardAttachmentsFromClipboard(reader: NativeTa
   // Windows 禁止把资源管理器图标当附件；其他平台保持原有图片回退顺序。
   if (process.platform === 'win32' && fileReferences.length > 0) throw new Error('剪贴板引用的文件无法读取，请确认文件仍存在且具有访问权限。');
 
-  const inlineImageAttachments = extractTaskClipboardInlineImageAttachments([safelyReadClipboardHtml(reader)]);
+  const inlineImageAttachments = extractTaskClipboardInlineImageAttachments([await safelyReadClipboardHtml(reader)]);
   if (inlineImageAttachments.length > 0) return inlineImageAttachments;
 
-  const imageAttachment = safelyReadTaskClipboardImageAttachment(reader);
+  const imageAttachment = await safelyReadTaskClipboardImageAttachment(reader);
   if (imageAttachment) return [imageAttachment];
 
-  const nativeImageBufferAttachments = readNativeClipboardImageBufferAttachments(reader);
+  const nativeImageBufferAttachments = await readNativeClipboardImageBufferAttachments(reader);
   if (nativeImageBufferAttachments.length > 0) return nativeImageBufferAttachments;
 
   return [];
@@ -196,11 +196,11 @@ export async function readTaskClipboardAttachmentsFromClipboard(reader: NativeTa
 
 /** 返回剪贴板中的真实本地路径，不读取文件内容；会话附件借此保留目录和任意文件类型。 */
 export async function readTaskClipboardFileReferencesFromClipboard(reader: NativeTaskClipboardReader, options: TaskClipboardReadOptions = {}): Promise<string[]> {
-  const clipboardTexts = readNativeClipboardReferenceTexts(reader);
+  const clipboardTexts = await readNativeClipboardReferenceTexts(reader);
   /** Electron 能识别真实路径时直接授权；私有格式才需要系统读取。 */
   const fileReferences = extractTaskClipboardFileReferences(clipboardTexts);
   if (fileReferences.length === 0) fileReferences.push(...extractTaskClipboardFileReferences(await readSystemClipboardFileReferences(options)));
-  if (process.platform !== 'win32' && isSingleUnsupportedImageReference(fileReferences) && hasReadableClipboardImage(reader)) return [];
+  if (process.platform !== 'win32' && isSingleUnsupportedImageReference(fileReferences) && (await hasReadableClipboardImage(reader))) return [];
   return fileReferences;
 }
 
@@ -222,30 +222,30 @@ function isSingleUnsupportedImageReference(fileReferences: string[]): boolean {
   return mimeType.startsWith('image/') && !isSupportedImageInputMimeType(mimeType);
 }
 
-function hasReadableClipboardImage(reader: NativeTaskClipboardReader): boolean {
+async function hasReadableClipboardImage(reader: NativeTaskClipboardReader): Promise<boolean> {
   try {
-    return !reader.readImage().isEmpty();
+    return !(await reader.readImage()).isEmpty();
   } catch {
     return false;
   }
 }
 
 /** 立即读取剪贴板图片快照；无图片或格式不可读时返回空值。 */
-export function safelyReadTaskClipboardImageAttachment(reader: NativeTaskClipboardReader): TaskClipboardAttachmentPayload | null {
+export async function safelyReadTaskClipboardImageAttachment(reader: NativeTaskClipboardReader): Promise<TaskClipboardAttachmentPayload | null> {
   try {
-    return readTaskClipboardImageAttachment(reader.readImage());
+    return readTaskClipboardImageAttachment(await reader.readImage());
   } catch {
     return null;
   }
 }
 
-function readNativeClipboardImageBufferAttachments(reader: NativeTaskClipboardReader): TaskClipboardAttachmentPayload[] {
+async function readNativeClipboardImageBufferAttachments(reader: NativeTaskClipboardReader): Promise<TaskClipboardAttachmentPayload[]> {
   const attachments: TaskClipboardAttachmentPayload[] = [];
-  for (const format of reader.availableFormats()) {
+  for (const format of await reader.availableFormats()) {
     const imageFormat = nativeClipboardImageFormats.get(format.toLowerCase());
     if (!imageFormat) continue;
     try {
-      const data = reader.readBuffer(format);
+      const data = await reader.readBuffer(format);
       if (data.byteLength === 0) continue;
       attachments.push({
         name: `pasted-task-image-${Date.now()}-${attachments.length + 1}.${imageFormat.extension}`,
@@ -296,16 +296,16 @@ function readTaskClipboardImageAttachment(image: NativeClipboardImage): TaskClip
 }
 
 /** 只解码显式文件引用格式，其他私有格式及正文交由对应的图片或文本入口处理。 */
-function readNativeClipboardReferenceTexts(reader: NativeTaskClipboardReader): string[] {
+async function readNativeClipboardReferenceTexts(reader: NativeTaskClipboardReader): Promise<string[]> {
   /** 标准文件格式中的候选由路径解析器继续校验。 */
   const values: string[] = [];
   /** 一次读取格式列表，避免同轮读取中反复探测系统剪贴板。 */
-  const formats = new Set(reader.availableFormats());
+  const formats = new Set(await reader.availableFormats());
   for (const format of fileReferenceClipboardFormats) {
     if (!formats.has(format)) continue;
     try {
       /** 文件列表只允许有界元数据，不解码任意大块内容。 */
-      const buffer = reader.readBuffer(format);
+      const buffer = await reader.readBuffer(format);
       if (buffer.byteLength > maxDecodedClipboardReferenceBytes) throw new Error('剪贴板文件列表超过大小限制。');
       values.push(...decodeClipboardBuffer(buffer));
     } catch {
@@ -316,9 +316,9 @@ function readNativeClipboardReferenceTexts(reader: NativeTaskClipboardReader): s
 }
 
 /** HTML 只提供内联图片数据，不将其中的本地链接变成文件授权。 */
-function safelyReadClipboardHtml(reader: NativeTaskClipboardReader): string {
+async function safelyReadClipboardHtml(reader: NativeTaskClipboardReader): Promise<string> {
   try {
-    return reader.readHTML();
+    return await reader.readHTML();
   } catch {
     return '';
   }

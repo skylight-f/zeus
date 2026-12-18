@@ -2550,6 +2550,16 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         if (!project) conversationStartReject(404, 'ASTRA_PROJECT_NOT_FOUND', 'Project not found');
         assertRequestedAgentKind(value);
         if (value.mode !== 'create') conversationStartReject(400, 'ASTRA_INVALID_CONVERSATION_START', 'Project conversations require mode create.');
+        if (value.workItemId !== undefined) {
+          if (typeof value.workItemId !== 'string' || !value.workItemId.trim()) {
+            conversationStartReject(400, 'ASTRA_INVALID_CONVERSATION_START', 'workItemId must be a work item id.');
+          }
+          const task = tasks.getById(value.workItemId.trim());
+          if (!task || task.projectId !== project.id) conversationStartReject(404, 'ASTRA_TASK_NOT_FOUND', 'Work item was not found in the selected project.');
+          if (taskManagementStatusIsTerminal(task)) {
+            conversationStartReject(409, 'ASTRA_TASK_REOPEN_REQUIRED', 'This task is completed or cancelled. Reopen the task before starting a new conversation.');
+          }
+        }
         return { kind: 'project', project } satisfies PreparedConversationProject;
       },
       startProjectConversation: ({ prepared, value, operationIdentity, markExternalWriteStarted }) => {

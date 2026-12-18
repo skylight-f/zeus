@@ -1,9 +1,10 @@
 import { browserCredentialPromptHtml } from './browserCredentialPrompt.js';
 import { showBrowserPasswordPicker } from './browserPasswordPicker.js';
 import { browserPermissionPromptBounds, showBrowserPermissionPrompt } from './browserPromptWindow.js';
+import { readClipboardEntries, readClipboardText, writeClipboardEntries, writeClipboardText } from './clipboardAccess.js';
+import { rememberDialogSelection, withRememberedDialogDirectory } from './dialogPathMemory.js';
 import {
   BrowserWindow,
-  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -617,8 +618,9 @@ export class BrowserHost implements BrowserAutomationPort {
     ipcMain.handle('astra:browser:prepare-password-import', async (event) => {
       const window = this.requireRendererWindow(event);
       this.assertWritableBrowserCapability();
-      const picked = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: [{ name: 'Chrome CSV', extensions: ['csv'] }] });
+      const picked = await dialog.showOpenDialog(window, withRememberedDialogDirectory('browser-password-import', { properties: ['openFile'], filters: [{ name: 'Chrome CSV', extensions: ['csv'] }] }));
       if (picked.canceled || !picked.filePaths[0] || window.isDestroyed()) return null;
+      rememberDialogSelection('browser-password-import', picked.filePaths[0]);
       const preview = await this.options.passwords.prepare(window.id, picked.filePaths[0]);
       if (window.isDestroyed()) {
         this.options.passwords.cancel(window.id);
@@ -1548,7 +1550,7 @@ export class BrowserHost implements BrowserAutomationPort {
         this.stopTranslation(tab);
         break;
       case 'copy_url':
-        clipboard.writeText(tab.snapshot.url);
+        await writeClipboardText(tab.snapshot.url);
         break;
       case 'open_external': {
         /** 外部打开仍只允许无内嵌凭据的网页地址。 */
@@ -1960,6 +1962,13 @@ export class BrowserHost implements BrowserAutomationPort {
   /** 用实际的权限名称替代 Chromium 的通知和媒体代号。 */
   private webPermissionTitle(permission: string, media: readonly string[]): string {
     if (permission === 'notifications') return this.text('允许发送桌面通知？', 'Allow desktop notifications?');
+    if (permission === 'display-capture') {
+      const audio = media.includes('audio');
+      const video = media.includes('video');
+      if (audio && video) return this.text('允许共享屏幕和系统音频？', 'Allow screen and system audio sharing?');
+      if (audio) return this.text('允许共享系统音频？', 'Allow system audio sharing?');
+      return this.text('允许共享屏幕？', 'Allow screen sharing?');
+    }
     if (permission !== 'media') return this.text(`允许网页使用 ${permission} 权限？`, `Allow ${permission}?`);
     const microphone = media.includes('audio');
     const camera = media.includes('video');
@@ -2166,9 +2175,9 @@ export class BrowserHost implements BrowserAutomationPort {
     success: boolean;
   }> {
     const action = requireNonEmptyString(input.arguments.action, 'action');
-    if (action === 'read') return toolText(clipboard.readText(), true);
+    if (action === 'read') return toolText(await readClipboardText(), true);
     if (action === 'write') {
-      clipboard.writeText(requireString(input.arguments.text, 'text'));
+      await writeClipboardText(requireString(input.arguments.text, 'text'));
       return toolJson({ written: true });
     }
     return toolText(`Unsupported clipboard action: ${action}`, false);
@@ -2541,41 +2550,29 @@ export class BrowserHost implements BrowserAutomationPort {
   }
 
   private async invokeAdvancedTabClipboard(input: BrowserAutomationToolCall, method: string, args: Record<string, unknown>): Promise<{ contentItems: BrowserAutomationContentItem[]; success: boolean }> {
-    if (method === 'readText') return toolJson(clipboard.readText());
+    if (method === 'readText') return toolJson(await readClipboardText());
     if (method === 'read') {
-      return toolJson([
-        {
-          entries: clipboard.availableFormats().map((mimeType) => {
-            if (mimeType === 'text/plain') return { mimeType, text: clipboard.readText() };
-            if (mimeType === 'text/html') return { mimeType, text: clipboard.readHTML() };
-            if (mimeType === 'text/rtf') return { mimeType, text: clipboard.readRTF() };
-            return { mimeType, base64: clipboard.readBuffer(mimeType).toString('base64') };
-          }),
-          presentationStyle: 'unspecified',
-        },
-      ]);
+      const entries = (await readClipboardEntries()).map((entry) =>
+        entry.text !== undefined ? { mimeType: entry.mimeType, text: entry.text } : { mimeType: entry.mimeType, base64: Buffer.from(entry.bytes ?? new Uint8Array()).toString('base64') },
+      );
+      return toolJson([{ entries, presentationStyle: 'unspecified' }]);
     }
     if (method === 'writeText') {
-      clipboard.writeText(requireString(args.text, 'text'));
+      await writeClipboardText(requireString(args.text, 'text'));
       return toolJson({ written: true, formats: ['text/plain'] });
     }
     const items = Array.isArray(args.items) ? args.items.map(asRecord) : [];
     const entries = items.flatMap((item) => (Array.isArray(item.entries) ? item.entries.map(asRecord) : []));
     if (entries.length === 0) return toolText('ASTRA_BROWSER_CLIPBOARD_FORMAT_INVALID: at least one clipboard entry is required.', false);
-    const data: Electron.Data = {};
-    const custom: Array<{ mimeType: string; bytes: Buffer }> = [];
-    for (const entry of entries) {
-      const mimeType = requireNonEmptyString(entry.mimeType, 'mimeType');
-      const text = optionalString(entry.text);
-      const bytes = optionalString(entry.base64) ? Buffer.from(requireNonEmptyString(entry.base64, 'base64'), 'base64') : text === undefined ? undefined : Buffer.from(text, 'utf8');
-      if (mimeType === 'text/plain' && text !== undefined) data.text = text;
-      else if (mimeType === 'text/html' && text !== undefined) data.html = text;
-      else if (mimeType === 'text/rtf' && text !== undefined) data.rtf = text;
-      else if (mimeType === 'image/png' && bytes) data.image = nativeImage.createFromBuffer(bytes);
-      else if (bytes) custom.push({ mimeType, bytes });
-    }
-    if (Object.keys(data).length > 0) clipboard.write(data);
-    for (const entry of custom) clipboard.writeBuffer(entry.mimeType, entry.bytes);
+    await writeClipboardEntries(
+      entries.map((entry) => {
+        const mimeType = requireNonEmptyString(entry.mimeType, 'mimeType');
+        const text = optionalString(entry.text);
+        const base64 = optionalString(entry.base64);
+        const bytes = base64 ? Buffer.from(requireNonEmptyString(entry.base64, 'base64'), 'base64') : text === undefined ? undefined : Buffer.from(text, 'utf8');
+        return { mimeType, ...(text === undefined ? {} : { text }), ...(bytes === undefined ? {} : { bytes }) };
+      }),
+    );
     return toolJson({ written: true, formats: entries.map((entry) => entry.mimeType) });
   }
 

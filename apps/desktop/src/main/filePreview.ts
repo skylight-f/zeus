@@ -1,6 +1,7 @@
+import { writeClipboardImage } from './clipboardAccess.js';
 import { activeSystemWindow, ownedSystemWindow } from './systemWindows.js';
 import { openRegularFileNoFollow } from '@astra/storage/platform-security';
-import { BrowserWindow, clipboard, dialog, ipcMain, nativeImage, protocol, shell, webFrameMain, WebContentsView } from 'electron';
+import { BrowserWindow, dialog, ipcMain, nativeImage, protocol, shell, webFrameMain, WebContentsView } from 'electron';
 import { execFile, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants, createReadStream, createWriteStream, watch, type FSWatcher } from 'node:fs';
@@ -881,7 +882,7 @@ export function registerFilePreview(services: {
     /** 剪贴板使用系统图片格式，不能把图片地址作为文字复制。 */
     const image = nativeImage.createFromBuffer(bytes);
     if (image.isEmpty()) throw new Error('图片无法解码。');
-    if (action === 'copy') clipboard.writeImage(image);
+    if (action === 'copy') await writeClipboardImage(image);
     else {
       /** 只有用户选定的目标才允许写入，取消保存不产生文件。 */
       const result = await dialog.showSaveDialog(activeSystemWindow(window), { defaultPath: `${basename(name, '.png')}.png`, filters: [{ name: 'PNG', extensions: ['png'] }] });

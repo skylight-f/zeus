@@ -372,6 +372,38 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     }
     recordLocalError(action, error);
   }
+  /** 会话归属变化后只保留新位置的快照与创建回执，避免在旧分组或未分组列表里重复展示。 */
+  function syncConversationChoiceOwnership(projectId: string, conversationId: string, workItemId: string | null): void {
+    for (const [taskId, snapshot] of Object.entries(nativeConversationChoicesByTaskRef.current)) {
+      if (taskId === workItemId || !snapshot.choices.some((choice) => choice.id === conversationId)) continue;
+      nativeConversationChoiceLoadCoordinator.forget(taskId, conversationId);
+    }
+    nativeConversationChoiceLoadCoordinator.discardAccepted(conversationId, workItemId);
+    setNativeConversationChoicesByTask((current) => {
+      let changed = false;
+      const next = { ...current };
+      for (const [taskId, snapshot] of Object.entries(current)) {
+        if (taskId === workItemId || !snapshot.choices.some((choice) => choice.id === conversationId)) continue;
+        const choices = snapshot.choices.filter((choice) => choice.id !== conversationId);
+        next[taskId] = { ...snapshot, hasHistory: choices.length > 0, requiresChoice: choices.length > 0, choices, items: choices };
+        changed = true;
+      }
+      if (!changed) return current;
+      nativeConversationChoicesByTaskRef.current = next;
+      return next;
+    });
+    if (workItemId) {
+      nativeProjectConversationChoiceLoadCoordinator.forget(projectId, conversationId);
+      setNativeConversationChoicesByProject((current) => {
+        const snapshot = current[projectId];
+        if (!snapshot?.choices.some((choice) => choice.id === conversationId)) return current;
+        const choices = snapshot.choices.filter((choice) => choice.id !== conversationId);
+        const next = { ...current, [projectId]: { ...snapshot, choices, items: choices } };
+        nativeConversationChoicesByProjectRef.current = next;
+        return next;
+      });
+    }
+  }
   /** 模型目录晚于本地仓库就绪时，各提交入口使用与界面一致的真实模型来源。 */
   const taskModelPushCapabilities =
     loadedTaskModelPushCapabilities && loadedTaskModelPushCapabilities.models.length === 0 && taskModelPushRuntimeCapabilities?.projectId === loadedTaskModelPushCapabilities.projectId
@@ -522,6 +554,8 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
         .loadNativeConversationChoice(projectId, conversationId)
         .then((metadata) => {
           if (metadata.id !== conversationId || metadata.projectId !== projectId || isInternalConversationChoice(metadata)) return;
+          /** 归属变化先清掉旧位置的列表快照，再写入最新归属。 */
+          syncConversationChoiceOwnership(metadata.projectId, metadata.id, metadata.workItemId ?? null);
           if (metadata.workItemId) {
             const taskId = metadata.workItemId;
             // 使更早发出的批量快照失效，避免旧状态覆盖实时轻量投影。
@@ -1929,7 +1963,23 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     if (!client) return;
     const previousWorkItemId = conversation.workItemId;
     if ((previousWorkItemId ?? null) === workItemId) return;
-    await client.conversations.assignConversationWorkItem(conversation.projectId, conversation.id, workItemId);
+    const updated = await client.conversations.assignConversationWorkItem(conversation.projectId, conversation.id, workItemId);
+    /** 原任务可能保留创建期接纳覆盖，先使其失效再按真实归属清理快照。 */
+    if (previousWorkItemId) nativeConversationChoiceLoadCoordinator.forget(previousWorkItemId, conversation.id);
+    syncConversationChoiceOwnership(conversation.projectId, conversation.id, workItemId);
+    if (workItemId) {
+      setNativeConversationChoicesByTask((current) => {
+        const next = { ...current, [workItemId]: upsertTaskConversationChoiceSnapshot(workItemId, current[workItemId], updated) };
+        nativeConversationChoicesByTaskRef.current = next;
+        return next;
+      });
+    } else {
+      setNativeConversationChoicesByProject((current) => {
+        const next = { ...current, [conversation.projectId]: upsertProjectConversationChoiceSnapshot(current[conversation.projectId], updated) };
+        nativeConversationChoicesByProjectRef.current = next;
+        return next;
+      });
+    }
     await reconcileNativeConversationProjectSnapshot(conversation.projectId);
   }
 
@@ -2037,7 +2087,8 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     ]);
     if (selectionRevision !== nativeConversationSelectionRevision.current) return;
     if (!targetProject || targetProject.id !== conversation.projectId) throw new Error('原会话所属项目无法读取。');
-    if (conversation.workItemId && (!task || task.id !== conversation.workItemId || task.projectId !== targetProject.id)) throw new Error('原会话所属任务无法读取。');
+    /** 会话可关联其他项目的工作项，这里只核对工作项身份，不要求与所属项目一致。 */
+    if (conversation.workItemId && (!task || task.id !== conversation.workItemId)) throw new Error('原会话所属任务无法读取。');
     /** 已有推送工作面继续使用稳定导航身份，重复选择不重播切换动画。 */
     const listedConversation = resolveSelectedNativeConversationForProject(state.nativeConversationChoices, conversation.id, conversation.projectId);
     const navigationId = resolveConversationNavigationId(listedConversation ?? conversation);

@@ -924,12 +924,21 @@ export function resolveConversationTreeRuntimeState(conversation: NativeConversa
 
 /** 合并项目直属与任务会话，按显示标题搜索，再按最近创建或主动输入时间排序。 */
 function flattenProjectConversations(project: ProjectConversationGroup, normalizedQuery: string, language: 'zh-CN' | 'en-US'): FlattenedConversation[] {
-  return [
-    ...(project.conversations ?? []).map((conversation) => ({ conversation, displayTitle: conversationDisplayTitle(conversation.title, undefined, language) })),
-    ...project.tasks.flatMap((task) => task.conversations.map((conversation) => ({ conversation, displayTitle: conversationDisplayTitle(conversation.title, task.taskTitle, language), canCompleteTask: task.canComplete }))),
-  ]
-    .filter((entry) => !normalizedQuery || entry.displayTitle.toLocaleLowerCase().includes(normalizedQuery))
-    .sort((left, right) => compareConversationWorkStartedDesc(left.conversation, right.conversation));
+  /** 同一会话只保留一条；工作项归属的结果覆盖项目直属旧副本，避免归属切换瞬间重复展示。 */
+  const byNavigationId = new Map<string, FlattenedConversation>();
+  for (const conversation of project.conversations ?? []) {
+    byNavigationId.set(conversationNavigationId(conversation), { conversation, displayTitle: conversationDisplayTitle(conversation.title, undefined, language) });
+  }
+  for (const task of project.tasks) {
+    for (const conversation of task.conversations) {
+      byNavigationId.set(conversationNavigationId(conversation), {
+        conversation,
+        displayTitle: conversationDisplayTitle(conversation.title, task.taskTitle, language),
+        canCompleteTask: task.canComplete,
+      });
+    }
+  }
+  return [...byNavigationId.values()].filter((entry) => !normalizedQuery || entry.displayTitle.toLocaleLowerCase().includes(normalizedQuery)).sort((left, right) => compareConversationWorkStartedDesc(left.conversation, right.conversation));
 }
 
 /** 将当前已连接 controller 的权威状态映射为全局 source tree 的可读状态。 */

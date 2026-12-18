@@ -556,7 +556,12 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
       const conversations = [...(group?.conversations ?? []), ...(group?.tasks.flatMap((task) => task.conversations) ?? [])];
       const latest = conversations.filter((conversation) => conversation.projectId === project.id && !conversation.archived).sort(compareConversationWorkStartedDesc)[0];
       if (latest) {
-        void selectNativeConversation(latest);
+        void selectNativeConversation(latest).then(
+          (selected) => {
+            if (!selected) openProjectSection(project, section, codeMode);
+          },
+          () => openProjectSection(project, section, codeMode),
+        );
         return;
       }
     }

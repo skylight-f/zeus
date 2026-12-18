@@ -160,6 +160,11 @@ export interface SessionWorkspaceTask {
   id: string;
   projectId: string;
   title: string;
+  /** 事项类型（任务/需求/缺陷/优化），新会话选择需求时用于筛选。 */
+  taskType?: string;
+  taskCode?: string;
+  /** 已完成或已取消的事项不能再直接新建会话。 */
+  terminal?: boolean;
   managementStatus?: SessionWorkspaceTaskManagementStatus;
   managementStatusOptions?: readonly SessionWorkspaceTaskManagementStatus[];
 }
@@ -214,6 +219,8 @@ export interface ProjectSessionWorkspaceStartInput {
   contextCapacityTokens?: number | null;
   source?: 'code_review';
   inheritConversationId?: string;
+  /** 新会话直接关联的需求/工作项，属于当前项目。 */
+  workItemId?: string;
   worktree?: ConversationWorktreeOptions;
   workspaceMode?: 'direct' | 'worktree';
   owner: Extract<SessionConversationOwner, { kind: 'project' }>;
@@ -1498,6 +1505,7 @@ function buildProjectConversationStartPayload(input: ProjectSessionWorkspaceStar
     mode: 'create',
     ...(input.source ? { source: input.source, inheritConversationId: input.inheritConversationId } : input.inheritConversationId ? { inheritConversationId: input.inheritConversationId } : {}),
     ...(!input.inheritConversationId || input.source ? { workspaceMode: input.workspaceMode ?? 'direct' } : {}),
+    ...(input.workItemId ? { workItemId: input.workItemId } : {}),
     ...(input.workspaceMode === 'worktree' && input.worktree ? { worktree: input.worktree } : {}),
     content: input.content,
     attachments: input.attachments,
@@ -1542,6 +1550,7 @@ function isProjectConversationStartRequest(value: unknown): value is StartProjec
     (value.worktree === undefined || isConversationWorktreeOptions(value.worktree)) &&
     (value.source === undefined || value.source === 'code_review') &&
     (value.inheritConversationId === undefined || typeof value.inheritConversationId === 'string') &&
+    (value.workItemId === undefined || (typeof value.workItemId === 'string' && Boolean(value.workItemId.trim()))) &&
     (value.source !== 'code_review' || (typeof value.inheritConversationId === 'string' && Boolean(value.inheritConversationId.trim()) && value.permissionMode === 'read-only' && value.collaborationMode === 'default')) &&
     typeof value.content === 'string' &&
     Array.isArray(value.attachments) &&
@@ -1886,6 +1895,8 @@ export interface NewConversationDraft {
   /** 返回创建界面时恢复浏览器工作面。 */
   browserOpen?: boolean;
   worktreeDrafts?: Record<string, ConversationWorktreeOptions>;
+  /** 新会话选中的需求；失败恢复时保留原归属。 */
+  workItemId?: string;
   /** 草稿中的模型配置所属项目，切换项目时不能沿用。 */
   runtimeProjectId?: string;
   /** 上下文容量以 Token 为单位，空值使用模型默认。 */
@@ -3983,6 +3994,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
           taskBranchPrefix={props.taskBranchPrefix}
           owner={owner}
           task={props.task}
+          tasks={props.tasks}
           projects={props.projects}
           autoFocus={props.autoFocusNewConversation}
           loadState={props.loadState}
@@ -4162,6 +4174,8 @@ export function NewConversationComposer(props: {
   taskBranchPrefix?: string;
   owner?: SessionConversationOwner;
   task: SessionWorkspaceTask | null;
+  /** 当前项目的任务/需求列表；项目新建会话可直接选择需求归属。 */
+  tasks?: SessionWorkspaceTask[];
   projects?: readonly Pick<ProjectRecord, 'id' | 'name' | 'localPath'>[];
   inheritConversationId?: string;
   autoFocus?: boolean;
@@ -4297,6 +4311,27 @@ export function NewConversationComposer(props: {
     },
     [worktreeProjectId],
   );
+  /** 新会话可选的需求列表，只包含当前项目的需求事项。 */
+  const projectRequirements = useMemo(() => {
+    const projectId = props.owner?.projectId;
+    if (!projectId) return [];
+    return (props.tasks ?? []).filter((task) => task.projectId === projectId && task.taskType === 'requirement' && !task.terminal);
+  }, [props.owner?.projectId, props.tasks]);
+  /** 选中需求后仍按项目入口创建，只在提交时附带 workItemId。 */
+  const [selectedWorkItemId, setSelectedWorkItemId] = useState(() => restoredDraft?.workItemId ?? '');
+  useLayoutEffect(() => {
+    if (!props.tasks) return;
+    setSelectedWorkItemId((current) => (current && projectRequirements.some((task) => task.id === current) ? current : ''));
+  }, [projectRequirements, props.tasks]);
+  const requirementOptions = useMemo(
+    () =>
+      projectRequirements.map((task) => ({
+        value: task.id,
+        label: task.taskCode ? `${task.taskCode} · ${task.title}` : task.title,
+        searchText: `${task.taskCode ?? ''} ${task.title}`,
+      })),
+    [projectRequirements],
+  );
   const [executionContextBusy, setExecutionContextBusy] = useState(false);
   /** 恢复同一草稿时保留错误，新草稿使用独立身份，不读取项目或任务遗留记录。 */
   const systemScope = systemMessageScope(props.owner?.projectId ?? '', null, browserDraft.conversationId);
@@ -4347,6 +4382,7 @@ export function NewConversationComposer(props: {
       browserOpen,
       runtimeProjectId: runtimeProjectId ?? undefined,
       worktreeDrafts,
+      workItemId: selectedWorkItemId || undefined,
       content,
       attachments,
       permissionMode,
@@ -4367,6 +4403,7 @@ export function NewConversationComposer(props: {
     browserOpen,
     runtimeProjectId,
     worktreeDrafts,
+    selectedWorkItemId,
     content,
     attachments,
     permissionMode,
@@ -4723,6 +4760,7 @@ export function NewConversationComposer(props: {
         accepted = await props.onStartProject({
           owner: props.owner,
           workspaceMode: props.owner.projectId === temporaryWorkspaceId ? 'direct' : workspaceMode,
+          ...(props.owner.projectId !== temporaryWorkspaceId && selectedWorkItemId ? { workItemId: selectedWorkItemId } : {}),
           ...(props.owner.projectId !== temporaryWorkspaceId && workspaceMode === 'worktree' && worktree ? { worktree } : {}),
           content: submittedContent,
           attachments: submittedAttachments,
@@ -4792,6 +4830,7 @@ export function NewConversationComposer(props: {
       if (!restoreAfterSend && composerMounted.current) {
         setContent('');
         setAttachments([]);
+        setSelectedWorkItemId('');
         /** 原浏览器已迁移到受理会话，后续空草稿使用独立归属。 */
         setBrowserDraft({ conversationId: `browser-draft-${crypto.randomUUID()}`, submission: null });
         setGoalInputOpen(false);
@@ -5100,6 +5139,9 @@ export function NewConversationComposer(props: {
           worktree={worktree}
           onWorktreeChange={updateWorktree}
           onWorkspaceModeChange={(mode) => changeCreationPreferences({ workspaceMode: mode })}
+          requirements={requirementOptions}
+          requirementId={selectedWorkItemId}
+          onRequirementChange={setSelectedWorkItemId}
           disabled={submitting}
           onSelectProject={props.onSelectProject}
           projectGitClient={props.projectGitClient}

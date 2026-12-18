@@ -24,7 +24,7 @@ import {
   type ZentaoInstanceRecord,
   zentaoSecretAccount,
 } from '@astra/shared';
-import { app, BrowserWindow, clipboard, crashReporter, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, protocol, screen, session, shell, Tray } from 'electron';
+import { app, BrowserWindow, crashReporter, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, protocol, screen, session, shell, Tray } from 'electron';
 import { execFile as execFileCallback, spawn } from 'node:child_process';
 import { constants as fsConstants, existsSync, type FSWatcher, mkdtempSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -47,6 +47,7 @@ import { exportRuntimeLogsToFile } from './runtimeLogExport.js';
 import { exportFaultReport, submitFaultReport } from './faultReporting.js';
 import { startFaultMonitor } from './faultMonitor.js';
 import { chooseProjectDirectory } from './projectDirectoryPicker.js';
+import { rememberDialogSelection, withRememberedDialogDirectory } from './dialogPathMemory.js';
 import { exportSettingsSnapshotToFile, importBusinessDataSnapshotFromFile, importSettingsSnapshotFromFile } from './settingsPortability.js';
 import { openSourceLocation, type SourceLocation } from './sourceOpen.js';
 import { buildAppShellMenuTemplate, buildLoginItemSettings, buildMenuBarTrayTemplate, type MainAppShellSettings, shouldQuitWhenAllWindowsClosed, shouldUseSystemNotifications } from './appShellPolicy.js';
@@ -65,6 +66,7 @@ import { activeSystemWindow, registerSystemWindowIpc, systemWindowChrome, system
 import { broadcastWindowTitleBarMenuModel, registerWindowTitleBarIpc, trackWindowsMainWindowTitleBar, windowsMainWindowChrome } from './windowTitleBar.js';
 import { showAboutWindow } from './aboutWindow.js';
 import { resolveTestDisplayPlacement } from './testDisplayPlacement.js';
+import { createNativeTaskClipboardReader, readClipboardText, writeClipboardText } from './clipboardAccess.js';
 import {
   buildTaskAttachmentPreviewDataUrl,
   coerceTaskClipboardAttachmentBuffer,
@@ -1700,7 +1702,7 @@ function conversationResourceOpenServices(requestingWindow: BrowserWindow) {
     openExternal: (url: string) => shell.openExternal(url),
     openPath: (path: string) => shell.openPath(path),
     showItemInFolder: (path: string) => shell.showItemInFolder(path),
-    writeClipboardText: (text: string) => clipboard.writeText(text),
+    writeClipboardText: (text: string) => writeClipboardText(text),
     /** 只读取宿主已确认的本机应用图标，失败时由菜单展示通用图标。 */
     getApplicationIcon,
     openBrowser: async (input: { conversationId: string; url: string }) => {
@@ -2969,12 +2971,17 @@ function setupIpc(): void {
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) {
       throw new Error('Project directory picker is unavailable for this window.');
     }
-    return chooseProjectDirectory(() =>
-      dialog.showOpenDialog(activeSystemWindow(requestingWindow), {
-        properties: ['openDirectory'],
-        title: purpose === 'knowledge' ? nativeText('选择知识库目录', 'Choose a knowledge base folder') : nativeText('选择项目目录', 'Choose a project folder'),
-      }),
-    );
+    return chooseProjectDirectory(async () => {
+      const selected = await dialog.showOpenDialog(
+        activeSystemWindow(requestingWindow),
+        withRememberedDialogDirectory('project-directory', {
+          properties: ['openDirectory'],
+          title: purpose === 'knowledge' ? nativeText('选择知识库目录', 'Choose a knowledge base folder') : nativeText('选择项目目录', 'Choose a project folder'),
+        }),
+      );
+      if (!selected.canceled) rememberDialogSelection('project-directory', selected.filePaths[0], true);
+      return selected;
+    });
   });
   ipcMain.handle('astra:reveal-project-in-finder', (event, projectPath: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
@@ -3003,12 +3010,16 @@ function setupIpc(): void {
       const mode = await chooseConversationResourceMode(activeSystemWindow(requestingWindow));
       if (!mode || requestingWindow.isDestroyed()) return [];
       /** 只使用用户在受信窗口中选择的路径。 */
-      const selected = await dialog.showOpenDialog(activeSystemWindow(requestingWindow), {
-        title: mode === 'copy' ? nativeText('添加附件副本', 'Add attachment copy') : mode === 'reference_directory' ? nativeText('引用项目目录', 'Reference project folder') : nativeText('引用项目文件', 'Reference project file'),
-        // Windows 原生选择器不支持同时选择文件和目录，两端统一采用明确入口。
-        properties: mode === 'reference_directory' ? ['openDirectory', 'multiSelections'] : ['openFile', 'multiSelections'],
-      });
+      const selected = await dialog.showOpenDialog(
+        activeSystemWindow(requestingWindow),
+        withRememberedDialogDirectory('conversation-resources', {
+          title: mode === 'copy' ? nativeText('添加附件副本', 'Add attachment copy') : mode === 'reference_directory' ? nativeText('引用项目目录', 'Reference project folder') : nativeText('引用项目文件', 'Reference project file'),
+          // Windows 原生选择器不支持同时选择文件和目录，两端统一采用明确入口。
+          properties: mode === 'reference_directory' ? ['openDirectory', 'multiSelections'] : ['openFile', 'multiSelections'],
+        }),
+      );
       if (selected.canceled) return [];
+      rememberDialogSelection('conversation-resources', selected.filePaths[0], mode === 'reference_directory');
       return broker.describePaths(selected.filePaths, 'picker', command, null, mode === 'copy' ? 'copy' : 'reference');
     });
   });
@@ -3101,11 +3112,15 @@ function setupIpc(): void {
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('任务附件选择来自不受信任窗口。');
     return activeMainCommandLedger().execute(request, 'desktop.task_resources.choose', async (_body, command) => {
       await command.markWriteStarted();
-      const selected = await dialog.showOpenDialog(activeSystemWindow(requestingWindow), {
-        title: nativeText('选择文件或文件夹', 'Choose files or folders'),
-        properties: ['openFile', 'openDirectory', 'multiSelections'],
-      });
+      const selected = await dialog.showOpenDialog(
+        activeSystemWindow(requestingWindow),
+        withRememberedDialogDirectory('task-attachments', {
+          title: nativeText('选择文件或文件夹', 'Choose files or folders'),
+          properties: ['openFile', 'openDirectory', 'multiSelections'],
+        }),
+      );
       if (selected.canceled) return [];
+      rememberDialogSelection('task-attachments', selected.filePaths[0]);
       const resources = await saveTaskResourcePaths(selected.filePaths, command.envelope.commandId);
       if (selected.filePaths.length > 0 && resources.length === 0) {
         throw new Error('No selected task resources could be copied into Astra storage.');
@@ -3146,10 +3161,10 @@ function setupIpc(): void {
       return [];
     });
   });
-  ipcMain.handle('astra:write-clipboard-text', (_event, text: unknown) => {
+  ipcMain.handle('astra:write-clipboard-text', async (_event, text: unknown) => {
     if (typeof text !== 'string') throw new TypeError('Clipboard text must be a string.');
-    clipboard.writeText(text);
-    return { written: clipboard.readText() === text };
+    await writeClipboardText(text);
+    return { written: (await readClipboardText()) === text };
   });
   ipcMain.handle('astra:read-task-clipboard-image', async () => {
     const [firstAttachment] = await readTaskClipboardAttachmentsFromNativeClipboard();
@@ -3203,23 +3218,33 @@ function setupIpc(): void {
   );
   ipcMain.handle('astra:import-settings-snapshot', () =>
     importSettingsSnapshotFromFile({
-      chooseFile: () =>
-        dialog.showOpenDialog({
-          title: nativeText('导入 Astra 设置', 'Import Astra settings'),
-          properties: ['openFile'],
-          filters: [{ name: 'Astra Settings JSON', extensions: ['json'] }],
-        }),
+      chooseFile: async () => {
+        const selected = await dialog.showOpenDialog(
+          withRememberedDialogDirectory('import-settings', {
+            title: nativeText('导入 Astra 设置', 'Import Astra settings'),
+            properties: ['openFile'],
+            filters: [{ name: 'Astra Settings JSON', extensions: ['json'] }],
+          }),
+        );
+        if (!selected.canceled) rememberDialogSelection('import-settings', selected.filePaths[0]);
+        return selected;
+      },
       readTextFile: (path) => readFile(path, 'utf8'),
     }),
   );
   ipcMain.handle('astra:import-business-data-snapshot', () =>
     importBusinessDataSnapshotFromFile({
-      chooseFile: () =>
-        dialog.showOpenDialog({
-          title: nativeText('导入 Astra 数据备份', 'Import a Astra data backup'),
-          properties: ['openFile'],
-          filters: [{ name: 'Astra Business Data JSON', extensions: ['json'] }],
-        }),
+      chooseFile: async () => {
+        const selected = await dialog.showOpenDialog(
+          withRememberedDialogDirectory('import-business-data', {
+            title: nativeText('导入 Astra 数据备份', 'Import a Astra data backup'),
+            properties: ['openFile'],
+            filters: [{ name: 'Astra Business Data JSON', extensions: ['json'] }],
+          }),
+        );
+        if (!selected.canceled) rememberDialogSelection('import-business-data', selected.filePaths[0]);
+        return selected;
+      },
       readTextFile: (path) => readFile(path, 'utf8'),
     }),
   );
@@ -3697,33 +3722,18 @@ function sanitizeTaskAttachmentFileName(fileName: string): string {
 }
 
 function readTaskClipboardAttachmentsFromNativeClipboard(): Promise<TaskClipboardAttachmentPayload[]> {
-  return readTaskClipboardAttachmentsFromClipboard(
-    {
-      readImage: () => clipboard.readImage(),
-      availableFormats: () => clipboard.availableFormats(),
-      readBuffer: (format) => clipboard.readBuffer(format),
-      readText: () => clipboard.readText(),
-      readHTML: () => clipboard.readHTML(),
-    },
-    {
-      readSystemFileReferences: readSystemClipboardFileReferences,
-    },
-  );
+  return readTaskClipboardAttachmentsFromClipboard(createNativeTaskClipboardReader(), {
+    readSystemFileReferences: readSystemClipboardFileReferences,
+  });
 }
 
 /** 备注粘贴可保留长文本原文，普通任务输入继续转为附件。 */
 async function readTaskClipboardResourcesFromNativeClipboard(keepLongText = false): Promise<TaskClipboardResourceRead> {
-  const clipboardReader = {
-    readImage: () => clipboard.readImage(),
-    availableFormats: () => clipboard.availableFormats(),
-    readBuffer: (format: string) => clipboard.readBuffer(format),
-    readText: () => clipboard.readText(),
-    readHTML: () => clipboard.readHTML(),
-  };
+  const clipboardReader = createNativeTaskClipboardReader();
   const readOptions = { readSystemFileReferences: readSystemClipboardFileReferences };
   const referencedPaths = await readTaskClipboardFileReferencesFromClipboard(clipboardReader, readOptions);
   if (referencedPaths.length > 0) {
-    return { paths: referencedPaths, attachments: [], text: readTaskClipboardResidualText(referencedPaths) };
+    return { paths: referencedPaths, attachments: [], text: await readTaskClipboardResidualText(referencedPaths) };
   }
   // 文件引用已完整检查，图片回退不再重复启动系统剪贴板读取。
   const attachments = await readTaskClipboardAttachmentsFromClipboard(clipboardReader);
@@ -3732,7 +3742,7 @@ async function readTaskClipboardResourcesFromNativeClipboard(keepLongText = fals
   }
   let text = '';
   try {
-    text = clipboard.readText();
+    text = await clipboardReader.readText();
   } catch {
     // 剪贴板文字读取失败时按空内容处理，保留用户当前任务表单。
   }
@@ -3747,9 +3757,9 @@ async function readTaskClipboardResourcesFromNativeClipboard(keepLongText = fals
 }
 
 /** Finder 复制文件时剪贴板正文可能只有路径；只有正文里的路径已变成附件才剔除该行。 */
-function readTaskClipboardResidualText(referencedPaths: readonly string[]): string {
+async function readTaskClipboardResidualText(referencedPaths: readonly string[]): Promise<string> {
   try {
-    return extractTaskClipboardResidualText(clipboard.readText(), referencedPaths);
+    return extractTaskClipboardResidualText(await readClipboardText(), referencedPaths);
   } catch {
     // 剪贴板文字不可读时按没有正文处理，保留已经识别出的附件。
     return '';
@@ -4272,13 +4282,7 @@ async function initializeApplication(): Promise<void> {
       conversationInputResources = createConversationInputResourceBroker({
         attachmentRoot: conversationAttachmentRoot,
         grantSecret: conversationAttachmentGrantSecret,
-        clipboard: {
-          readImage: () => clipboard.readImage(),
-          availableFormats: () => clipboard.availableFormats(),
-          readBuffer: (format) => clipboard.readBuffer(format),
-          readText: () => clipboard.readText(),
-          readHTML: () => clipboard.readHTML(),
-        },
+        clipboard: createNativeTaskClipboardReader(),
         clipboardReadOptions: { readSystemFileReferences: readSystemClipboardFileReferences },
         convertImagePathToPng: (path) => {
           try {

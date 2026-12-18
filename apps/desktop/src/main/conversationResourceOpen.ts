@@ -84,7 +84,7 @@ export interface ConversationResourceOpenServices {
   openExternal: (url: string) => Promise<void>;
   openPath: (path: string) => Promise<string>;
   showItemInFolder: (path: string) => void;
-  writeClipboardText: (text: string) => void;
+  writeClipboardText: (text: string) => Promise<void>;
   /** 从已检测到的应用路径读取图标，失败不阻止打开文件。 */
   getApplicationIcon: (path: string) => Promise<string | undefined>;
   openBrowser: (input: { conversationId: string; url: string }) => Promise<unknown>;
@@ -367,7 +367,7 @@ async function openResourceIntent(
       return { opened: true, resourceId: intent.id, target, mode: 'external' };
     }
     if (target === 'copy_link') {
-      services.writeClipboardText(url.href);
+      await services.writeClipboardText(url.href);
       return { opened: true, resourceId: intent.id, target, mode: 'clipboard' };
     }
   }
@@ -391,7 +391,7 @@ async function openResourceIntent(
     return { opened: true, resourceId: intent.id, target, mode: 'file' };
   }
   if (target === 'copy_path') {
-    services.writeClipboardText(file.absolutePath);
+    await services.writeClipboardText(file.absolutePath);
     return { opened: true, resourceId: intent.id, target, mode: 'clipboard' };
   }
   if (target.startsWith('terminal:')) {

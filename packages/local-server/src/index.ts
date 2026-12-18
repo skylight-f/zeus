@@ -616,6 +616,8 @@ export interface StartProjectConversationBody {
   /** 已接纳的普通会话交付冲突步骤。 */
   deliveryStepId?: string;
   inheritConversationId?: string;
+  /** 新会话创建时直接关联的工作项，必须属于当前项目。 */
+  workItemId?: string;
   worktree?: ConversationWorktreeOptions;
   workspaceMode?: 'direct' | 'worktree';
   mode: 'create';

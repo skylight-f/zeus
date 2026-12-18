@@ -200,9 +200,9 @@ export function createConversationInputResourceBroker(options: CreateConversatio
     /** 读取后固定正文和图片，异步文件处理不再取后续剪贴板内容。 */
     async readClipboard(command) {
       /** 在异步文件读取前固定图片数据，Windows 文件引用不使用可能为资源管理器图标的位图。 */
-      const clipboardImage = safelyReadTaskClipboardImageAttachment(options.clipboard);
+      const clipboardImage = await safelyReadTaskClipboardImageAttachment(options.clipboard);
       /** 正文与本次图片采用同一粘贴时刻。 */
-      const clipboardText = safelyReadClipboardText(options.clipboard);
+      const clipboardText = await safelyReadClipboardText(options.clipboard);
       const referencedPaths = await readTaskClipboardFileReferencesFromClipboard(options.clipboard, options.clipboardReadOptions);
       if (referencedPaths.length > 0) {
         return {
@@ -524,9 +524,9 @@ async function resolveInputResourcePath(resource: { localPath?: string; uploadRe
   }
 }
 
-function safelyReadClipboardText(reader: NativeTaskClipboardReader): string {
+async function safelyReadClipboardText(reader: NativeTaskClipboardReader): Promise<string> {
   try {
-    return reader.readText();
+    return await reader.readText();
   } catch {
     return '';
   }

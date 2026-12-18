@@ -1641,6 +1641,8 @@ export interface StartProjectConversationRequest {
   inheritConversationId?: string;
   worktree?: ConversationWorktreeOptions;
   workspaceMode?: 'direct' | 'worktree';
+  /** 新会话创建时直接关联的工作项，必须属于当前项目。 */
+  workItemId?: string;
   agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'doubao' | 'doubao' | 'claude';
   mode: 'create';
   content: string;

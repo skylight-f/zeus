@@ -64,6 +64,7 @@ export function registerConversationStartCommandRoutes(options: {
           'deliveryStepId',
           'workspaceMode',
           'worktree',
+          'workItemId',
           'content',
           'conversationContext',
           'contextCapacityTokens',
