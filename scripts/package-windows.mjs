@@ -98,7 +98,7 @@ async function run(command, args, cwd = root, extraEnvironment = {}) {
 
 /** 编译检查和正式打包共用相同原生资源架构门禁。 */
 async function assertNativeArchitecture(directory) {
-  for (const name of ['AstraWindowsRuntime.exe', 'astra-windows-security.exe', 'AstraGitAskpass.exe', 'cua-driver.exe']) await assertPeArchitecture(join(directory, name), arch);
+  for (const name of ['AstraWindowsRuntime.exe', 'astra-windows-security.exe', 'AstraGitAskpass.exe', 'AstraBrowserNativeHost.exe', 'cua-driver.exe']) await assertPeArchitecture(join(directory, name), arch);
   for (const name of ['cua_driver_sdk.dll', 'cua_driver_node_runtime.node']) await assertPeArchitecture(join(directory, `node_modules/@trycua/cua-driver-win32-${arch}-msvc`, name), arch);
 }
 

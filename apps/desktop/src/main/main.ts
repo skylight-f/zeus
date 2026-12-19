@@ -801,9 +801,9 @@ function nativeDesktopHelperPath(name: string): string {
   return join(root, 'dist', 'native', name);
 }
 
-/** Windows 浏览器桥共用已签名的系统组件，复制后的名称选择 Native Messaging 入口。 */
+/** 浏览器原生桥使用独立构建并签名的 Rust 助手。 */
 function browserNativeMessagingHelperPath(): string {
-  return nativeDesktopHelperPath(process.platform === 'win32' ? 'astra-windows-security.exe' : 'AstraBrowserNativeHost');
+  return nativeDesktopHelperPath(process.platform === 'win32' ? 'AstraBrowserNativeHost.exe' : 'AstraBrowserNativeHost');
 }
 
 function currentAppBundlePath(): string {

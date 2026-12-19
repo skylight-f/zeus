@@ -1,0 +1,82 @@
+# 桌面端跨平台小助手：Git askpass 与浏览器 Native Messaging 宿主共用同一套策略和协议。
+[package]
+# 产物由桌面构建脚本重命名为 AstraGitAskpass / AstraBrowserNativeHost。
+name = "astra-native-helpers"
+# 仅用于工具链元数据，不进入产品界面。
+version = "0.1.0"
+# 使用与现有原生工具链兼容的 Rust 语法。
+edition = "2021"
+# 本组件不发布到包仓库。
+publish = false
+
+[lib]
+name = "astra_native_helpers"
+path = "src/lib.rs"
+
+[[bin]]
+name = "astra-git-askpass"
+path = "src/bin/git_askpass.rs"
+
+[[bin]]
+name = "astra-browser-native-host"
+path = "src/bin/browser_native_host.rs"
+
+[dependencies]
+# 浏览器桥会合文件使用结构化 JSON 解析。
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+# 凭据锁与目标名称使用稳定 SHA-256 摘要。
+sha2 = "0.10"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# AppKit 原生对话框与文本框。
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "NSAccessibilityProtocols",
+    "NSAlert",
+    "NSApplication",
+    "NSButton",
+    "NSCell",
+    "NSColor",
+    "NSControl",
+    "NSGraphics",
+    "NSRunningApplication",
+    "NSSecureTextField",
+    "NSTextField",
+    "NSView",
+    "NSWindow",
+    "NSResponder",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSArray",
+    "NSGeometry",
+    "NSObject",
+    "NSString",
+    "NSThread",
+] }
+# 系统钥匙串使用与现有 Swift 实现相同的 Security.framework 通用密码查询。
+security-framework = { version = "3.7.0", default-features = false, features = ["OSX_10_15"] }
+core-foundation = "0.10"
+libc = "0.2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# 仅调用 Windows 官方 API，不引入额外运行时。
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Credentials",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+# 原生组件保持确定性退出，减少异常展开跨越系统句柄的机会。
+panic = "abort"
+# 减少安装包中原生组件体积。
+strip = true

@@ -15,6 +15,10 @@ const desktopRoot = resolve(import.meta.dirname, '..');
 const outputDirectory = resolve(desktopRoot, 'dist/native');
 /** Swift 编译目标与当前 Node 架构保持一致。 */
 const architecture = process.arch === 'x64' ? 'x86_64' : 'arm64';
+/** 跨平台小助手共用一份 Rust 源码，按当前平台与架构独立构建。 */
+const helpersManifest = resolve(desktopRoot, 'native/helpers/Cargo.toml');
+/** 小助手目标文件只写入工作树缓存，不污染 crate 目录或产物目录。 */
+const helpersTargetDirectory = resolve(desktopRoot, '../../.tmp/native-helpers-target', process.platform, process.arch);
 
 if (!['darwin', 'win32'].includes(process.platform)) throw new Error('Astra 原生辅助程序仅支持 macOS 和 Windows。');
 
@@ -84,9 +88,7 @@ async function buildMacHelpers() {
   const cacheEnabled = !['CPATH', 'CPLUS_INCLUDE_PATH', 'C_INCLUDE_PATH', 'OBJC_INCLUDE_PATH', 'LIBRARY_PATH'].some((name) => compilerEnvironment[name]);
   const buildIdentity = [architecture, toolchain, compilerEnvironment, sha256(await readFile(fileURLToPath(import.meta.url)))];
   const swiftHelpers = [
-    ['GitAskpass.swift', 'AstraGitAskpass', ['AppKit', 'Security']],
     ['UpdateProgressPanel.swift', 'AstraUpdateProgress', ['AppKit']],
-    ['BrowserNativeMessagingHost.swift', 'AstraBrowserNativeHost', []],
     ['KnowledgeOCR.swift', 'AstraKnowledgeOCR', ['AppKit', 'ImageIO', 'PDFKit', 'Vision']],
   ];
   await mkdir(cacheRoot, { recursive: true });
@@ -99,6 +101,7 @@ async function buildMacHelpers() {
   for (const [source, name, frameworks] of swiftHelpers) {
     await buildMacHelper(source, name, ['swiftc', '-parse-as-library', '-O', ...frameworks.flatMap((framework) => ['-framework', framework]), '-target', `${architecture}-apple-macos13.0`]);
   }
+  await buildRustHelpers();
 
   async function buildMacHelper(sourceName, name, args, headerHash) {
     const source = resolve(desktopRoot, 'native', sourceName);
@@ -150,16 +153,34 @@ function sha256(value) {
   return createHash('sha256').update(value).digest('hex');
 }
 
+/** Git askpass 与浏览器原生桥共用同一 crate；输出按平台重命名为现有调用名称。 */
+async function buildRustHelpers() {
+  const rustTarget = process.platform === 'win32' ? (process.arch === 'arm64' ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-msvc') : null;
+  const args = ['build', '--release', '--locked', '--manifest-path', helpersManifest, '--target-dir', helpersTargetDirectory];
+  if (rustTarget) args.push('--target', rustTarget);
+  await executeNativeBuild('cargo', args);
+  const releaseDirectory = resolve(helpersTargetDirectory, ...(rustTarget ? [rustTarget] : []), 'release');
+  const extension = process.platform === 'win32' ? '.exe' : '';
+  for (const [binaryName, outputName] of [
+    ['astra-git-askpass', 'AstraGitAskpass'],
+    ['astra-browser-native-host', 'AstraBrowserNativeHost'],
+  ]) {
+    const outputPath = resolve(outputDirectory, `${outputName}${extension}`);
+    await copyFile(resolve(releaseDirectory, `${binaryName}${extension}`), outputPath);
+    if (process.platform !== 'win32') await chmod(outputPath, 0o755);
+  }
+}
+
 /** Windows 安全与运行时助手均按当前目标架构编译，不复用其他平台二进制。 */
 async function buildWindowsHelpers() {
-  /** 两个助手使用独立目录并行编译；全部退出后再组装，任一失败都阻止打包。 */
-  const results = await Promise.allSettled([buildWindowsSecurityHelper(), buildWindowsRuntime()]);
+  /** 三个原生助手使用独立目录并行编译；全部退出后再组装，任一失败都阻止打包。 */
+  const results = await Promise.allSettled([buildWindowsSecurityHelper(), buildWindowsRuntime(), buildRustHelpers()]);
   /** 保留全部编译错误，不因首个失败留下仍在后台写文件的构建。 */
   const failures = results.filter((result) => result.status === 'rejected').map((result) => result.reason);
   if (failures.length) throw new AggregateError(failures, 'Windows 原生辅助程序构建失败。');
 }
 
-/** .NET 安全助手和 Git askpass 共用同一个按架构发布的可执行文件。 */
+/** .NET 安全助手按架构发布，原生桥与 Git askpass 已迁到独立 Rust 助手。 */
 async function buildWindowsSecurityHelper() {
   /** 独立发布目录防止 .NET 中间文件进入最终安装器。 */
   const publishDirectory = resolve(desktopRoot, '../../.tmp/windows-security-publish', process.arch);
@@ -178,8 +199,6 @@ async function buildWindowsSecurityHelper() {
     publishDirectory,
   ]);
   await copyFile(resolve(publishDirectory, 'astra-windows-security.exe'), resolve(outputDirectory, 'astra-windows-security.exe'));
-  // 文件名选择 askpass 入口，避免全局模式变量误导其他安全组件请求。
-  await copyFile(resolve(publishDirectory, 'astra-windows-security.exe'), resolve(outputDirectory, 'AstraGitAskpass.exe'));
 }
 
 /** Rust 运行时单独编译，输出目录不与 .NET 或 CUA 构建共享。 */

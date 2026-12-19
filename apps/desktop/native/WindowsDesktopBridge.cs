@@ -1,6 +1,4 @@
-using System.Buffers.Binary;
 using System.Diagnostics;
-using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -10,12 +8,9 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Astra.Platform;
 
-/// <summary>普通用户权限下的浏览器通信、Git 授权、文件剪贴板和故障转储入口。</summary>
+/// <summary>普通用户权限下的文件剪贴板、应用发现、故障转储与更新窗口入口；浏览器桥与 Git askpass 由独立 Rust 助手处理。</summary>
 internal static class WindowsDesktopBridge
 {
-    // 浏览器传入帧沿用现有上限，返回帧遵守 Chrome Native Messaging 的一兆限制。
-    private const int MaximumInputBytes = 16 * 1024 * 1024;
-    private const int MaximumOutputBytes = 1024 * 1024;
     // Windows 标准文件列表剪贴板格式。
     private const uint FileDropFormat = 15;
 
@@ -23,34 +18,23 @@ internal static class WindowsDesktopBridge
     internal static bool TryRun(string[] args, out int exitCode)
     {
         exitCode = 0;
-        // 浏览器只能登记程序路径，复制后的文件名选择专用标准输入输出协议。
-        bool browser = string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "AstraBrowserNativeHost", StringComparison.OrdinalIgnoreCase);
-        bool askpass = string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "AstraGitAskpass", StringComparison.OrdinalIgnoreCase)
-            || Environment.GetEnvironmentVariable("ASTRA_WINDOWS_DESKTOP_MODE") == "git-askpass";
         bool clipboard = args.Length == 1 && args[0] == "--clipboard-files";
         bool discover = args.Length > 1 && args[0] == "--find-application";
         // 更新窗口使用独立入口，避免把原生消息或凭据协议解释成界面命令。
         bool updateProgress = args.Length == 1 && args[0] == "--update-progress";
         // 故障转储由独立守护调用，使用固定参数并保持普通用户权限。
         bool faultDump = args.Length == 3 && args[0] == "--fault-dump";
-        if (!browser && !askpass && !clipboard && !discover && !updateProgress && !faultDump) return false;
+        if (!clipboard && !discover && !updateProgress && !faultDump) return false;
         try
         {
-            if (browser) RunBrowser(args);
-            else if (askpass) exitCode = WindowsGitAskpass.Run(args);
-            else if (clipboard) Console.Write(JsonSerializer.Serialize(ReadClipboardFiles()));
+            if (clipboard) Console.Write(JsonSerializer.Serialize(ReadClipboardFiles()));
             else if (updateProgress) WindowsUpdateProgress.Run();
             else if (faultDump) WriteFaultDump(args[1], args[2]);
             else Console.Write(JsonSerializer.Serialize(FindInstalledApplications(args[1..])));
         }
         catch
         {
-            // 不把凭据、令牌、剪贴板内容或本机路径写入错误日志。
-            if (browser)
-            {
-                try { WriteFrame(Console.OpenStandardOutput(), "{\"type\":\"host_error\",\"code\":\"ASTRA_BROWSER_NATIVE_HOST_FAILED\",\"message\":\"Astra rejected the Native Messaging rendezvous.\"}"u8.ToArray()); }
-                catch { /* 浏览器关闭管道后无需再次写入。 */ }
-            }
+            // 不把凭据、剪贴板内容或本机路径写入错误日志。
             Console.Error.WriteLine("Astra Windows desktop operation failed.");
             exitCode = 1;
         }
@@ -181,83 +165,6 @@ internal static class WindowsDesktopBridge
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool QueryFullProcessImageNameW(SafeProcessHandle process, uint flags, StringBuilder path, ref int characters);
-
-    /// <summary>校验私有会合文件和扩展身份后，把原生消息转发到固定本机端点。</summary>
-    private static void RunBrowser(string[] args)
-    {
-        string executable = Environment.ProcessPath ?? throw new InvalidOperationException();
-        string root = Path.GetDirectoryName(executable) ?? throw new InvalidOperationException();
-        WindowsSecurityHelper.AssertPrivatePath(root, true);
-        using JsonDocument configuration = JsonDocument.Parse(WindowsSecurityHelper.ReadPrivateFile(Path.Combine(root, "rendezvous.json"), 64 * 1024));
-        JsonElement config = configuration.RootElement;
-        string endpoint = config.GetProperty("endpoint").GetString() ?? "";
-        string token = config.GetProperty("token").GetString() ?? "";
-        string surface = config.GetProperty("surface").GetString() ?? "";
-        string extensionId = config.GetProperty("extensionId").GetString() ?? "";
-        int pid = config.GetProperty("pid").GetInt32();
-        if (surface is not ("chrome" or "edge") || !Regex.IsMatch(token, "^[A-Za-z0-9_-]{43,128}$", RegexOptions.CultureInvariant) || !Regex.IsMatch(extensionId, "^[a-p]{32}$", RegexOptions.CultureInvariant) || pid <= 1)
-            throw new InvalidDataException();
-        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? uri) || uri.Scheme != "http" || uri.Host != "127.0.0.1" || uri.Port is < 1 or > 65535 || uri.AbsolutePath != "/native" || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
-            throw new InvalidDataException();
-        if (args.Length == 0 || args[0] != $"chrome-extension://{extensionId}/") throw new InvalidDataException();
-        // 持有真实进程句柄，避免运行途中把复用的 PID 当成原宿主。
-        using Process host = Process.GetProcessById(pid);
-        _ = host.Handle;
-        // 宿主退出时立即释放浏览器桥程序，即使扩展尚未关闭输入管道也不占用升级文件。
-        host.EnableRaisingEvents = true;
-        host.Exited += (_, _) => Environment.Exit(0);
-        using HttpClientHandler handler = new() { UseProxy = false, AllowAutoRedirect = false };
-        using HttpClient client = new(handler) { Timeout = TimeSpan.FromSeconds(25) };
-        using Stream input = Console.OpenStandardInput();
-        using Stream output = Console.OpenStandardOutput();
-        while (ReadFrame(input) is byte[] message)
-        {
-            if (host.HasExited) throw new InvalidOperationException();
-            using HttpRequestMessage request = new(HttpMethod.Post, uri);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            request.Headers.Add("X-Astra-Browser-Surface", surface);
-            request.Content = new ByteArrayContent(message);
-            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-            using HttpResponseMessage response = client.Send(request, HttpCompletionOption.ResponseHeadersRead);
-            if (response.StatusCode != System.Net.HttpStatusCode.OK || response.Content.Headers.ContentLength > MaximumOutputBytes) throw new InvalidDataException();
-            using Stream body = response.Content.ReadAsStream();
-            using MemoryStream result = new();
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = body.Read(buffer)) > 0)
-            {
-                if (result.Length + count > MaximumOutputBytes) throw new InvalidDataException();
-                result.Write(buffer, 0, count);
-            }
-            WriteFrame(output, result.Length == 0 ? "{\"type\":\"noop\"}"u8.ToArray() : result.ToArray());
-        }
-    }
-
-    /// <summary>完整读取小端长度帧；断裂消息失败，不接受部分 JSON。</summary>
-    private static byte[]? ReadFrame(Stream input)
-    {
-        byte[] header = new byte[4];
-        int first = input.ReadByte();
-        if (first == -1) return null;
-        header[0] = (byte)first;
-        input.ReadExactly(header.AsSpan(1));
-        uint length = BinaryPrimitives.ReadUInt32LittleEndian(header);
-        if (length == 0 || length > MaximumInputBytes) throw new InvalidDataException();
-        byte[] message = new byte[(int)length];
-        input.ReadExactly(message);
-        return message;
-    }
-
-    /// <summary>按浏览器原生协议写出完整响应并立即刷新管道。</summary>
-    private static void WriteFrame(Stream output, byte[] message)
-    {
-        if (message.Length > MaximumOutputBytes) throw new InvalidDataException();
-        byte[] header = new byte[4];
-        BinaryPrimitives.WriteUInt32LittleEndian(header, (uint)message.Length);
-        output.Write(header);
-        output.Write(message);
-        output.Flush();
-    }
 
     /// <summary>从 Windows 文件列表读取路径，不把文件图标误当成图片附件。</summary>
     private static string[] ReadClipboardFiles()
