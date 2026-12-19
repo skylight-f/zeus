@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, safeStorage, shell } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -50,8 +50,10 @@ async function start(project: ProjectGitProjectIdentity, root: string, key: stri
     projectRoot: root,
     apiToken: randomUUID(),
     secretStore: secrets(dataDirectory),
-    codexNativeEnabled: true,
-    currentCodexRuntimeCommandPath: () => 'codex',
+    fetch: (input, init) => net.fetch(input as string, { ...init, credentials: 'omit' }),
+    codexNativeEnabled: process.env.ASTRAGIT_CODEX_ENABLED !== '0',
+    ...(process.env.ASTRAGIT_CODEX_HOME ? { codexHome: process.env.ASTRAGIT_CODEX_HOME } : {}),
+    currentCodexRuntimeCommandPath: () => process.env.ASTRAGIT_CODEX_COMMAND || 'codex',
   });
   try {
     const local = service.projects.create({ localPath: root, name: project.name });
@@ -62,7 +64,52 @@ async function start(project: ProjectGitProjectIdentity, root: string, key: stri
   }
 }
 type Runtime = Awaited<ReturnType<typeof start>>;
-function nativeActions(win: BrowserWindow, { runtime, service, local }: Runtime) {
+// 沙箱不允许弹窗。只向系统浏览器交接登录和创建合并请求的 HTTPS 页面。
+function remoteMatches(address: string, url: URL, repoPath: string) {
+  try {
+    const scp = !address.includes('://') && /^(?:[^@:/\s]+@)?([\w.-]+):([^\s]+)$/.exec(address);
+    const remote = new URL(scp ? `https://${scp[1]}/${scp[2]}` : address);
+    return ['ssh:', 'https:', 'http:'].includes(remote.protocol) && remote.hostname === url.hostname && remote.pathname.replace(/\/+$/, '').replace(/\.git$/i, '') === repoPath;
+  } catch {
+    return false;
+  }
+}
+
+async function openGitLink(win: BrowserWindow, input: unknown, runtime: Runtime, loginUrl?: string) {
+  requireValid(typeof input === 'string' && input.length <= 8192);
+  const url = new URL(input);
+  requireValid(url.protocol === 'https:' && !url.username && !url.password && !url.port && !url.hash);
+  const login = url.hostname === 'auth.openai.com' && url.pathname === '/oauth/authorize' && input === loginUrl;
+  if (!login) {
+    const github = url.hostname === 'github.com' && url.search === '?expand=1' && /^(\/[^/]+\/[^/]+)\/compare\/(.+)$/.exec(url.pathname);
+    const gitlab = /(^|\.)gitlab([.-]|$)/i.test(url.hostname) && url.searchParams.size === 1 && url.searchParams.has('merge_request[source_branch]') && /^(\/(?:[^/]+\/)+[^/]+)\/-\/merge_requests\/new$/.exec(url.pathname);
+    const repoPath = github ? github[1] : gitlab && gitlab[1];
+    requireValid(repoPath);
+    const branch = github ? decodeURIComponent(github[2]!) : url.searchParams.get('merge_request[source_branch]');
+    const query = { path: '/api/projects/' + encodeURIComponent(runtime.local.id) + '/git/workbench', verb: 'GET' };
+    const result = await dispatch(runtime.service, query, AbortSignal.timeout(30000), () => undefined);
+    requireValid(result.status === 200 && result.data && branch);
+    const snapshot: { repositories: { snapshot: { remoteBranches: string[]; remoteDetails?: { name: string; fetchUrl: string; pushUrl: string }[] } }[] } = JSON.parse(result.data.toString());
+    requireValid(
+      snapshot.repositories.some(({ snapshot: repo }) =>
+        repo.remoteDetails?.some((remote) => repo.remoteBranches.includes(remote.name + '/' + branch) && [remote.fetchUrl, remote.pushUrl].some((address) => remoteMatches(address, url, repoPath))),
+      ),
+    );
+  }
+  const choice = await dialog.showMessageBox(win, {
+    type: 'question',
+    message: login ? '在系统浏览器中登录 Codex？' : '在系统浏览器中创建合并请求？',
+    detail: login ? url.origin : url.href,
+    buttons: ['取消', '打开'],
+    defaultId: 0,
+    cancelId: 0,
+  });
+  if (choice.response === 1) await shell.openExternal(url.href);
+}
+
+function nativeActions(win: BrowserWindow, session: Runtime) {
+  const { runtime, service, local } = session;
+  let loginUrl: string | undefined;
   const patches = runtime.createPatchFileAccess({
     chooseOpen: async () =>
       (
@@ -96,8 +143,13 @@ function nativeActions(win: BrowserWindow, { runtime, service, local }: Runtime)
   });
   return {
     archives,
+    rememberLogin(data?: Buffer) {
+      loginUrl = data ? JSON.parse(data.toString()).authUrl : undefined;
+    },
     async run(method: string, value: unknown) {
       switch (method) {
+        case 'link.open':
+          return openGitLink(win, value, session, loginUrl);
         case 'patch.read':
           return patches.read();
         case 'patch.save':
@@ -143,7 +195,7 @@ function authorize(input: unknown, projectId: string): Query {
 
 // 回环地址、鉴权及请求头由宿主生成。仅传输工作台业务数据，流式评审按块回传。
 function dispatch(service: RunningGitServer, query: Query, signal: AbortSignal, chunk: (bytes: Buffer) => void) {
-  return new Promise<{ status: number; data?: Buffer }>((resolve, reject) => {
+  return new Promise<{ status: number; data?: Buffer; retryAfter?: string }>((resolve, reject) => {
     const { path, verb, body, key } = query;
     const req = request(
       service.baseUrl + path,
@@ -172,7 +224,7 @@ function dispatch(service: RunningGitServer, query: Query, signal: AbortSignal, 
           else chunks.push(bytes);
         });
         response.once('error', reject);
-        response.once('end', () => resolve({ status, data: streaming ? undefined : Buffer.concat(chunks) }));
+        response.once('end', () => resolve({ status, retryAfter: response.headers['retry-after'], data: streaming ? undefined : Buffer.concat(chunks) }));
       },
     );
     req.once('error', reject);
@@ -274,9 +326,11 @@ export function registerGitWorkbenchHost(trusted: (win: BrowserWindow) => boolea
       controller.signal.throwIfAborted();
       if (method !== 'git') return await current.actions.run(method, payload);
       const query = authorize(payload, runtime.local.id);
-      return await dispatch(runtime.service, query, controller.signal, (bytes) => {
+      const reply = await dispatch(runtime.service, query, controller.signal, (bytes) => {
         if (sessions.get(id) === current) win.webContents.send('astra:git-workbench-data', id, serial, bytes);
       });
+      if (query.path === '/api/codex/account/login/chatgpt' && query.verb === 'POST') current.actions.rememberLogin(reply.status === 200 ? reply.data : undefined);
+      return reply;
     } finally {
       if (write) writes--;
       current.pending.delete(serial);
