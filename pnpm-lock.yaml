@@ -128,8 +128,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/storage
       '@astragit/workbench-host':
-        specifier: https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.55/workbench-host-0.1.55-host.1.tgz
-        version: https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.55/workbench-host-0.1.55-host.1.tgz
+        specifier: https://github.com/skylight-f/AstraGit/releases/download/v0.1.57/workbench-host-0.1.57-host.1.tgz
+        version: https://github.com/skylight-f/AstraGit/releases/download/v0.1.57/workbench-host-0.1.57-host.1.tgz
       '@skylight-f/tl-design':
         specifier: https://github.com/skylight-f/TL-design/releases/download/v0.0.1/skylight-f-tl-design-0.0.1.tgz
         version: https://github.com/skylight-f/TL-design/releases/download/v0.0.1/skylight-f-tl-design-0.0.1.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -439,9 +439,9 @@ packages:
       zod:
         optional: true
 
-  '@astragit/workbench-host@https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.55/workbench-host-0.1.55-host.1.tgz':
-    resolution: {integrity: sha512-ESfOyI/GRkc1FHVe8JCD/7bXKZf1znU2nmuEx4LeMJTXCW2tho2Xw8ksgXrwv9mB2N7cLGLLiC9PkDI2FiKFGQ==, tarball: https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.55/workbench-host-0.1.55-host.1.tgz}
-    version: 0.1.55-host.1
+  '@astragit/workbench-host@https://github.com/skylight-f/AstraGit/releases/download/v0.1.57/workbench-host-0.1.57-host.1.tgz':
+    resolution: {integrity: sha512-4h2rR9EWBmjULiciNRw4X7ll7BnKhG/PE9X0zwUtlLn1KDrHE1XRQwLaRzI5nHWuuWO0KOiWMweqdwjd4efWNA==, tarball: https://github.com/skylight-f/AstraGit/releases/download/v0.1.57/workbench-host-0.1.57-host.1.tgz}
+    version: 0.1.57-host.1
 
   '@aws-sdk/client-bedrock-runtime@3.1127.0':
     resolution: {integrity: sha512-IDl/lrPb90aH+pZFHGNDmgH9nAUQj5PlZH1sJ3w7RikctyjHSnY3oNjZhrLoaBoQn/rNK0zsP6OHEqEhj2tdLA==, tarball: https://registry.npmjs.org/@aws-sdk/client-bedrock-runtime/-/client-bedrock-runtime-3.1127.0.tgz}
@@ -1026,49 +1026,58 @@ packages:
     resolution: {integrity: sha512-tJZPpxAD5pC66SqgrsLEXgFLuXwZbwV8gLY8VOxvbi/YSfCRIVo5i9ouTfWRqLRaXfl0VqoeXdZZ97OBkQXL/A==, tarball: https://registry.npmjs.org/@github/copilot-sdk-darwin-arm64/-/copilot-sdk-darwin-arm64-1.0.29.tgz}
     cpu: [arm64]
     os: [darwin]
+    deprecated: 'Legacy platform dependency. Migrate the parent SDK to @microsoft/copilot-sdk. Migration docs: https://github.com/microsoft/copilot-sdk/blob/main/docs/v2-breaking-changes.md'
 
   '@github/copilot-sdk-darwin-x64@1.0.29':
     resolution: {integrity: sha512-k/yW518h4tYi/9gCcfuk3mfvEqgIkvtDH/ZHN2qY0lvaVqdWoikJDNvXi78z60CD6F8Acp4OWNkbH11nqw0pGA==, tarball: https://registry.npmjs.org/@github/copilot-sdk-darwin-x64/-/copilot-sdk-darwin-x64-1.0.29.tgz}
     cpu: [x64]
     os: [darwin]
+    deprecated: 'Legacy platform dependency. Migrate the parent SDK to @microsoft/copilot-sdk. Migration docs: https://github.com/microsoft/copilot-sdk/blob/main/docs/v2-breaking-changes.md'
 
   '@github/copilot-sdk-linux-arm64@1.0.29':
     resolution: {integrity: sha512-Lrh5C/IbCfMq0h4t60INVrba9QVpJQvEmwFjYv6N/g3510efxJUGsih87tYOEEW2y5eVKFi2Yz9NzYti28FVag==, tarball: https://registry.npmjs.org/@github/copilot-sdk-linux-arm64/-/copilot-sdk-linux-arm64-1.0.29.tgz}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
+    deprecated: 'Legacy platform dependency. Migrate the parent SDK to @microsoft/copilot-sdk. Migration docs: https://github.com/microsoft/copilot-sdk/blob/main/docs/v2-breaking-changes.md'
 
   '@github/copilot-sdk-linux-x64@1.0.29':
     resolution: {integrity: sha512-9NOSDpiByMJN+cF1du54XNdAv6r27MntTS+WH02jbosD21V/FnXMO8+czkKfRMkM6EqSU6Rn7ur/Fn+dN/5okw==, tarball: https://registry.npmjs.org/@github/copilot-sdk-linux-x64/-/copilot-sdk-linux-x64-1.0.29.tgz}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
+    deprecated: 'Legacy platform dependency. Migrate the parent SDK to @microsoft/copilot-sdk. Migration docs: https://github.com/microsoft/copilot-sdk/blob/main/docs/v2-breaking-changes.md'
 
   '@github/copilot-sdk-linuxmusl-arm64@1.0.29':
     resolution: {integrity: sha512-YBEIIau2vc/Ge8KsdsCNCuTET+/96w6gOwbMD9h9HRhwBAcR6pl/wVExbJPeBy8/6/ClS+1HzHRDp+hvYioAJw==, tarball: https://registry.npmjs.org/@github/copilot-sdk-linuxmusl-arm64/-/copilot-sdk-linuxmusl-arm64-1.0.29.tgz}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
+    deprecated: 'Legacy platform dependency. Migrate the parent SDK to @microsoft/copilot-sdk. Migration docs: https://github.com/microsoft/copilot-sdk/blob/main/docs/v2-breaking-changes.md'
 
   '@github/copilot-sdk-linuxmusl-x64@1.0.29':
     resolution: {integrity: sha512-9Ozj1/6ThDzZ7kCrWce6o9LsdwglXSGXFihAjc8XXpiuCyw7QntVB86GPpfZZxzcsxQFznDnJm+EtUzfNyutSQ==, tarball: https://registry.npmjs.org/@github/copilot-sdk-linuxmusl-x64/-/copilot-sdk-linuxmusl-x64-1.0.29.tgz}
     cpu: [x64]
     os: [linux]
     libc: [musl]
+    deprecated: 'Legacy platform dependency. Migrate the parent SDK to @microsoft/copilot-sdk. Migration docs: https://github.com/microsoft/copilot-sdk/blob/main/docs/v2-breaking-changes.md'
 
   '@github/copilot-sdk-win32-arm64@1.0.29':
     resolution: {integrity: sha512-YkZLU4/AjjgNpdMVbgECExW1O9SnxaAd/Tu7wZiYQNhxRcrHaLyyTKQ9ChNOUIFSQzF4giTkXDGqdg4T4uHa1w==, tarball: https://registry.npmjs.org/@github/copilot-sdk-win32-arm64/-/copilot-sdk-win32-arm64-1.0.29.tgz}
     cpu: [arm64]
     os: [win32]
+    deprecated: 'Legacy platform dependency. Migrate the parent SDK to @microsoft/copilot-sdk. Migration docs: https://github.com/microsoft/copilot-sdk/blob/main/docs/v2-breaking-changes.md'
 
   '@github/copilot-sdk-win32-x64@1.0.29':
     resolution: {integrity: sha512-kThYn4vyZ57WySZjzF0FJQTBjOgdxhaiIJbo9bfPdP0zptJvGzAhoxko4qkAoJjrVOK9R5u7cVydQ0IALrnCkA==, tarball: https://registry.npmjs.org/@github/copilot-sdk-win32-x64/-/copilot-sdk-win32-x64-1.0.29.tgz}
     cpu: [x64]
     os: [win32]
+    deprecated: 'Legacy platform dependency. Migrate the parent SDK to @microsoft/copilot-sdk. Migration docs: https://github.com/microsoft/copilot-sdk/blob/main/docs/v2-breaking-changes.md'
 
   '@github/copilot-sdk@1.0.29':
     resolution: {integrity: sha512-oyK/z1CdXAUwx8j84CFD0h90ZNuzOD7eYMrSsqpjAhk3OBcBGWytvt1z3zgDsK069XflP5FcgsGpxFYMXbxG+w==, tarball: https://registry.npmjs.org/@github/copilot-sdk/-/copilot-sdk-1.0.29.tgz}
     engines: {node: ^20.19.0 || >=22.12.0}
+    deprecated: 'Deprecated: migrate to @microsoft/copilot-sdk. Migration docs: https://github.com/microsoft/copilot-sdk/blob/main/docs/v2-breaking-changes.md'
 
   '@google/genai@3.6.1':
     resolution: {integrity: sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg==, tarball: https://registry.npmjs.org/@google/genai/-/genai-3.6.1.tgz}
@@ -5187,7 +5196,7 @@ snapshots:
     optionalDependencies:
       zod: 4.6.7
 
-  '@astragit/workbench-host@https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.55/workbench-host-0.1.55-host.1.tgz':
+  '@astragit/workbench-host@https://github.com/skylight-f/AstraGit/releases/download/v0.1.57/workbench-host-0.1.57-host.1.tgz':
     dependencies:
       fastify: 5.12.10
       ws: 8.22.0
