@@ -1,4 +1,4 @@
-import { gitToolDisabled } from '../git/officialWorkbench.js';
+import { gitToolDisabled, sourceToolDisabled } from '../git/officialWorkbench.js';
 import type { FilePreviewSourceWorkspace } from '@astra/shared';
 import { formatVisibleApplicationError, modelSetupRequestedEvent } from '../../ui/ApplicationErrorDialog.js';
 import { useCallback, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
@@ -1358,6 +1358,10 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
 
   /** 源码仍整页导航；Git 只打开侧栏，跨项目时沿用离开保护。 */
   function openProjectSection(project: ProjectRecord, section: ProjectWorkspaceSection, codeMode: ProjectCodeWorkspaceMode = 'source', sourceTarget: FilePreviewSourceWorkspace | null = null): void {
+    if (section === 'code' && codeMode === 'source' && sourceToolDisabled()) {
+      recordLocalError('project-source', new Error(appShellSettings.appLanguage === 'zh-CN' ? '请先在扩展管理的插件市场安装并启用 Astra 源码。' : 'Install and enable Astra Source in the plugin marketplace first.'));
+      return;
+    }
     if (section === 'code' && codeMode === 'git') {
       if (gitToolDisabled() || isManagedWorkspaceId(project.id)) return;
       /** 同项目保留底层页面；跨项目更新身份前保护原草稿。 */

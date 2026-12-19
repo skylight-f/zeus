@@ -3,7 +3,7 @@ import { useOfficialWorkbench } from '../git/officialWorkbench.js';
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable';
 import { MotionPresence } from '../../ui/MotionPresence.js';
-import { isMacOSPlatform } from '../../platform.js';
+import { isMacOSPlatform, platformShortcutLabel } from '../../platform.js';
 import { automationWorkspaceId, isManagedWorkspaceId, temporaryWorkspaceId, normalizeSidebarConversationFilters, sidebarConversationRunStatusGroup, sidebarConversationRunStatusGroups, type SidebarConversationFilters } from '@astra/shared';
 import { Collapsible } from '../../ui/Collapsible.js';
 import { WorkspaceIcon } from '../../ui/WorkspaceIcon.js';
@@ -789,7 +789,8 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
       const git = item.surface === 'project.git';
       entries.push({
         id: 'plugin:' + item.id,
-        label: item.title,
+        label: item.surface === 'project.source' && !zh ? 'Source' : item.title,
+        tooltip: item.surface === 'project.source' ? platformShortcutLabel(zh ? '源码（⌘3）' : 'Source (⌘3)') : undefined,
         icon: <WorkspaceIcon name={item.icon === 'git-branch' ? 'branch' : 'source'} size={20} weight="duotone" />,
         active: git ? props.gitOpen : !props.gitOpen && active && props.section === 'code',
         open: () => props.onOpen('code', git ? 'git' : 'source'),

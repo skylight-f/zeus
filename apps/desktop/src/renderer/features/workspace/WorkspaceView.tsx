@@ -148,9 +148,6 @@ const TaskManagementStatusEditor = lazy(() => import('../../settings/TaskManagem
 /** StorageAnalysisPane 只在缓存与数据页打开时加载，避免启动时扫描数据根。 */
 const StorageAnalysisPane = lazy(() => import('../../settings/StorageAnalysisPane.js').then((module) => ({ default: module.StorageAnalysisPane })));
 
-/** 源码整页继续使用现有编辑器，首次打开时加载。 */
-const ProjectSourceWorkspace = lazy(() => import('../../code/ProjectSourceWorkspace.js').then((module) => ({ default: module.ProjectSourceWorkspace })));
-
 /** 工作区统一保留按需加载边界，模块就绪前不显示瞬时文字占位。 */
 export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions: WorkspaceDomainActions; operations: WorkspaceOperations }) {
   const [settingsSearchQuery, setSettingsSearchQuery] = useState('');
@@ -808,7 +805,9 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   const visibleSettingsItems = visibleSettingsGroups.flatMap((group) => group.items);
   const CreateTaskDialog = activeNavTarget === 'plan' ? PlanTaskCreateModal : TaskCreateModal;
   const settingsNavigationTabStop = visibleSettingsItems.some(([id]) => id === settingsCategory) ? settingsCategory : visibleSettingsItems[0]?.[0];
-  const { navigation } = useOfficialWorkbench();
+  const { navigation, ready: pluginsReady, source: sourcePlugin } = useOfficialWorkbench();
+  const sourceUrl = sourcePlugin?.entry;
+  const ProjectSourceWorkspace = useMemo(() => (sourceUrl ? lazy(() => import('../../code/sourcePluginHost.js').then((module) => module.activateSource(sourceUrl))) : null), [sourceUrl]);
   const gitEntry = navigation?.find((item) => item.surface === 'project.git');
   const sourceEntry = navigation?.find((item) => item.surface === 'project.source');
   const gitPage = gitEntry?.placement === 'left' && projectGitOpen;
@@ -866,6 +865,10 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
       void projectSourceWorkspaceRef.current?.openFile(match.relativePath, match.line, match.column);
       return;
     }
+    if (!sourceEntry) {
+      reportApplicationError(new Error(codeWorkspaceZh ? '请先在插件市场安装并启用 Astra 源码。' : 'Install and enable Astra Source first.'), { language: codeWorkspaceZh ? 'zh-CN' : 'en' });
+      return;
+    }
     setPendingGlobalSource({ projectId: project.id, relativePath: match.relativePath, line: match.line, column: match.column });
     openProjectSection(project, 'code', 'source');
   }
@@ -883,7 +886,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     return () => window.removeEventListener('keydown', openWorkspaceSearch);
   }, []);
   /** 源码继续占用主页面；Git 打开不影响此页面的挂载状态。 */
-  const sourceVisible = (activeNavTarget === 'projects' || activeNavTarget === 'conversations') && activeProjectSection === 'code';
+  const sourceVisible = !!sourceEntry && (activeNavTarget === 'projects' || activeNavTarget === 'conversations') && activeProjectSection === 'code';
   /** 源码目录沿用 Git 工作台的文件状态快照。 */
   const [projectCodeGitSnapshot, setProjectCodeGitSnapshot] = useState<ProjectGitWorkbenchSnapshot | null>(null);
   /** 项目终端独立于命令弹窗，项目变化后不会自动开启新 shell。 */
@@ -911,6 +914,9 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     window.addEventListener('astra:open-model-settings', open);
     return () => window.removeEventListener('astra:open-model-settings', open);
   }, [closeProjectGit, setSettingsCategory, handleMainNavigate]);
+  useEffect(() => {
+    if (pluginsReady && !sourceEntry && selectedProject && activeProjectSection === 'code' && projectViewActive) openProjectSection(selectedProject, 'sessions');
+  }, [pluginsReady, sourceEntry, selectedProject, activeProjectSection, projectViewActive, openProjectSection]);
   const gitDisabled = gitToolDisabled();
   useEffect(() => {
     if (gitDisabled && projectGitOpen) closeProjectGit();
@@ -935,7 +941,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
               <WorkspaceIcon name="branch" size={20} weight="duotone" />
             </Button>
           )}
-          {sourceEntry?.placement !== 'left' && (
+          {sourceEntry?.placement === 'right' && (
             <Button
               unstyled
               type="button"
@@ -1483,11 +1489,12 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
             onClose={closeProjectGit}
           >
             {!projectSessionSourceListVisible && locationNotice}
-            {sourceVisible && selectedProject ? (
+            {sourceVisible && selectedProject && ProjectSourceWorkspace ? (
               <section className="workspace-view workspace-view-project-code project-code-workspace" aria-label={codeWorkspaceZh ? '项目源码' : 'Project source'}>
                 <div className="project-code-mode-host">
                   <div className="project-code-mode-pane">
                     <Suspense key={activeSourceTarget?.project.localPath ?? selectedProject.localPath} fallback={null}>
+                      <style>{sourcePlugin?.css}</style>
                       <ProjectSourceWorkspace
                         key={activeSourceTarget?.project.id ?? selectedProject.id}
                         ref={setSourceRef}
@@ -1826,7 +1833,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                             onBulkTaskStatusChange={(targetStatus, taskIds) => runBulkTaskStatusChange(targetStatus, taskIds)}
                             onBulkTaskDelete={(taskIds) => runBulkTaskDelete(taskIds)}
                             onRetryTaskList={activeProjectId ? () => void loadTaskPage(activeProjectId, true, taskSearchQuery.trim().toLowerCase(), state.taskDeadlineFilter) : undefined}
-                            onOpenProjectCode={selectedProject ? () => openProjectSection(selectedProject, 'code') : undefined}
+                            onOpenProjectCode={selectedProject && sourceEntry ? () => openProjectSection(selectedProject, 'code') : undefined}
                             controlBusyProps={controlBusyProps}
                           />
                         )}

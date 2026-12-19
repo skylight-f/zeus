@@ -4197,6 +4197,7 @@ async function initializeApplication(): Promise<void> {
     (window) => windows.has(window),
     loadProjectIdentity,
     () => localServerRuntime!.refreshConfig(),
+    () => ![...unsavedChangeKeysByWindow.values()].some((keys) => keys.has('project-source')),
   );
   registerFilePreview({
     commandLedger: activeMainCommandLedger,

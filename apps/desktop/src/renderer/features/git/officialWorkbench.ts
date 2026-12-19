@@ -5,14 +5,15 @@ export const developmentGitEntry = entry && /^\/__workbench\/[a-f0-9-]{36}\/inde
 import { useSyncExternalStore } from 'react';
 
 import type { ProjectNavigationContribution } from '@astra/shared';
-type State = { ready?: boolean; navigation?: ProjectNavigationContribution[]; apiVersion?: number; entry?: string; version?: string; broken?: boolean; removed?: boolean };
+type PluginState = { css?: string; version?: string; entry?: string; broken?: boolean };
+type State = { source?: PluginState; ready?: boolean; navigation?: ProjectNavigationContribution[]; apiVersion?: number; entry?: string; version?: string; broken?: boolean; removed?: boolean };
 type Operation = 'state' | 'discover' | 'install' | 'disable' | 'enable' | 'remove';
 declare global {
   interface Window {
     officialWorkbench?: {
       session(id: string, action: 'connect' | 'call' | 'abort' | 'close', value?: unknown): Promise<unknown>;
       stream(callback: (owner: string, id: number, chunk: Uint8Array) => void): () => void;
-      request(action: Operation, sequence?: number): Promise<State & { bytes?: number; sequence?: number }>;
+      request(action: Operation, sequence?: number, id?: 'astra-git' | 'astra-source'): Promise<State & { bytes?: number; sequence?: number }>;
       observe(callback: (value: State) => void): () => void;
     };
   }
@@ -50,4 +51,8 @@ export function useOfficialWorkbench() {
 }
 export function gitToolDisabled() {
   return !current.entry && (!developmentGitEntry || Boolean(current.version || current.broken || current.removed));
+}
+
+export function sourceToolDisabled() {
+  return !current.source?.entry;
 }

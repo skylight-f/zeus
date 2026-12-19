@@ -139,7 +139,57 @@ async function download(url: string, max: number) {
   return Buffer.concat(chunks);
 }
 
-export function registerOfficialWorkbench(trusted: (window: BrowserWindow) => boolean, lookup: (id: string) => Promise<ProjectGitProjectIdentity>, config: import('./gitWorkbenchHost.js').HostConfig) {
+// 源码工作台使用宿主 React 与编辑器。只有随宿主审核并固定完整摘要的官方模块能运行。
+const sourceHash = 'aa721f29077912adf81d810875c3957030163c99398649daf45ed63d9611e49d';
+function inspectSource(index: Envelope, online: boolean) {
+  check(signedBy(index, workbench.market));
+  const catalog: Index = JSON.parse(Buffer.from(index.payload, 'base64').toString());
+  check(catalog.channel === 'preview' && Number.isSafeInteger(catalog.sequence) && (!online || (catalog.expires > Date.now() && catalog.sequence <= Date.now() + 300000)));
+  check(signedBy(catalog.release, workbench.publisher));
+  const r: Release = JSON.parse(Buffer.from(catalog.release.payload, 'base64').toString());
+  check(r.id === 'astra-source' && r.repository === 'skylight-f/Astra' && r.surface === 'project.source' && r.apiVersion === 1 && /^0\.1\.\d+$/.test(r.version));
+  check(JSON.stringify(r.capabilities) === '["source.read","source.write"]');
+  if (r.artifact.sha256 !== sourceHash) throw Error('请先更新 Astra，再安装此版本的源码工作台。');
+  check(Number.isSafeInteger(r.artifact.bytes) && r.artifact.bytes > 0 && r.artifact.bytes <= limit);
+  check(!catalog.revoked.some((item) => (item.id === r.id && item.version === r.version) || item.sha256 === sourceHash));
+  return { version: r.version, sequence: catalog.sequence, bytes: r.artifact.bytes, commit: r.sourceCommit };
+}
+
+function validateSource(record: Installation) {
+  check(typeof record.enabled === 'boolean' && typeof record.data === 'string');
+  const info = inspectSource(record.index, false);
+  const bytes = Buffer.from(record.data, 'base64');
+  check(bytes.length === info.bytes && digest(bytes) === sourceHash);
+  const { manifest, files } = JSON.parse(bytes.toString());
+  check(manifest.name === 'astra-source' && manifest.version === info.version && manifest.sourceCommit === info.commit && manifest.workbench.surface === 'project.source');
+  const navigation = readProjectNavigation('astra-source', 'project.source', manifest.workbench.navigation);
+  check(navigation?.placement === 'left');
+  return { record, info, navigation, script: String(files['source.js']), css: String(files['source.css']) };
+}
+
+function readInstalled(path: string): Installation | null | undefined {
+  if (!existsSync(path)) return undefined;
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stat = fstatSync(fd);
+    check(stat.isFile() && stat.size < limit * 2);
+    return JSON.parse(readFileSync(fd, 'utf8'));
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function persist(path: string, record: Installation | null) {
+  const pending = path + '.' + randomUUID();
+  try {
+    writeFileSync(pending, JSON.stringify(record), { flag: 'wx', mode: 0o600, flush: true });
+    renameSync(pending, path);
+  } finally {
+    rmSync(pending, { force: true });
+  }
+}
+
+export function registerOfficialWorkbench(trusted: (window: BrowserWindow) => boolean, lookup: (id: string) => Promise<ProjectGitProjectIdentity>, config: import('./gitWorkbenchHost.js').HostConfig, canChangeSource: () => boolean) {
   const path = join(app.getPath('userData'), 'official-git.json');
   let active: ReturnType<typeof validate> | undefined;
   let broken = false,
@@ -147,45 +197,58 @@ export function registerOfficialWorkbench(trusted: (window: BrowserWindow) => bo
     busy = false;
   let entry: string | undefined;
   // 安装状态与签名包在同一个原子快照中，离线启动也重新验签。
-  if (existsSync(path)) {
-    try {
-      const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-      try {
-        const stat = fstatSync(fd);
-        check(stat.isFile() && stat.size < limit * 2);
-        const saved = JSON.parse(readFileSync(fd, 'utf8'));
-        if (saved === null) removed = true;
-        else active = validate(saved);
-      } finally {
-        closeSync(fd);
-      }
-    } catch {
-      broken = true;
-    }
+  try {
+    const saved = readInstalled(path);
+    if (saved === null) removed = true;
+    else if (saved !== undefined) active = validate(saved);
+  } catch {
+    broken = true;
   }
+  const sourcePath = join(app.getPath('userData'), 'official-source.json');
+  let source: ReturnType<typeof validateSource> | undefined,
+    sourceBroken = false;
+  try {
+    const saved = readInstalled(sourcePath);
+    if (saved) source = validateSource(saved);
+  } catch {
+    sourceBroken = true;
+  }
+  const sourceUrl = () => 'astra-source-module://' + randomUUID() + '/source.js';
+  let sourceEntry = source?.record.enabled ? sourceUrl() : undefined;
+  protocol.handle('astra-source-module', (request) => {
+    if (!source || !sourceEntry || request.method !== 'GET' || request.url !== sourceEntry) return new Response(null, { status: 404 });
+    return new Response(source.script, { headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+  });
   function activate() {
     entry = active?.record.enabled === true ? 'astra-workbench://' + randomUUID() + '/index.html' : undefined;
   }
   activate();
   const git = registerGitWorkbenchHost(trusted, lookup, () => (active?.info.apiVersion === 2 ? entry : undefined), config);
   function state() {
-    return { navigation: entry && active?.navigation ? [active.navigation] : [], apiVersion: active?.info.apiVersion, version: active?.info.version, entry, broken, removed };
+    const navigation = entry && active?.navigation ? [active.navigation] : [];
+    if (sourceEntry && source) navigation.push(source.navigation);
+    return {
+      source: { entry: sourceEntry, version: source?.info.version, broken: sourceBroken, css: sourceEntry ? source?.css : undefined },
+      navigation,
+      apiVersion: active?.info.apiVersion,
+      version: active?.info.version,
+      entry,
+      broken,
+      removed,
+    };
   }
   function save(record: Installation | null) {
     if (!git.canChange()) throw Error('Git 正在处理操作，请完成后再试。');
     const next = record ? validate(record) : undefined;
-    const pending = path + '.' + randomUUID();
-    try {
-      writeFileSync(pending, JSON.stringify(record), { flag: 'wx', mode: 0o600, flush: true });
-      renameSync(pending, path);
-    } finally {
-      rmSync(pending, { force: true });
-    }
+    persist(path, record);
     git.release();
     active = next;
     removed = !record;
     broken = false;
     activate();
+    notify();
+  }
+  function notify() {
     for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed() && trusted(win)) win.webContents.send('astra:workbench-changed', state());
   }
   protocol.handle('astra-workbench', (request) => {
@@ -207,13 +270,52 @@ export function registerOfficialWorkbench(trusted: (window: BrowserWindow) => bo
   });
   // 每个窗口只能安装本窗口最近浏览过的签名版本。
   const candidates = new WeakMap<BrowserWindow, Envelope>();
-  ipcMain.handle('astra:workbench', async (event, action: unknown, sequence: unknown) => {
+  const sourceCandidates = new WeakMap<BrowserWindow, Envelope>();
+  async function changeSource(win: BrowserWindow, action: unknown, sequence: unknown) {
+    let record: Installation | null;
+    if (action === 'discover') {
+      const bytes = await download('https://api.github.com/repos/skylight-f/AstraPlugins/contents/catalog/source-v1.json?ref=main', 65536).catch(() =>
+        download('https://raw.githubusercontent.com/skylight-f/AstraPlugins/main/catalog/source-v1.json', 65536),
+      );
+      const index = JSON.parse(bytes.toString());
+      const info = inspectSource(index, true);
+      check(info.sequence >= (source?.info.sequence ?? 0));
+      sourceCandidates.set(win, index);
+      return info;
+    }
+    if (action === 'install') {
+      const index = sourceCandidates.get(win);
+      check(index);
+      const info = inspectSource(index, true);
+      check(sequence === info.sequence && info.sequence > (source?.info.sequence ?? 0));
+      const data = await download('https://github.com/skylight-f/AstraPlugins/releases/download/astra-source-v' + info.version + '/astra-source-' + info.version + '.astraplugin', info.bytes);
+      record = { index, data: data.toString('base64'), enabled: source?.record.enabled ?? true };
+    } else if (action === 'remove') {
+      check(source || sourceBroken);
+      record = null;
+    } else {
+      check(source && (action === 'enable' || action === 'disable'));
+      record = { ...source.record, enabled: action === 'enable' };
+    }
+    if (!canChangeSource()) throw Error('请先保存或放弃未保存的源码修改。');
+    const next = record ? validateSource(record) : undefined;
+    persist(sourcePath, record);
+    source = next;
+    sourceBroken = false;
+    sourceEntry = record?.enabled ? sourceUrl() : undefined;
+    sourceCandidates.delete(win);
+    notify();
+    return state();
+  }
+  ipcMain.handle('astra:workbench', async (event, action: unknown, sequence: unknown, id: unknown = 'astra-git') => {
     const win = BrowserWindow.fromWebContents(event.sender);
     check(win && trusted(win) && event.senderFrame === event.sender.mainFrame);
     if (action === 'state') return state();
     if (busy) throw Error('工作台正在处理其他请求');
     busy = true;
     try {
+      if (id === 'astra-source') return await changeSource(win, action, sequence);
+      check(id === 'astra-git');
       if (action === 'discover') {
         const bytes = await download(indexUrl, 65536).catch(async (error: unknown) => {
           try {

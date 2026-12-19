@@ -1,4 +1,4 @@
-import { OfficialGitPlugin } from './OfficialGitPlugin.js';
+import { OfficialWorkbenches } from './OfficialWorkbenches.js';
 import { officialWorkbench, useOfficialWorkbench } from '../toolPageHost.js';
 import { MotionPresence } from '../toolPageHost.js';
 import { Collapsible } from '../toolPageHost.js';
@@ -311,8 +311,10 @@ function PluginCatalog(props: {
           <Plus aria-hidden="true" /> {props.zh ? '安装插件' : 'Install plugin'}
         </Button>
       </div>
-      <OfficialGitPlugin zh={props.zh} />
-      {!official.version && !official.broken && props.plugins.length === 0 ? <div className="skills-empty-state">{props.zh ? '尚未安装插件。可以从本地目录或 Git 仓库安装。' : 'No plugins installed.'}</div> : null}
+      <OfficialWorkbenches zh={props.zh} />
+      {!official.version && !official.broken && !official.source?.version && !official.source?.broken && props.plugins.length === 0 ? (
+        <div className="skills-empty-state">{props.zh ? '尚未安装插件。可以从本地目录或 Git 仓库安装。' : 'No plugins installed.'}</div>
+      ) : null}
       <div className="extension-plugin-list">
         {props.plugins.map((descriptor) => {
           const plugin = descriptor.plugin;
@@ -679,7 +681,7 @@ function MarketplaceCatalog(props: {
           <Plus aria-hidden="true" /> {props.zh ? '添加来源' : 'Add source'}
         </Button>
       </div>
-      <OfficialGitPlugin zh={props.zh} market />
+      <OfficialWorkbenches zh={props.zh} market />
       {!officialWorkbench && props.marketplaces.length === 0 ? (
         <div className="skills-empty-state">{props.zh ? '尚未添加来源。添加一个插件市场后，即可选择插件安装。' : 'No sources yet. Add a marketplace to browse its plugins.'}</div>
       ) : null}

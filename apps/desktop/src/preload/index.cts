@@ -29,7 +29,7 @@ if (process.isMainFrame)
       ipcRenderer.on('astra:git-workbench-data', listener);
       return () => ipcRenderer.removeListener('astra:git-workbench-data', listener);
     },
-    request: (action: string, sequence?: number) => ipcRenderer.invoke('astra:workbench', action, sequence),
+    request: (action: string, sequence?: number, id?: string) => ipcRenderer.invoke('astra:workbench', action, sequence, id),
     observe: (callback: (value: unknown) => void) => {
       const listener = (_: Electron.IpcRendererEvent, value: unknown) => callback(value);
       ipcRenderer.on('astra:workbench-changed', listener);
