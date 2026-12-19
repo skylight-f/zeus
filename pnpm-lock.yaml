@@ -32,7 +32,7 @@ patchedDependencies:
     hash: d6cab364f2b93a1e9f22f785630e31886d4fd0ebef2b2d3e8876121bc76f7ef9
     path: patches/markstream-react@2.0.6.patch
   node-pty@1.1.0:
-    hash: 03acd11208e90e06aed135ba98bb017a1101e68a132436e28b1d5fac56d50943
+    hash: 0a9981bdfdfa628ab6ae08e7f5eceb078357fc67adc1bfac7fc501ce10a089cf
     path: patches/node-pty@1.1.0.patch
 
 importers:
@@ -292,7 +292,7 @@ importers:
         version: 7.1.2
       node-pty:
         specifier: ^1.1.0
-        version: 1.1.0(patch_hash=03acd11208e90e06aed135ba98bb017a1101e68a132436e28b1d5fac56d50943)
+        version: 1.1.0(patch_hash=0a9981bdfdfa628ab6ae08e7f5eceb078357fc67adc1bfac7fc501ce10a089cf)
       typebox:
         specifier: 1.4.10
         version: 1.4.10
@@ -9507,7 +9507,7 @@ snapshots:
 
   node-int64@0.4.0: {}
 
-  node-pty@1.1.0(patch_hash=03acd11208e90e06aed135ba98bb017a1101e68a132436e28b1d5fac56d50943):
+  node-pty@1.1.0(patch_hash=0a9981bdfdfa628ab6ae08e7f5eceb078357fc67adc1bfac7fc501ce10a089cf):
     dependencies:
       node-addon-api: 7.1.1
 
