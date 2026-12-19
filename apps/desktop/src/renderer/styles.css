@@ -26683,8 +26683,8 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     inset-inline-end: 0;
   }
 
-  /* 仅图标活动栏隐藏文字。 */
-  .macos-ai-app.astra-shell .project-workspace-mode-rail .project-workspace-mode-label {
+  /* 两种展示共用同一批按钮，保留选中项、焦点和拖动顺序。 */
+  .macos-ai-app.astra-shell .project-workspace-mode-rail:not([data-expanded='true']) .project-workspace-mode-label {
     block-size: 1px;
     clip: rect(0 0 0 0);
     clip-path: inset(50%);
@@ -27023,6 +27023,44 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   .macos-ai-app.astra-shell :is(.project-workspace-mode-rail, .project-workspace-tool-rail) > button.is-active {
     background: color-mix(in srgb, var(--agentdesk-accent) 12%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agentdesk-accent) 22%, transparent);
+  }
+
+  .macos-ai-app.astra-shell .project-workspace-mode-rail[data-expanded='true'] > button {
+    gap: 10px;
+    inline-size: 100%;
+    justify-content: flex-start;
+    padding-inline: 8px;
+  }
+
+  .macos-ai-app.astra-shell .project-workspace-mode-rail[data-expanded='true'] .project-workspace-mode-label {
+    font-size: 13px;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .macos-ai-app.astra-shell .project-workspace-mode-rail[data-expanded='true'] > button:has(.workspace-unread-badge) {
+    padding-inline-end: 32px;
+  }
+
+  .macos-ai-app.astra-shell .project-workspace-mode-rail[data-expanded='true'] .workspace-unread-badge {
+    inset-block-start: 50%;
+    inset-inline-end: 6px;
+    transform: translateY(-50%);
+  }
+
+  @media (min-width: 760px) {
+    .macos-ai-app.astra-shell.project-navigation-rail-shell:has(> .project-workspace-mode-rail[data-expanded='true']) {
+      --astra-project-activity-rail-width: clamp(128px, 14vw, 172px);
+    }
+  }
+
+  @media (max-width: 759px) {
+    .macos-ai-app.astra-shell .project-workspace-mode-rail[data-expanded='true'] > button {
+      flex-basis: auto;
+      inline-size: auto;
+    }
   }
 
   /* 右侧按钮尺寸跟随轨道，窄窗口仍保留独立的键盘焦点与点击区域。 */

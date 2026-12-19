@@ -1,3 +1,5 @@
+import { CaretDoubleLeftIcon } from '@phosphor-icons/react/dist/csr/CaretDoubleLeft';
+import { CaretDoubleRightIcon } from '@phosphor-icons/react/dist/csr/CaretDoubleRight';
 import { useOfficialWorkbench } from '../git/officialWorkbench.js';
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, horizontalListSortingStrategy, verticalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable';
@@ -602,6 +604,7 @@ function OpenProjectSlots(props: ProjectWorkspaceNavigationProps & { project: Pr
   );
 }
 
+const expandedKey = 'astra.project.navigation.expanded';
 const orderKey = 'astra.project.navigation.order';
 function savedNavigationOrder(): string[] {
   try {
@@ -623,7 +626,7 @@ function NavigationButton({ item, move, hint }: { item: RailItem; move: (offset:
       type="button"
       data-busy-behavior="background"
       style={{ touchAction: 'none', transform: transform ? 'translateY(' + transform.y + 'px)' : undefined, transition, zIndex: isDragging ? 1 : undefined }}
-      aria-label={item.label}
+      aria-label={item.badge ? item.label + ' (' + item.badge + ')' : item.label}
       aria-description={hint}
       aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
       className={item.active ? 'is-active' : ''}
@@ -661,6 +664,23 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
   const conversationTitle = zh ? `按住 ${modifier} 点击可新建会话` : `${modifier}-click to start a conversation`;
   const installed = useOfficialWorkbench();
   const [order, setOrder] = useState(savedNavigationOrder);
+  const [expanded, setExpanded] = useState(() => {
+    try {
+      return localStorage.getItem(expandedKey) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const toggleLabel = expanded ? (zh ? '收起菜单' : 'Collapse menu') : zh ? '展开菜单' : 'Expand menu';
+  const ToggleIcon = expanded ? CaretDoubleLeftIcon : CaretDoubleRightIcon;
+  function toggleMenu() {
+    setExpanded(!expanded);
+    try {
+      localStorage.setItem(expandedKey, String(!expanded));
+    } catch {
+      /* 存储受限时只改变当前窗口。 */
+    }
+  }
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const local = props.project && !isManagedWorkspaceId(props.project.id);
   const active = props.activeNavTarget === 'projects' || props.activeNavTarget === 'conversations';
@@ -754,7 +774,7 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
           )}
         </div>
       </header>
-      <nav className="project-workspace-mode-rail" aria-label={zh ? '项目工作区' : 'Project workspace'} data-icon-tooltip-placement="right">
+      <nav className="project-workspace-mode-rail" data-expanded={expanded} aria-label={zh ? '项目工作区' : 'Project workspace'} data-icon-tooltip-placement="right">
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
@@ -843,6 +863,12 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
             <GearSix size={20} weight="duotone" />
           </span>
           <span className="project-workspace-mode-label">{zh ? '设置' : 'Settings'}</span>
+        </Button>
+        <Button unstyled type="button" aria-label={toggleLabel} data-icon-tooltip={toggleLabel} aria-expanded={expanded} onClick={toggleMenu}>
+          <span className="project-workspace-mode-icon" aria-hidden="true">
+            <ToggleIcon size={20} weight="duotone" />
+          </span>
+          <span className="project-workspace-mode-label">{toggleLabel}</span>
         </Button>
       </nav>
     </>
