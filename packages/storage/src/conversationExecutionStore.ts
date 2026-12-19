@@ -2816,23 +2816,13 @@ export function readConversationSessionMetrics(db: AstraDatabasePort, conversati
     : null;
   const latestFirstVisibleResponseMs = elapsedMs(latestTurn?.started_at ?? null, latestFirstVisibleAt);
   const cumulativeProcessedDurationMs = readCumulativeProcessedDurationMs(db, conversationId);
+  /** 每张表只扫描一次，空会话也由聚合返回零计数和空时间。 */
   const activity = db.get<{
     turn_count: number;
     failed_turn_count: number;
     model_request_count: number;
     tool_or_command_count: number;
     retry_count: number;
-  }>(
-    `SELECT
-       (SELECT COUNT(*) FROM conversation_turns WHERE conversation_id = ?) AS turn_count,
-       (SELECT COUNT(*) FROM conversation_turns WHERE conversation_id = ? AND (status = 'failed' OR error_json IS NOT NULL)) AS failed_turn_count,
-       (SELECT COUNT(*) FROM conversation_model_requests WHERE conversation_id = ?) AS model_request_count,
-       (SELECT COUNT(*) FROM conversation_process_items WHERE conversation_id = ? AND kind IN ('tool', 'command')) AS tool_or_command_count,
-       (SELECT COUNT(*) FROM conversation_process_items WHERE conversation_id = ? AND kind = 'retry') AS retry_count`,
-    [conversationId, conversationId, conversationId, conversationId, conversationId],
-  );
-  const changeSummary = readChangeSummary(db, conversationId);
-  const updatedAtCandidates = db.get<{
     conversation_updated_at: string | null;
     request_updated_at: string | null;
     process_updated_at: string | null;
@@ -2840,11 +2830,26 @@ export function readConversationSessionMetrics(db: AstraDatabasePort, conversati
   }>(
     `SELECT
        (SELECT updated_at FROM conversations WHERE id = ?) AS conversation_updated_at,
-       (SELECT MAX(COALESCE(completed_at, occurred_at)) FROM conversation_model_requests WHERE conversation_id = ?) AS request_updated_at,
-       (SELECT MAX(COALESCE(completed_at, started_at)) FROM conversation_process_items WHERE conversation_id = ?) AS process_updated_at,
-       (SELECT MAX(updated_at) FROM turn_change_sets WHERE conversation_id = ?) AS change_updated_at`,
-    [conversationId, conversationId, conversationId, conversationId],
+       (SELECT MAX(updated_at) FROM turn_change_sets WHERE conversation_id = ?) AS change_updated_at,
+       turns.*, requests.*, items.*
+     FROM (
+       SELECT COUNT(*) AS turn_count,
+              COUNT(*) FILTER (WHERE status = 'failed' OR error_json IS NOT NULL) AS failed_turn_count
+         FROM conversation_turns WHERE conversation_id = ?
+     ) AS turns
+     CROSS JOIN (
+       SELECT COUNT(*) AS model_request_count, MAX(COALESCE(completed_at, occurred_at)) AS request_updated_at
+         FROM conversation_model_requests WHERE conversation_id = ?
+     ) AS requests
+     CROSS JOIN (
+       SELECT COUNT(*) FILTER (WHERE kind IN ('tool', 'command')) AS tool_or_command_count,
+              COUNT(*) FILTER (WHERE kind = 'retry') AS retry_count,
+              MAX(COALESCE(completed_at, started_at)) AS process_updated_at
+         FROM conversation_process_items WHERE conversation_id = ?
+     ) AS items`,
+    [conversationId, conversationId, conversationId, conversationId, conversationId],
   );
+  const changeSummary = readChangeSummary(db, conversationId);
   return {
     usage,
     turnUsage: readConversationTurnUsage(db, conversationId),
@@ -2864,7 +2869,7 @@ export function readConversationSessionMetrics(db: AstraDatabasePort, conversati
       complete: true,
     },
     changeSummary,
-    updatedAt: latestIsoTimestamp(updatedAtCandidates ? Object.values(updatedAtCandidates) : []),
+    updatedAt: latestIsoTimestamp(activity ? [activity.conversation_updated_at, activity.request_updated_at, activity.process_updated_at, activity.change_updated_at] : []),
   };
 }
 

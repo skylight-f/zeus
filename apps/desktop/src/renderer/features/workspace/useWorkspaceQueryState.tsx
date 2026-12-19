@@ -1374,12 +1374,30 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
       return reuseConversationQueryValue(current, next);
     });
   }, []);
+  // 离开会话后分批核算后台缓存，不让前台持续流式输出无限推迟预算检查。
+  useEffect(() => {
+    const cache = nativeConversationHotCacheRef.current;
+    const pending = [...cache.keys()].filter((id) => id !== selectedNativeConversation?.id);
+    let handle: number;
+    const measureNext = (): void => {
+      while (pending.length) {
+        const id = pending.shift()!;
+        const entry = cache.get(id);
+        if (!entry || !needsSessionHotStateMeasurement(entry)) continue;
+        rememberSessionHotState(cache, id, entry.state, { cachedAt: entry.cachedAt });
+        if (pending.length) handle = window.requestIdleCallback(measureNext, { timeout: 1_000 });
+        break;
+      }
+    };
+    if (!pending.length) return;
+    handle = window.requestIdleCallback(measureNext, { timeout: 1_000 });
+    return () => window.cancelIdleCallback(handle);
+  }, [selectedNativeConversation?.id]);
   /** 只落盘本次取得新权威状态的会话，避免每次序列化整份热缓存。 */
   const dirtySessionViewCacheRef = useRef(new Set<string>());
   const persistNativeConversationViewCache = useCallback((): void => {
     sessionViewCachePersistTimerRef.current = null;
     const persist = window.astra?.persistSessionViewCache;
-    if (nativeConversationHotCacheRef.current.size === 0) return;
     for (const conversationId of dirtySessionViewCacheRef.current) {
       /** 空闲边界重新测量最新状态，并在序列化落盘前执行原有体积淘汰。 */
       const current = nativeConversationHotCacheRef.current.get(conversationId);

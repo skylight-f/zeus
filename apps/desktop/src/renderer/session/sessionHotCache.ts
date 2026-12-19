@@ -20,8 +20,8 @@ export interface SessionHotCacheEntry {
   state: NativeSessionState;
   estimatedBytes: number;
   cachedAt: number;
-  /** 最近一次体积估算对应的状态引用；流式替换后失效，空闲边界才重新测量。 */
-  measuredState?: NativeSessionState;
+  /** 状态替换后只记录估算是否有效，避免额外持有上一份完整快照。 */
+  measured?: boolean;
 }
 
 export type SessionHotCache = Map<string, SessionHotCacheEntry>;
@@ -60,9 +60,19 @@ export function rememberSessionHotState(cache: SessionHotCache, conversationId: 
     return false;
   }
   // 后台刷新和延迟持久化不改变访问顺序；前台访问由 refreshSessionHotState 更新最近使用身份。
-  cache.set(conversationId, { state, estimatedBytes, cachedAt: options.cachedAt ?? Date.now(), measuredState: state });
+  cache.set(conversationId, { state, estimatedBytes, cachedAt: options.cachedAt ?? Date.now(), measured: true });
 
-  const ordinaryLimit = options.ordinaryLimit ?? ordinarySessionHotCacheLimit;
+  trimOrdinarySessions(cache, options.ordinaryLimit ?? ordinarySessionHotCacheLimit);
+  // 会话数已经达标也必须继续执行总字节预算；否则 6 个接近 8 MiB 的条目可越过 32 MiB 上限。
+  const totalByteLimit = options.totalByteLimit ?? sessionHotCacheByteLimit;
+  evictUntilWithinByteBudget(cache, totalByteLimit, false);
+  evictUntilWithinByteBudget(cache, totalByteLimit, true);
+  return cache.has(conversationId);
+}
+
+/** 前台快速切换会话时也执行数量上限，不等待持久化防抖结束。 */
+function trimOrdinarySessions(cache: SessionHotCache, ordinaryLimit: number): void {
+  if (cache.size <= ordinaryLimit) return;
   let ordinaryCount = 0;
   for (const entry of cache.values()) {
     if (!isCriticalSessionState(entry.state)) ordinaryCount += 1;
@@ -75,12 +85,6 @@ export function rememberSessionHotState(cache: SessionHotCache, conversationId: 
       ordinaryCount -= 1;
     }
   }
-
-  // 会话数已经达标也必须继续执行总字节预算；否则 6 个接近 8 MiB 的条目可越过 32 MiB 上限。
-  const totalByteLimit = options.totalByteLimit ?? sessionHotCacheByteLimit;
-  evictUntilWithinByteBudget(cache, totalByteLimit, false);
-  evictUntilWithinByteBudget(cache, totalByteLimit, true);
-  return cache.has(conversationId);
 }
 
 /** 流式更新只替换最新引用；缓存未命中也延后到空闲边界测量，避免超限会话逐事件序列化。 */
@@ -89,13 +93,14 @@ export function refreshSessionHotState(cache: SessionHotCache, conversationId: s
   /** 已有估算用于流式期间的临时预算；零值表示尚未在稳定边界测量。 */
   const previous = cache.get(conversationId);
   cache.delete(conversationId);
-  cache.set(conversationId, { state, estimatedBytes: previous?.estimatedBytes ?? 0, cachedAt: Date.now(), measuredState: previous?.measuredState });
-  return true;
+  cache.set(conversationId, { state, estimatedBytes: previous?.estimatedBytes ?? 0, cachedAt: Date.now(), measured: previous?.state === state && previous.measured });
+  trimOrdinarySessions(cache, ordinarySessionHotCacheLimit);
+  return cache.has(conversationId);
 }
 
 /** 状态引用变化后才需要在空闲边界重新序列化；重复持久化同一状态直接复用估算值。 */
 export function needsSessionHotStateMeasurement(entry: SessionHotCacheEntry): boolean {
-  return entry.measuredState !== entry.state;
+  return !entry.measured;
 }
 
 /** 仅在稳定边界估算进程内状态的 UTF-16 上界。 */

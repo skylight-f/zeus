@@ -153,6 +153,8 @@ const taskGitDeliveryWindows = new Map<string, BrowserWindow>();
 const taskGitDeliverySubmissions = new Map<number, 'pending' | 'accepted'>();
 /** 只保留当前会话一个尚未显示的预热窗口，切换范围时释放旧预热。 */
 let preloadedTaskGitDeliveryWindow: BrowserWindow | undefined;
+/** 只有从未展示的预热窗口可以超时销毁，用户关闭后保留的窗口可能有草稿。 */
+const taskGitDeliveryPreloadLifetimeMs = 60_000;
 /** 复用最近关闭的可用窗口，避免每个交付范围都长期保留 Renderer。 */
 let parkedTaskGitDeliveryWindow: BrowserWindow | undefined;
 /** 显隐、首帧与退出都通过同一原生窗体状态处理。 */
@@ -1255,7 +1257,16 @@ async function openTaskGitDeliveryWindow(parent: BrowserWindow, target: GitDeliv
   const presentation = createGitDeliveryWindowPresentation(window, parent, reveal);
   taskGitDeliveryPresentations.set(window, presentation);
   if (!preload) taskGitDeliveryFirstFrames.set(window.id, { startedAt: requestedAt, mode: 'cold' });
-  if (preload) preloadedTaskGitDeliveryWindow = window;
+  if (preload) {
+    preloadedTaskGitDeliveryWindow = window;
+    const timer = setTimeout(() => {
+      if (preloadedTaskGitDeliveryWindow !== window || window.isDestroyed() || window.isVisible() || taskGitDeliverySubmissions.has(window.id)) return;
+      window.destroy();
+    }, taskGitDeliveryPreloadLifetimeMs);
+    timer.unref();
+    window.once('show', () => clearTimeout(timer));
+    window.once('closed', () => clearTimeout(timer));
+  }
   taskGitDeliveryTargetByWindowId.set(window.id, target);
   /** 系统关闭按钮、快捷键和页面关闭请求共用同一退出过渡。 */
   window.on('close', (event) => {
@@ -1286,6 +1297,7 @@ async function openTaskGitDeliveryWindow(parent: BrowserWindow, target: GitDeliv
   });
   try {
     await window.loadURL(rendererUrl);
+    if (window.isDestroyed()) return { ...target, opened: false, reused: false };
     // 已接到打开请求的预热实例和冷启动走同一条呈现路径。
     if (preloadedTaskGitDeliveryWindow !== window) revealTaskGitDeliveryWindow(window);
   } catch (error) {

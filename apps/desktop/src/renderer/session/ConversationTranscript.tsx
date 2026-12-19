@@ -693,10 +693,22 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
   }, [navigation.snapshot, liveNavigationEntries, props.state.snapshot?.v2Paging]);
   /** 普通发言和已提交答题卡合计至少两次互动才显示刻度，单次互动保留原生滚动。 */
   const showNavigation = Boolean(props.onLoadNavigation && navigation.snapshot && navigationEntries.length > 1);
+  /** 目录只随发言变化，按父行分组供正文投影和滚动定位共用。 */
+  const navigationByParent = useMemo(() => {
+    const groups = new Map<string, TranscriptNavigationEntry[]>();
+    for (const entry of navigationEntries) {
+      if (entry.parentRowKey == null) continue;
+      const group = groups.get(entry.parentRowKey);
+      if (group) group.push(entry);
+      else groups.set(entry.parentRowKey, [entry]);
+    }
+    return groups;
+  }, [navigationEntries]);
+  const navigationRowKeys = useMemo(() => new Set(navigationEntries.map((entry) => entry.rowKey)), [navigationEntries]);
   /** 失败记录与历史占位一同进入时间线，后续发言不能越过已发生的错误。 */
   const turnRows = useMemo(
-    () => projectSystemMessageRows(projectTranscriptFailureRows(props.onLoadNavigation ? projectNavigationRows(baseTurnRows, navigationEntries) : baseTurnRows, props.state.turnsByProviderId), systemMessages),
-    [baseTurnRows, navigationEntries, props.onLoadNavigation, props.state.turnsByProviderId, systemMessages],
+    () => projectSystemMessageRows(projectTranscriptFailureRows(props.onLoadNavigation ? projectNavigationRows(baseTurnRows, navigationEntries, navigationByParent) : baseTurnRows, props.state.turnsByProviderId), systemMessages),
+    [baseTurnRows, navigationEntries, navigationByParent, props.onLoadNavigation, props.state.turnsByProviderId, systemMessages],
   );
   /** 回执以本轮结果为准。失败或没有正文的轮次使用实际可见的过程结果。 */
   const attentionTurnId = props.onLatestContentVisibilityChange ? (props.attentionTurnId ?? latestTurn?.providerTurnId ?? latestTurn?.id ?? null) : null;
@@ -720,20 +732,18 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
   attentionTargetRef.current = { turnId: attentionTurnId, rowKey: attentionRowKey, waiting: attentionWaiting };
   /** 任意正文行映射到其前方最近一次用户发言，长回答内滚动也能维持当前刻度。 */
   const navigationKeyByRow = useMemo(() => {
-    /** 目录身份同时标记已加载行与未加载占位。 */
-    const keys = new Set(navigationEntries.map((entry) => entry.rowKey));
     /** 按正文顺序仅构建一次映射，滚动时不用遍历完整历史。 */
     const result = new Map<string, string>();
     /** 首屏可能从某轮回答中途开始，默认对应目录首项。 */
     let current = navigationEntries[0]?.rowKey;
     for (const row of turnRows) {
-      if (keys.has(row.key)) current = row.key;
+      if (navigationRowKeys.has(row.key)) current = row.key;
       if (current) result.set(row.key, current);
       /** 过程之后的答复对应其中最后一张答题卡。 */
-      if (row.kind === 'turn_work') current = navigationEntries.filter((entry) => entry.parentRowKey === row.key).at(-1)?.rowKey ?? current;
+      if (row.kind === 'turn_work') current = navigationByParent.get(row.key)?.at(-1)?.rowKey ?? current;
     }
     return result;
-  }, [turnRows, navigationEntries]);
+  }, [turnRows, navigationEntries, navigationByParent, navigationRowKeys]);
   const expandedRowKeys = useMemo(() => {
     const expanded = new Set<string>();
     for (const [rowKey, open] of rowExpansionOverrides) {
@@ -809,25 +819,32 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
   }, [activeTurnRowKeys, expandedRowKeys, focusedRowKey, historyAnchorRowKey, readingRowKey, navigationTargetKey, navigationEntries]);
   const isFollowingLatest = useCallback(() => scrollController.getState().mode !== 'static', [scrollController]);
   const requestLatestPositionAfterGeometryChange = useCallback(() => maintainLatestPositionRef.current(), []);
+  /** 不可变行随投影复用，流式更新只重算变化行，旧行可随会话释放。 */
+  const layoutMetadata = useMemo(() => new WeakMap<TranscriptViewportRow, string>(), []);
   /** 仅在测量缓存命中时检查短布局元数据，正文不参与序列化。 */
   const rowLayoutSignature = useCallback(
     (key: string): string => {
       const row = turnRowsByKey.get(key);
       if (!row) return 'absent';
       if (row.kind === 'system_message') return `${row.message.id}:${row.message.recoveredAt ?? ''}`;
-      const rows = row.kind === 'turn_work' ? row.segments.flatMap((segment) => [...(segment.summary ? [segment.summary] : []), ...segment.rows]) : [row];
-      let revision = 0;
-      let length = 0;
-      for (const child of rows) {
-        const contents = child.kind === 'item' ? [child.item] : child.kind === 'activity' ? child.items : [];
-        for (const item of contents) {
-          length += item.text.length;
-          for (const source of item.transcript?.sources ?? []) revision = Math.max(revision, source.contentRevision);
+      let metadata = layoutMetadata.get(row);
+      if (metadata === undefined) {
+        const rows = row.kind === 'turn_work' ? row.segments.flatMap((segment) => [...(segment.summary ? [segment.summary] : []), ...segment.rows]) : [row];
+        let revision = 0;
+        let length = 0;
+        for (const child of rows) {
+          const contents = child.kind === 'item' ? [child.item] : child.kind === 'activity' ? child.items : [];
+          for (const item of contents) {
+            length += item.text.length;
+            for (const source of item.transcript?.sources ?? []) revision = Math.max(revision, source.contentRevision);
+          }
         }
+        metadata = `${revision}:${length}:${rows.length}`;
+        layoutMetadata.set(row, metadata);
       }
-      return `${revision}:${length}:${rows.length}:${expandedRowKeys.has(turnProcessExpansionKey(row.kind === 'turn_work' ? row.key : row.kind === 'item' ? row.item.turnId : key))}`;
+      return `${metadata}:${expandedRowKeys.has(turnProcessExpansionKey(row.kind === 'turn_work' ? row.key : row.kind === 'item' ? row.item.turnId : key))}`;
     },
-    [turnRowsByKey, expandedRowKeys],
+    [turnRowsByKey, expandedRowKeys, layoutMetadata],
   );
   const viewportVirtualizer = useTranscriptViewportVirtualizer({
     scopeKey: props.navigationId ?? props.state.conversationId,
@@ -1104,11 +1121,12 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
       for (const child of container.querySelectorAll<HTMLElement>('[data-navigation-row-key]')) {
         if (child.closest<HTMLElement>('[data-transcript-row-key]')?.dataset.transcriptRowKey !== rowKey) continue;
         if (child.getBoundingClientRect().top > container.getBoundingClientRect().top + 25) break;
-        if (navigationEntries.some((entry) => entry.rowKey === child.dataset.navigationRowKey)) next = child.dataset.navigationRowKey!;
+        const key = child.dataset.navigationRowKey;
+        if (key && navigationRowKeys.has(key)) next = key;
       }
       setActiveNavigationKey((current) => (current === next ? current : next));
     },
-    [historyPositioned, isFollowingLatest, navigationEntries, navigationKeyByRow, props.onLoadNavigation],
+    [historyPositioned, isFollowingLatest, navigationEntries, navigationRowKeys, navigationKeyByRow, props.onLoadNavigation],
   );
 
   /** 导航显式进入历史阅读，先挂载目标行，再由布局阶段定位。 */
@@ -2280,7 +2298,7 @@ function systemMessageRowPlacement(row: TranscriptViewportRow): { entryId: strin
   if (row.kind === 'turn_failure' || row.kind === 'answered_request') return undefined;
   if (row.kind === 'turn_work') {
     /** 过程行使用首个真实子行的位置。 */
-    const first = row.segments.flatMap((segment) => [...(segment.summary ? [segment.summary] : []), ...segment.rows])[0];
+    const first = firstProcessRow(row);
     return first ? systemMessageRowPlacement(first) : undefined;
   }
   return (row.kind === 'item' ? row.item : row.items[0])?.transcript?.placement;
@@ -2380,6 +2398,15 @@ export function projectTranscriptFailureRows(rows: readonly TranscriptViewportRo
   return result;
 }
 
+/** 只取过程首条记录，跳过没有摘要和正文的空段。 */
+function firstProcessRow(row: TranscriptTurnWorkRow): TranscriptRow | undefined {
+  for (const segment of row.segments) {
+    const first = segment.summary ?? segment.rows[0];
+    if (first) return first;
+  }
+  return undefined;
+}
+
 /** 各类可见行共用稳定时间，折叠过程取首条记录，缺页占位取持久发言时间。 */
 function transcriptViewportRowTime(row: TranscriptViewportRow): string {
   if (row.kind === 'system_message') return row.message.occurredAt;
@@ -2387,7 +2414,7 @@ function transcriptViewportRowTime(row: TranscriptViewportRow): string {
   if (row.kind === 'navigation_placeholder') return row.entry.occurredAt;
   if (row.kind === 'turn_work') {
     /** 空过程没有可用于提前插入记录的时间。 */
-    const first = row.segments.flatMap((segment) => [...(segment.summary ? [segment.summary] : []), ...segment.rows])[0];
+    const first = firstProcessRow(row);
     return first ? transcriptViewportRowTime(first) : '';
   }
   if (row.kind === 'answered_request') return row.request.resolvedAt ?? row.request.createdAt;
@@ -2470,7 +2497,7 @@ function transcriptNavigationEntries(rows: readonly TranscriptTurnRow[], state: 
 }
 
 /** 将缺失发言插回原有顺序，加载后的真实消息接管同一占位身份。 */
-function projectNavigationRows(rows: readonly TranscriptTurnRow[], entries: readonly TranscriptNavigationEntry[]): TranscriptViewportRow[] {
+function projectNavigationRows(rows: readonly TranscriptTurnRow[], entries: readonly TranscriptNavigationEntry[], byParent?: ReadonlyMap<string, TranscriptNavigationEntry[]>): TranscriptViewportRow[] {
   /** 模型、客户端和历史身份分别建索引，不按正文猜测关联。 */
   const byIdentity = new Map<string, TranscriptNavigationEntry>();
   for (const entry of entries) {
@@ -2486,7 +2513,7 @@ function projectNavigationRows(rows: readonly TranscriptTurnRow[], entries: read
   let cursor = 0;
   for (const row of rows) {
     /** 过程组以首条记录的时间确定其在用户发言之间的位置。 */
-    const first = row.kind === 'turn_work' ? row.segments.flatMap((segment) => [...(segment.summary ? [segment.summary] : []), ...segment.rows])[0] : row;
+    const first = row.kind === 'turn_work' ? firstProcessRow(row) : row;
     /** 稳定首次时间来自既有投影，不使用流式文本更新时间重排。 */
     const timestamp = transcriptViewportRowTime(row);
     /** 持久消息优先比较会话顺序，批量恢复的相同时间不能把后续占位提前。 */
@@ -2498,7 +2525,12 @@ function projectNavigationRows(rows: readonly TranscriptTurnRow[], entries: read
     }
     if (row.kind === 'turn_work') {
       /** 仅投影已加载子行的身份，不在折叠过程内再插一份历史占位。 */
-      const loadedEntries = entries.filter((entry) => entry.parentRowKey === row.key).map((entry) => ({ ...entry, loaded: true }));
+      const children = byParent?.get(row.key);
+      if (!children?.length) {
+        result.push(row);
+        continue;
+      }
+      const loadedEntries = children.map((entry) => ({ ...entry, loaded: true }));
       result.push({ ...row, segments: row.segments.map((segment) => ({ ...segment, rows: projectNavigationRows(segment.rows, loadedEntries) as TranscriptRow[] })) });
     } else if (row.kind === 'answered_request') {
       /** 卡片所在的真实行直接接管目录身份，点击不会停在占位上。 */

@@ -227,6 +227,7 @@ export function CodeBuddyAccountSettings({ client, language, choosingModel, onCh
           {message}
         </p>
       ) : null}
+      <WorkBuddyCreditsPanel client={client} language={language} refreshSignal={workBuddyRefresh} />
       {catalog?.status === 'ready' && ready && !onChooseModel ? (
         <ModelProviderAvailableModels
           provider="codebuddy"
@@ -235,7 +236,6 @@ export function CodeBuddyAccountSettings({ client, language, choosingModel, onCh
           message={zh ? '此账号暂无可用模型。' : 'No models are available for this account.'}
         />
       ) : null}
-      <WorkBuddyCreditsPanel client={client} language={language} refreshSignal={workBuddyRefresh} />
     </section>
   );
 }

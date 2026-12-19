@@ -230,21 +230,11 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
   const deliveryTarget = conversationGitDeliveryTarget({ ...props.conversation, workItemId: taskId }, props.conversation.workspaceId ?? workspace?.id ?? null);
   /** 稳定身份避免流式消息更新重复预热同一交付窗口。 */
   const deliveryTargetKey = JSON.stringify(deliveryTarget);
-  /** 返回主窗口或靠近入口时补齐预热；失败仍由真实打开报告。 */
+  /** 仅在指针进入或键盘聚焦交付入口时预热；失败仍由真实打开报告。 */
   const preloadDelivery = useCallback(() => {
     if (props.suppressed || !canOpenDelivery) return;
     void window.astra?.openTaskGitDeliveryWindow({ ...JSON.parse(deliveryTargetKey), preload: true }).catch(() => undefined);
   }, [props.suppressed, canOpenDelivery, deliveryTargetKey]);
-  useEffect(() => {
-    if (props.suppressed || !canOpenDelivery || !window.astra?.openTaskGitDeliveryWindow) return;
-    /** 首屏渲染后只准备当前会话，真实点击仍负责显示和报告失败。 */
-    const idle = window.requestIdleCallback(preloadDelivery, { timeout: 500 });
-    window.addEventListener('focus', preloadDelivery);
-    return () => {
-      window.cancelIdleCallback(idle);
-      window.removeEventListener('focus', preloadDelivery);
-    };
-  }, [props.suppressed, canOpenDelivery, preloadDelivery]);
   /** 项目级单步交付没有组合运行，不读取其他会话的组合进度。 */
   const deliveryScopeId = deliveryTarget.taskId ?? deliveryTarget.conversationId ?? null;
   /** 只在卡片可见时订阅交付事件，不增加 Git 文件变化订阅。 */

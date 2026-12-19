@@ -73,7 +73,7 @@ export class TranscriptRowMeasurementCache {
  * 基础 DOM 永远不超过 maximumWindowRows，活动、展开和焦点行作为显式保留项附加。
  */
 export class TranscriptViewportLayout {
-  private rowKeys: string[] = [];
+  private rowKeys: readonly string[] = [];
   private readonly indexByKey = new Map<string, number>();
   private heights = new Float64Array(0);
   private heightTree = new Float64Array(1);
@@ -87,8 +87,11 @@ export class TranscriptViewportLayout {
   }
 
   syncKeys(rowKeys: readonly string[], measurements: TranscriptRowMeasurementCache): void {
-    if (this.sameKeys(rowKeys)) return;
-    this.rowKeys = [...rowKeys];
+    // 调用方在行身份不变时复用只读数组，滚动和文本增量无需逐行比较。
+    if (this.rowKeys === rowKeys) return;
+    const unchanged = this.sameKeys(rowKeys);
+    this.rowKeys = rowKeys;
+    if (unchanged) return;
     this.indexByKey.clear();
     this.heights = new Float64Array(rowKeys.length);
     this.heightTree = new Float64Array(rowKeys.length + 1);
@@ -271,9 +274,13 @@ function findTranscriptViewportAnchor(container: HTMLElement) {
     const rect = element.getBoundingClientRect();
     return rect.bottom >= containerRect.top && rect.top <= containerRect.bottom;
   };
-  const itemElements = [...container.querySelectorAll<HTMLElement>('[data-transcript-item-key]')];
-  const itemElement = itemElements.find(visible);
-  const anchorElement = itemElement ?? [...container.querySelectorAll<HTMLElement>('.session-transcript-window-row[data-transcript-row-key]')].find(visible);
+  const itemElements = container.querySelectorAll<HTMLElement>('[data-transcript-item-key]');
+  function firstVisible(elements: NodeListOf<HTMLElement>): HTMLElement | undefined {
+    for (const element of elements) if (visible(element)) return element;
+    return undefined;
+  }
+  const itemElement = firstVisible(itemElements);
+  const anchorElement = itemElement ?? firstVisible(container.querySelectorAll<HTMLElement>('.session-transcript-window-row[data-transcript-row-key]'));
   const rowElement = anchorElement?.closest<HTMLElement>('.session-transcript-window-row[data-transcript-row-key]');
   return { containerRect, itemElements, itemElement, anchorElement, rowElement };
 }
@@ -285,7 +292,8 @@ export function transcriptViewportReadingRowKey(container: HTMLElement): string 
 
 /** 记录一次恢复所需的条目身份和屏内坐标。 */
 export function captureTranscriptViewportAnchor(container: HTMLElement): TranscriptViewportAnchor {
-  const { containerRect, itemElements, itemElement, anchorElement, rowElement } = findTranscriptViewportAnchor(container);
+  const { containerRect, itemElements: nodes, itemElement, anchorElement, rowElement } = findTranscriptViewportAnchor(container);
+  const itemElements = Array.from(nodes);
   const itemIndex = itemElement ? itemElements.indexOf(itemElement) : -1;
   return {
     itemKey: itemElement?.dataset.transcriptItemKey ?? null,

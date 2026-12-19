@@ -486,9 +486,7 @@ async function hydrateRenderer(): Promise<void> {
   if (!window.astra?.getLocalServerConfig) throw new Error('Electron 本地桥接未就绪');
   const parameters = new URLSearchParams(window.location.search);
   const surface = parameters.get('surface');
-  await waitForConversationStoreMigration();
-  showStartupStep(2, startupLanguage === 'zh-CN' ? '正在准备项目和会话' : 'Preparing projects and chats');
-  // App 模块与宿主就绪检查并行；会话缓存只在选择会话后读取。
+  // 模块下载与迁移检查并行，仍须等待迁移完成才能读取业务数据和挂载工作台。
   const appModuleStartedAt = performance.now();
   const mainWindowBootstrap = surface
     ? undefined
@@ -498,6 +496,10 @@ async function hydrateRenderer(): Promise<void> {
           return module;
         }),
       };
+  // 迁移失败或进入维护页时不会消费模块，正常启动仍由原 Promise 传递加载错误。
+  void mainWindowBootstrap?.appModule.catch(() => undefined);
+  await waitForConversationStoreMigration();
+  showStartupStep(2, startupLanguage === 'zh-CN' ? '正在准备项目和会话' : 'Preparing projects and chats');
   const executionHostMaintenance = await window.astra.getExecutionHostMaintenanceStatus?.();
   if (executionHostMaintenance) {
     renderExecutionHostMaintenance(executionHostMaintenance);

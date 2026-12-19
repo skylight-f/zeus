@@ -161,6 +161,8 @@ const probeConnectionKey = 'antigravity-cli';
 const codeBuddyCancelTimeoutMs = 5_000;
 /** CodeBuddy 每个会话独占 ACP 进程；空闲超过该时长后回收，续聊时按原生历史恢复。 */
 const codeBuddyIdleSessionTimeoutMs = 5 * 60_000;
+/** 账号目录检查后短暂复用探测进程，实际会话独立管理。 */
+const accountProbeIdleTimeoutMs = 60_000;
 
 /** 按运行时类型读取 Astra 受管 CLI，两种供应商共用数据根下的独立目录。 */
 function readManagedCli(kind: AcpAgentKind, dataRoot: string): string | null {
@@ -350,6 +352,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   /** 账号和旧会话仍能使用 CLI 目录，桌面端会话使用独立的 ACP 连接。 */
   private readonly connections = new Map<AcpConnectionKey, AcpConnection>();
   private readonly connecting = new Map<AcpConnectionKey, Promise<AcpConnection>>();
+  private probeIdleTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly loadingSessions = new Map<string, Promise<AgentSessionIdentity>>();
   /** 初始化协商的认证方式。 */
   private authMethods: unknown[] = [];
@@ -1162,7 +1165,9 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     })();
     this.accountOperation = operation;
     void operation.finally(() => {
-      if (this.accountOperation === operation) this.accountOperation = null;
+      if (this.accountOperation !== operation) return;
+      this.accountOperation = null;
+      this.scheduleProbeRelease();
     });
     return operation;
   }
@@ -1629,10 +1634,11 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   /** 只有已连通的官方 Google 账号才能创建会话。 */
   private async requireAccount(): Promise<AcpConnection> {
     let account = this.catalog.status === 'ready' || this.catalog.status === 'verification_required' ? this.catalog : await this.refreshAccount();
-    if (this.kind === 'codebuddy' && account.status === 'ready' && !this.connection) account = await this.refreshAccount();
+    if (account.status === 'ready' && !this.connection) account = await this.refreshAccount();
     if (account.status === 'verification_required') throw antigravityVerificationError();
     if (account.status !== 'ready' || !this.connection)
       throw agyError('ASTRA_AGY_AUTH_REQUIRED', account.message ?? (this.kind === 'codebuddy' ? '请在 CodeBuddy 账号卡片中重新登录。' : this.kind === 'doubao' ? '请在豆包账号卡片中扫码登录。' : '请在模型供应商中登录 Google 账号。'));
+    this.scheduleProbeRelease();
     return this.connection;
   }
 
@@ -1909,7 +1915,32 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     }
   }
 
-  /** 只有 CodeBuddy 会话独占的 ACP 进程参与空闲回收；账号探测与共享连接不回收。 */
+  /** 只回收未承载任何会话的探测进程。保留账号目录，下次使用时重新校验。 */
+  private scheduleProbeRelease(): void {
+    this.cancelProbeRelease();
+    const probe = this.connection;
+    if (!probe || this.disposed || this.catalog.status !== 'ready') return;
+    this.probeIdleTimer = setTimeout(() => {
+      this.probeIdleTimer = null;
+      if (this.disposed || probe !== this.connection || this.catalog.status !== 'ready') return;
+      // 共享进程一旦绑定原生会话就不能按探测进程处理。独占会话也保留账号连接，避免续聊时重复认证。
+      if (this.sessions.size || this.loadingSessions.size || this.connecting.size || this.accountOperation || probe.hasPendingRequests) {
+        this.scheduleProbeRelease();
+        return;
+      }
+      // 先解除映射，主动释放不应触发异常断线或清空模型列表。
+      this.connections.delete(probeConnectionKey);
+      probe.close();
+    }, accountProbeIdleTimeoutMs);
+    this.probeIdleTimer.unref?.();
+  }
+
+  private cancelProbeRelease(): void {
+    if (this.probeIdleTimer) clearTimeout(this.probeIdleTimer);
+    this.probeIdleTimer = null;
+  }
+
+  /** 会话级回收只适用于 CodeBuddy 独占的 ACP 进程。 */
   private isReapableSession(session: SessionBinding): boolean {
     return this.kind === 'codebuddy' && session.connection.historyStore.startsWith('codebuddy-session:') && this.connections.get(session.connection.historyStore) === session.connection;
   }
@@ -1970,6 +2001,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   }
 
   private closeConnections(): void {
+    this.cancelProbeRelease();
     for (const connection of this.connections.values()) connection.close();
   }
 
