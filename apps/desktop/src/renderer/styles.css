@@ -27047,6 +27047,43 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agentdesk-accent) 22%, transparent);
   }
 
+  .project-workspace-mode-rail > [data-navigation-item] {
+    touch-action: none;
+    user-select: none;
+  }
+
+  .project-workspace-mode-rail > [data-moving] {
+    cursor: grabbing;
+    opacity: 0.6;
+  }
+
+  .project-workspace-mode-rail > [data-insert]::before {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    border-radius: 2px;
+    background: var(--agentdesk-accent);
+    inset-inline: 2px;
+    height: 2px;
+    top: -4px;
+  }
+
+  .project-workspace-mode-rail > [data-insert='after']::before {
+    top: calc(100% + 2px);
+  }
+
+  @media (max-width: 759px) {
+    .project-workspace-mode-rail > [data-insert]::before {
+      inset: 2px auto 2px -4px;
+      width: 2px;
+      height: auto;
+    }
+
+    .project-workspace-mode-rail > [data-insert='after']::before {
+      left: calc(100% + 2px);
+    }
+  }
+
   .macos-ai-app.astra-shell .project-workspace-mode-rail[data-expanded='true'] > button {
     gap: 10px;
     inline-size: 100%;

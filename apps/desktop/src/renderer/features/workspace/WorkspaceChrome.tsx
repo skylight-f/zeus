@@ -1,7 +1,7 @@
 import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/csr/SidebarSimple';
 import { useOfficialWorkbench } from '../git/officialWorkbench.js';
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { arrayMove, horizontalListSortingStrategy, verticalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable';
+import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable';
 import { MotionPresence } from '../../ui/MotionPresence.js';
 import { isMacOSPlatform } from '../../platform.js';
 import { automationWorkspaceId, isManagedWorkspaceId, temporaryWorkspaceId, normalizeSidebarConversationFilters, sidebarConversationRunStatusGroup, sidebarConversationRunStatusGroups, type SidebarConversationFilters } from '@astra/shared';
@@ -616,15 +616,87 @@ function savedNavigationOrder(): string[] {
 
 type RailItem = { id: string; label: string; tooltip?: string; icon: ReactNode; active: boolean; open: (alt: boolean) => void; badge?: number };
 function NavigationButton({ item, move, hint }: { item: RailItem; move: (offset: number) => void; hint: string }) {
-  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id: item.id });
+  const cancel = useRef<(() => void) | null>(null);
+  const suppressClick = useRef(false);
+  useEffect(() => () => cancel.current?.(), []);
+
+  function startDrag(event: React.PointerEvent<HTMLButtonElement>) {
+    if (!event.isPrimary || event.button !== 0) return;
+    cancel.current?.();
+    suppressClick.current = false;
+    const button = event.currentTarget;
+    const rail = button.parentElement!;
+    const { pointerId, clientX, clientY } = event;
+    const controller = new AbortController();
+    const options = { capture: true, signal: controller.signal };
+    let marker: HTMLElement | undefined;
+
+    function clear() {
+      controller.abort();
+      cancel.current = null;
+      marker?.removeAttribute('data-insert');
+      button.removeAttribute('data-moving');
+      if (button.hasPointerCapture(pointerId)) button.releasePointerCapture(pointerId);
+    }
+
+    // 快速拖动可能只有按下和松手。以当前布局及松手坐标为准，不依赖上一次移动事件。
+    function track(pointer: PointerEvent) {
+      if (pointer.pointerId !== pointerId) return;
+      if (Math.hypot(pointer.clientX - clientX, pointer.clientY - clientY) >= 6) suppressClick.current = true;
+      const finish = pointer.type === 'pointerup';
+      if (!suppressClick.current) {
+        if (finish) clear();
+        return;
+      }
+      button.dataset.moving = 'true';
+      const buttons = Array.from(rail.querySelectorAll<HTMLElement>(':scope > [data-navigation-item]'));
+      const horizontal = getComputedStyle(rail).flexDirection === 'row';
+      const from = buttons.indexOf(button);
+      const to = buttons.findIndex((node) => {
+        const rect = node.getBoundingClientRect();
+        // 相邻入口间距为 6px，各接收一半，底部固定操作区不参与排序。
+        const dx = horizontal ? 3 : 0;
+        const dy = horizontal ? 0 : 3;
+        return pointer.clientX >= rect.left - dx && pointer.clientX < rect.right + dx && pointer.clientY >= rect.top - dy && pointer.clientY < rect.bottom + dy;
+      });
+      if (finish) {
+        clear();
+        if (from >= 0 && to >= 0 && from !== to) move(to - from);
+        return;
+      }
+      const next = from === to ? undefined : buttons[to];
+      if (marker !== next) {
+        marker?.removeAttribute('data-insert');
+        marker = next;
+        if (marker) marker.dataset.insert = from < to ? 'after' : 'before';
+      }
+    }
+
+    cancel.current = clear;
+    button.setPointerCapture(pointerId);
+    window.addEventListener('pointermove', track, options);
+    window.addEventListener('pointerup', track, options);
+    window.addEventListener('pointercancel', clear, options);
+    window.addEventListener('blur', clear, { signal: controller.signal });
+    window.addEventListener(
+      'keydown',
+      (key) => {
+        if (key.key !== 'Escape') return;
+        key.stopPropagation();
+        suppressClick.current = true;
+        clear();
+      },
+      options,
+    );
+  }
+
   return (
     <Button
-      ref={setNodeRef}
-      {...listeners}
+      data-navigation-item={item.id}
+      onPointerDown={startDrag}
       unstyled
       type="button"
       data-busy-behavior="background"
-      style={{ touchAction: 'none', userSelect: 'none', transform: transform ? 'translate(' + transform.x + 'px,' + transform.y + 'px)' : undefined, transition, zIndex: isDragging ? 1 : undefined }}
       aria-label={item.badge ? item.label + ' (' + item.badge + ')' : item.label}
       aria-description={hint}
       aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
@@ -638,7 +710,9 @@ function NavigationButton({ item, move, hint }: { item: RailItem; move: (offset:
           move(event.key === 'ArrowDown' ? 1 : -1);
         }
       }}
-      onClick={(event) => item.open(event.altKey)}
+      onClick={(event) => {
+        if (!suppressClick.current || event.detail === 0) item.open(event.altKey);
+      }}
     >
       <span className="project-workspace-mode-icon" aria-hidden="true">
         {item.icon}
@@ -679,7 +753,6 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
       /* 存储受限时只改变当前窗口。 */
     }
   }
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const local = props.project && !isManagedWorkspaceId(props.project.id);
   const active = props.activeNavTarget === 'projects' || props.activeNavTarget === 'conversations';
   const globalEntry = (id: 'messages' | 'plan' | 'schedule' | 'knowledge', label: string, icon: ReactNode): RailItem => ({
@@ -776,23 +849,9 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
         </div>
       </header>
       <nav id="project-navigation-menu" className="project-workspace-mode-rail" data-expanded={expanded} aria-label={zh ? '项目工作区' : 'Project workspace'} data-icon-tooltip-placement="right">
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={({ active, over }) => {
-            if (over)
-              move(
-                entries.findIndex((item) => item.id === active.id),
-                entries.findIndex((item) => item.id === over.id),
-              );
-          }}
-        >
-          <SortableContext items={entries} strategy={window.matchMedia('(max-width: 759px)').matches ? horizontalListSortingStrategy : verticalListSortingStrategy}>
-            {entries.map((item, index) => (
-              <NavigationButton key={item.id} item={item} move={(offset) => move(index, index + offset)} hint={zh ? '拖动或按 ' + modifier + ' + ↑ / ↓ 排序' : 'Drag or use ' + modifier + ' + ↑ / ↓ to reorder'} />
-            ))}
-          </SortableContext>
-        </DndContext>
+        {entries.map((item, index) => (
+          <NavigationButton key={item.id} item={item} move={(offset) => move(index, index + offset)} hint={zh ? '拖动或按 ' + modifier + ' + ↑ / ↓ 排序' : 'Drag or use ' + modifier + ' + ↑ / ↓ to reorder'} />
+        ))}
         <span className="project-workspace-mode-rail-spacer" aria-hidden="true" />
         <Button
           unstyled
