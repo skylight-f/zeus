@@ -25,10 +25,11 @@ function subscribe(listener: () => void) {
     listeners.delete(listener);
   };
 }
-if (window.officialWorkbench) {
+export const officialWorkbench = window.officialWorkbench;
+if (officialWorkbench) {
   const initial = current;
-  window.officialWorkbench.observe(update);
-  void window.officialWorkbench
+  officialWorkbench.observe(update);
+  void officialWorkbench
     .request('state')
     .then((value) => {
       if (initial === current) update(value);

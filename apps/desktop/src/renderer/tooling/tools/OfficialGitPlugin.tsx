@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, FormDialog } from '../toolPageHost.js';
-import { useOfficialWorkbench } from '../../features/git/officialWorkbench.js';
+import { officialWorkbench, useOfficialWorkbench } from '../toolPageHost.js';
 
 export function OfficialGitPlugin({ zh, market = false }: { zh: boolean; market?: boolean }) {
   const state = useOfficialWorkbench();
@@ -8,12 +8,12 @@ export function OfficialGitPlugin({ zh, market = false }: { zh: boolean; market?
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState('');
-  if (!window.officialWorkbench || (!market && !state.version && !state.broken)) return null;
+  if (!officialWorkbench || (!market && !state.version && !state.broken)) return null;
   async function run(action: 'discover' | 'install' | 'disable' | 'enable' | 'remove') {
     setBusy(true);
     setError('');
     try {
-      const response = await window.officialWorkbench!.request(action, action === 'install' ? release?.sequence : undefined);
+      const response = await officialWorkbench!.request(action, action === 'install' ? release?.sequence : undefined);
       if (action === 'discover') setRelease(response);
     } catch (reason) {
       setError((zh ? '操作失败，请重试。' : 'Operation failed. Try again. ') + String(reason).replace(/^Error: Error invoking remote method .*?: Error: /, ''));

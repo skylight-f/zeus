@@ -42,3 +42,4 @@ export { Collapsible } from '../ui/Collapsible.js';
 export { type NativeConversationAppClient } from '../features/workspace/workspaceSupport.js';
 export { AstraApiError } from '../transport/localApiTransport.js';
 export { readSkillWorkflowPreferences, skillWorkflowDefinitions, type SkillWorkflowId, writeSkillWorkflowDefault } from '../features/skills/skillWorkflowPreferences.js';
+export { officialWorkbench, useOfficialWorkbench } from '../features/git/officialWorkbench.js';

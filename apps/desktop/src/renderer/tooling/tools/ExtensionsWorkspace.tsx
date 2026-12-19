@@ -1,5 +1,5 @@
 import { OfficialGitPlugin } from './OfficialGitPlugin.js';
-import { useOfficialWorkbench } from '../../features/git/officialWorkbench.js';
+import { officialWorkbench, useOfficialWorkbench } from '../toolPageHost.js';
 import { MotionPresence } from '../toolPageHost.js';
 import { Collapsible } from '../toolPageHost.js';
 import { FormDialog } from '../toolPageHost.js';
@@ -680,7 +680,7 @@ function MarketplaceCatalog(props: {
         </Button>
       </div>
       <OfficialGitPlugin zh={props.zh} market />
-      {!window.officialWorkbench && props.marketplaces.length === 0 ? (
+      {!officialWorkbench && props.marketplaces.length === 0 ? (
         <div className="skills-empty-state">{props.zh ? '尚未添加来源。添加一个插件市场后，即可选择插件安装。' : 'No sources yet. Add a marketplace to browse its plugins.'}</div>
       ) : null}
       {props.marketplaces.map((catalog) => (
