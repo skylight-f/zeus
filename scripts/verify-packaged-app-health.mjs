@@ -11,7 +11,7 @@ import { distributionPackageIdentity, readDistributionVersion } from './desktop-
 
 /** 只读取完整包的身份，不执行包内程序；打包和运行验收共用这一检查。 */
 function verifyPackagedAppIdentity(appPath, variant) {
-  if (!['test', 'release'].includes(variant)) throw new Error('只接受标准 Astra 或 Zeus Test 应用包。');
+  if (!['test', 'release'].includes(variant)) throw new Error('只接受标准 Astra 或 Astra Test 应用包。');
   /** 通过系统属性表工具读取真实包元信息。 */
   const readInfo = (key) => {
     try {
@@ -290,7 +290,7 @@ function developmentRuntimeIdentity(appPath) {
   /** 固定工作树入口与版本，不能由调用方任意声明。 */
   const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../apps/desktop');
   /** 开发态与主进程一致，使用独立发行配置中的版本。 */
-  return { executablePath, desktopRoot, version: readDistributionVersion(), bundleId: 'dev.hypha.zeus.development', profile: 'development' };
+  return { executablePath, desktopRoot, version: readDistributionVersion(), bundleId: 'dev.hypha.astra.development', profile: 'development' };
 }
 
 /** 只检查调用方已启动的指定应用，观察真实心跳推进，不启动、停止应用或模拟宿主响应。 */

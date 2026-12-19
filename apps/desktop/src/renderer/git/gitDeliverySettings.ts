@@ -23,7 +23,7 @@ export function readGitDeliverySettings(projectId: string, currentDirectory = fa
   /** 当前目录直接推送工作分支，任务和工作树沿用通用默认值。 */
   const defaults = currentDirectory ? { ...defaultGitDeliverySettings, generateCommitMessage: true, merge: false } : { ...defaultGitDeliverySettings };
   try {
-    const value = JSON.parse(localStorage.getItem(`zeus.git-delivery.settings:${projectId}`) ?? 'null') as Partial<GitDeliverySettings> | null;
+    const value = JSON.parse(localStorage.getItem(`astra.git-delivery.settings:${projectId}`) ?? 'null') as Partial<GitDeliverySettings> | null;
     if (
       !value ||
       ['commit', 'merge', 'push', 'resolveConflicts'].some((key) => typeof value[key as 'commit'] !== 'boolean') ||
@@ -43,7 +43,7 @@ export function readGitDeliverySettings(projectId: string, currentDirectory = fa
 
 /** 每个项目独立保存收尾选择，供任务和会话交付读取。 */
 function followUpPreferencesKey(projectId: string): string {
-  return `zeus.git-delivery.follow-ups:${projectId}`;
+  return `astra.git-delivery.follow-ups:${projectId}`;
 }
 
 /** 无可用记忆时返回空，由调用方恢复历史选择。 */
@@ -87,7 +87,7 @@ export function writeGitDeliverySettings(projectId: string, settings: GitDeliver
     const previous = followUpsFromSettings(readGitDeliverySettings(projectId));
     if (previous.commands || previous.taskStatus) localStorage.setItem(followUpPreferencesKey(projectId), JSON.stringify(previous));
   }
-  localStorage.setItem(`zeus.git-delivery.settings:${projectId}`, JSON.stringify(settings));
+  localStorage.setItem(`astra.git-delivery.settings:${projectId}`, JSON.stringify(settings));
 }
 
 /** 同一操作栏的步骤选择、详细设置与运行按钮共享当前组合。 */

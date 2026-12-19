@@ -12,7 +12,7 @@ function invokeBrowserPageCommand(commandType: string, body: unknown, channel = 
   /** HTTP 页面也要生成命令标识；随机数接口在非安全上下文中可用。 */
   const commandId = globalThis.crypto.randomUUID?.() ?? globalThis.crypto.getRandomValues(new Uint32Array(4)).join('-');
   const envelope = Object.freeze({
-    schemaGeneration: 'zeus-command-envelope-v1',
+    schemaGeneration: 'astra-command-envelope-v1',
     commandId,
     commandType,
     actor: Object.freeze({ kind: 'user', id: 'desktop-browser-page-user' }),

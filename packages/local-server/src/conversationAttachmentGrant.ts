@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 
-const grantPrefix = 'zeus-conversation-path-v1';
+const grantPrefix = 'astra-conversation-path-v1';
 
 interface ConversationAttachmentGrantPayload {
   version: 1;

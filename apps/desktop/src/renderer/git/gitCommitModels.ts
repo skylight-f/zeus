@@ -22,12 +22,12 @@ export interface GitCommitGenerationSettings {
 const currentSettings = new Map<string, GitCommitGenerationSettings | null>();
 
 /** 全局组合一次写入，避免模型和档位分别保存后出现不完整默认值。 */
-const globalSettingsKey = 'zeus.git.commit-global-settings';
+const globalSettingsKey = 'astra.git.commit-global-settings';
 
 /** 未保存项目模型时使用全局默认；空覆盖值表示本次运行已改用全局。 */
 function readProjectModelRef(projectId: string): string | null {
   /** 沿用既有模型选择器的项目身份键。 */
-  const key = `zeus.git.commit-model.${projectId}`;
+  const key = `astra.git.commit-model.${projectId}`;
   if (currentSettings.has(key)) return currentSettings.get(key)?.modelRef ?? null;
   try {
     return localStorage.getItem(key);
@@ -71,7 +71,7 @@ function normalizeSettings(model: GitCommitModelOption, saved: Partial<GitCommit
 /** 项目按模型保留档位；全局只应用其中保存的模型组合。 */
 export function readGitCommitGenerationSettings(projectId: string, model: GitCommitModelOption, scope: GitCommitSettingsScope = readProjectModelRef(projectId) ? 'project' : 'global'): GitCommitGenerationSettings {
   /** 项目没有此模型的档位时，继承同一模型的全局组合。 */
-  const projectSettings = scope === 'project' ? readSavedSettings(`zeus.git.commit-settings.${projectId}.${model.id}`) : null;
+  const projectSettings = scope === 'project' ? readSavedSettings(`astra.git.commit-settings.${projectId}.${model.id}`) : null;
   /** 全局只作用于其中保存的模型，不把档位套到其他模型上。 */
   const globalSettings = readSavedSettings(globalSettingsKey);
   return normalizeSettings(model, projectSettings ?? (globalSettings?.modelRef === model.id ? globalSettings : null));
@@ -80,9 +80,9 @@ export function readGitCommitGenerationSettings(projectId: string, model: GitCom
 /** 与原模型选择器共用模型键；返回值说明是否已保存到本机。 */
 export function saveGitCommitGenerationSettings(projectId: string, settings: GitCommitGenerationSettings, scope: GitCommitSettingsScope = 'project'): boolean {
   /** 项目模型绑定决定是否覆盖全局默认。 */
-  const modelKey = `zeus.git.commit-model.${projectId}`;
+  const modelKey = `astra.git.commit-model.${projectId}`;
   /** 项目保留逐模型档位，全局保存当前完整组合。 */
-  const settingsKey = scope === 'global' ? globalSettingsKey : `zeus.git.commit-settings.${projectId}.${settings.modelRef}`;
+  const settingsKey = scope === 'global' ? globalSettingsKey : `astra.git.commit-settings.${projectId}.${settings.modelRef}`;
   try {
     localStorage.setItem(settingsKey, JSON.stringify(settings));
     if (scope === 'global') localStorage.removeItem(modelKey);

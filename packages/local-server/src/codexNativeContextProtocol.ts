@@ -29,7 +29,7 @@ export function mergeCodexAdditionalContext(...sources: Array<CodexBootstrapAddi
   return Object.keys(merged).length > 0 ? merged : undefined;
 }
 
-const compilerReservedAdditionalContextKeys = new Set(['zeus_context_manifest', 'zeus_application_context', 'zeus_untrusted_context']);
+const compilerReservedAdditionalContextKeys = new Set(['astra_context_manifest', 'astra_application_context', 'astra_untrusted_context']);
 
 export function assertCallerDoesNotOverrideCompiledContext(source: CodexBootstrapAdditionalContext | null | undefined): void {
   if (!source) return;

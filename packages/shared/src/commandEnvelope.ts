@@ -1,4 +1,4 @@
-export const commandEnvelopeSchemaGeneration = 'zeus-command-envelope-v1';
+export const commandEnvelopeSchemaGeneration = 'astra-command-envelope-v1';
 export const maximumCommandEnvelopePayloadBytes = 1024 * 1024;
 const performanceTraceIdentityPattern = /^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/u;
 

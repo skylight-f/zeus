@@ -11,10 +11,10 @@ interface ParsedArguments {
 }
 
 const usage = `用法：
-  pnpm data-root:adopt-offline -- --data-root /absolute/path/to/root --profile production --distribution-label dev.hypha.zeus --plan
-  pnpm data-root:adopt-offline -- --data-root /absolute/path/to/root --profile production --distribution-label dev.hypha.zeus --confirm-token <plan 输出的 confirmationToken>
+  pnpm data-root:adopt-offline -- --data-root /absolute/path/to/root --profile production --distribution-label dev.hypha.astra --plan
+  pnpm data-root:adopt-offline -- --data-root /absolute/path/to/root --profile production --distribution-label dev.hypha.astra --confirm-token <plan 输出的 confirmationToken>
 
-Test 必须逐字使用 --profile test --distribution-label dev.hypha.zeus.test。
+Test 必须逐字使用 --profile test --distribution-label dev.hypha.astra.test。
 脚本没有默认数据根；未提供全部参数时不会查找或读取任何 Astra 数据目录。
 `;
 

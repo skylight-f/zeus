@@ -986,7 +986,7 @@ async function verifyConversationSyncFlow(): Promise<Record<string, unknown>> {
     assertBehavior(JSON.stringify(cursorPages) === '[[1,2],[3]]' && first.hasMore && !second.hasMore, '增量补页必须严格连续且正确发布 hasMore。');
 
     database.durableTransactionSync(() => {
-      repository.openStream({ conversationId: 'conversation-baseline', generationId: 'zeus-conversation-sync-v2', baseSequence: 10, establishedAt: '2026-08-21T12:10:00.000Z' });
+      repository.openStream({ conversationId: 'conversation-baseline', generationId: 'astra-conversation-sync-v2', baseSequence: 10, establishedAt: '2026-08-21T12:10:00.000Z' });
       protocol.append({ conversationId: 'conversation-baseline', type: 'conversation.created', payload: { entityRevision: 1 } });
     });
     const baseline = protocol.listPage({ conversationId: 'conversation-baseline', afterSequence: 0 });
@@ -1036,7 +1036,7 @@ async function verifyConversationSyncFlow(): Promise<Record<string, unknown>> {
       `SELECT COUNT(*) AS count, COALESCE(SUM(payload_byte_length), 0) AS bytes
          FROM conversation_sync_events
         WHERE conversation_id = ? AND generation_id = ?`,
-      ['conversation-bounded-tail', 'zeus-conversation-sync-v2'],
+      ['conversation-bounded-tail', 'astra-conversation-sync-v2'],
     );
     assertBehavior(boundedStream?.baseSequence === 321 && boundedStream.latestSequence === 4_352, 'V2 尾部压缩没有在安全水位把 4,352 条事件收敛到最后 4,032 条。');
     assertBehavior(boundedRows?.count === 4_032 && boundedRows.bytes <= 16 * 1024 * 1024, 'V2 尾部事件数量或字节预算失控。');
@@ -1057,7 +1057,7 @@ async function verifyConversationSyncFlow(): Promise<Record<string, unknown>> {
       `SELECT COUNT(*) AS count, COALESCE(SUM(payload_byte_length), 0) AS bytes
          FROM conversation_sync_events
         WHERE conversation_id = ? AND generation_id = ?`,
-      ['conversation-bounded-bytes', 'zeus-conversation-sync-v2'],
+      ['conversation-bounded-bytes', 'astra-conversation-sync-v2'],
     );
     assertBehavior(Boolean(boundedBytes && boundedBytes.count <= 4_096 && boundedBytes.bytes <= 16 * 1024 * 1024), '接近即时修剪阈值的连续事件越过了 16 MiB 硬上限。');
 
@@ -1084,13 +1084,13 @@ async function verifyConversationSyncFlow(): Promise<Record<string, unknown>> {
     if (!websocketHandler) throw new Error('同步行为核验没有注册 /api/events。');
 
     const baselineSocket = new ProbeSocket();
-    websocketHandler(baselineSocket, { query: { conversationId: 'conversation-baseline', afterSequence: '0', syncStreamGeneration: 'zeus-conversation-sync-v2' } });
+    websocketHandler(baselineSocket, { query: { conversationId: 'conversation-baseline', afterSequence: '0', syncStreamGeneration: 'astra-conversation-sync-v2' } });
     assertBehavior(baselineSocket.messages.at(-1)?.type === 'conversation.sync.baseline_required', 'WebSocket 必须发送 baseline_required 控制事件。');
 
     const slowSocket = new ProbeSocket((socket) => {
       if (socket.messages.length === 2) socket.bufferedAmount = 5 * 1024 * 1024;
     });
-    websocketHandler(slowSocket, { query: { conversationId: 'conversation-gap', afterSequence: '0', syncStreamGeneration: 'zeus-conversation-sync-v2' } });
+    websocketHandler(slowSocket, { query: { conversationId: 'conversation-gap', afterSequence: '0', syncStreamGeneration: 'astra-conversation-sync-v2' } });
     assertBehavior(slowSocket.closed?.code === 1013, '超过 4 MiB 的慢消费者必须断开并按 cursor 恢复。');
 
     const snapshot = flowControl.snapshot();

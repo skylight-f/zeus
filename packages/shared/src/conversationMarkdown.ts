@@ -11,7 +11,7 @@ export function enableConversationCjkStrong<T extends { inline: { ruler: Pick<Ma
   configuredParsers.add(md);
   /** 包装只作用于当前内联状态，不改原文或全局解析器原型。 */
   const configuredStates = new WeakSet<object>();
-  md.inline.ruler.before('emphasis', 'zeus_cjk_strong', (state) => {
+  md.inline.ruler.before('emphasis', 'astra_cjk_strong', (state) => {
     if (configuredStates.has(state)) return false;
     configuredStates.add(state);
     /** 原扫描结果保留 CommonMark 的分隔符长度和非 CJK 判定。 */

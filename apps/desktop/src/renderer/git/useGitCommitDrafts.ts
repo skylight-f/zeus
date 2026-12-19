@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 const memoryDrafts = new Map<string, Record<string, string>>();
 
 export function useGitCommitDrafts(projectId: string) {
-  const key = `zeus.git.commit-drafts.v1:${projectId}`;
+  const key = `astra.git.commit-drafts.v1:${projectId}`;
   const [drafts, setDrafts] = useState<Record<string, string>>(() => {
     if (memoryDrafts.has(key)) return memoryDrafts.get(key)!;
     try {

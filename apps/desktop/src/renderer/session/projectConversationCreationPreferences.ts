@@ -6,7 +6,7 @@ export interface ProjectConversationCreationPreferences {
 
 /** 新会话创建选项的项目存储键。 */
 function preferenceKey(projectId: string): string {
-  return `zeus.project-conversation-preferences:${encodeURIComponent(projectId)}`;
+  return `astra.project-conversation-preferences:${encodeURIComponent(projectId)}`;
 }
 
 /** 无记录或记录损坏时沿用使用项目目录的默认值。 */

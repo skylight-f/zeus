@@ -154,7 +154,7 @@ export function conversationSourceDynamicTools(): CodexDynamicToolSpec[] {
   return [
     {
       type: 'namespace',
-      name: 'zeus_conversation',
+      name: 'astra_conversation',
       description: '在 Astra 会话中创建定时自动化、查看和修改当前自动化规则，或读取关联的来源会话。',
       tools: [
         { type: 'function', name: 'automation_inspect', description: '查询本会话绑定的自动化规则、修订、下次执行时间及最近运行。更新规则前调用。', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },

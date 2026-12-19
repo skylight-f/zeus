@@ -23,9 +23,9 @@ await rm(outputRoot, { recursive: true, force: true });
 await mkdir(outputRoot, { recursive: true });
 
 const variants = [
-  { directory: 'chrome', surface: 'chrome', name: 'Astra Browser', host: 'dev.hypha.zeus.browser_host', key: undefined, zip: 'Astra-Browser-Chrome-Web-Store.zip' },
-  { directory: 'chrome-test', surface: 'chrome', name: 'Astra Browser Test', host: 'dev.hypha.zeus.test.browser_host', key: chromeTestKey, zip: 'Astra-Browser-Chrome-Test.zip' },
-  { directory: 'edge-preview', surface: 'edge', name: 'Astra Browser Edge Preview', host: 'dev.hypha.zeus.test.browser_host', key: edgePreviewKey, zip: 'Astra-Browser-Edge-Preview.zip' },
+  { directory: 'chrome', surface: 'chrome', name: 'Astra Browser', host: 'dev.hypha.astra.browser_host', key: undefined, zip: 'Astra-Browser-Chrome-Web-Store.zip' },
+  { directory: 'chrome-test', surface: 'chrome', name: 'Astra Browser Test', host: 'dev.hypha.astra.test.browser_host', key: chromeTestKey, zip: 'Astra-Browser-Chrome-Test.zip' },
+  { directory: 'edge-preview', surface: 'edge', name: 'Astra Browser Edge Preview', host: 'dev.hypha.astra.test.browser_host', key: edgePreviewKey, zip: 'Astra-Browser-Edge-Preview.zip' },
 ];
 
 const backgroundSource = await readFile(resolve(sourceRoot, 'background.ts'), 'utf8');

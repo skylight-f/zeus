@@ -33,4 +33,4 @@ assert.throws(
   (error: unknown) => error instanceof Error && 'code' in error && error.code === 'ASTRA_TEST_DATA_ROOT_NOT_ISOLATED',
 );
 
-process.stdout.write('Zeus Test data-root isolation behavior verified: isolated roots pass; formal, ancestor, descendant and symlink aliases fail closed.\n');
+process.stdout.write('Astra Test data-root isolation behavior verified: isolated roots pass; formal, ancestor, descendant and symlink aliases fail closed.\n');

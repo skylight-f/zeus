@@ -9,7 +9,7 @@ export const skillWorkflowDefinitions: Array<{ id: SkillWorkflowId; zh: string; 
   { id: 'conflict_resolution', zh: '代码冲突', en: 'Conflict resolution' },
 ];
 
-const storageKey = 'zeus.skill-workflow-defaults:v1';
+const storageKey = 'astra.skill-workflow-defaults:v1';
 export const skillWorkflowPreferenceEvent = 'astra:skill-workflow-preferences-changed';
 
 export type SkillWorkflowPreferences = Partial<Record<SkillWorkflowId, string>>;

@@ -9,7 +9,7 @@
 
 ## 如何升级
 
-退出 Astra 后，下载并安装 `Astra-0.1.56-arm64.dmg`。[Astra 发布页](https://github.com/skylight-f/zeus/releases/tag/skylight-v0.1.56)
+退出 Astra 后，下载并安装 `Astra-0.1.56-arm64.dmg`。[Astra 发布页](https://github.com/skylight-f/astra/releases/tag/skylight-v0.1.56)
 
 通过 Homebrew 安装的用户可以运行 `brew update && brew upgrade --cask skylight-f/tap/astra`。
 
@@ -19,4 +19,4 @@
 
 ## 发布验证
 
-源码检查、打包和安装包验证结果见对应的 [Astra 发布工作流](https://github.com/skylight-f/zeus/actions/workflows/release.yml)。
+源码检查、打包和安装包验证结果见对应的 [Astra 发布工作流](https://github.com/skylight-f/astra/actions/workflows/release.yml)。

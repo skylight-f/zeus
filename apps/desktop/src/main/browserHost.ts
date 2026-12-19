@@ -213,7 +213,7 @@ interface BrowserPageCommentInput {
   designChanges?: unknown;
 }
 
-export const browserPartition = 'persist:zeus-browser';
+export const browserPartition = 'persist:astra-browser';
 /** 每个标签最多保留的未发送批注数。 */
 const maxDraftCommentsPerTab = 200;
 const maxCommentBodyLength = 20_000;
@@ -225,9 +225,9 @@ function defaultSettings(options: CreateBrowserHostOptions): AstraBrowserSetting
     downloadDirectory: options.defaultDownloadDirectory,
     askWhereToSave: false,
     screenshotMode: 'always',
-    webLinkOpenTarget: 'zeus_browser',
-    localWebOpenTarget: 'zeus_browser',
-    fileOpenTarget: 'zeus_source',
+    webLinkOpenTarget: 'astra_browser',
+    localWebOpenTarget: 'astra_browser',
+    fileOpenTarget: 'astra_source',
     externalChromeEnabled: false,
     externalEdgeEnabled: false,
     externalConnectionState: 'disabled',
@@ -811,7 +811,7 @@ export class BrowserHost implements BrowserAutomationPort {
     contentItems: BrowserAutomationContentItem[];
     success: boolean;
   }> {
-    if (input.namespace && input.namespace !== 'zeus_browser') return toolText(`Unsupported automation namespace for BrowserHost: ${input.namespace}`, false);
+    if (input.namespace && input.namespace !== 'astra_browser') return toolText(`Unsupported automation namespace for BrowserHost: ${input.namespace}`, false);
     if (!this.settings.enabled) return toolText('The Astra built-in browser is disabled in Settings.', false);
     const args = input.arguments;
     if (input.tool === 'catalog') return this.invokeAdvancedCatalog(args);
@@ -3491,11 +3491,11 @@ function normalizeSettings(value: unknown, fallback: AstraBrowserSettings): Astr
 }
 
 function webLinkOpenTarget(value: unknown): AstraBrowserSettings['webLinkOpenTarget'] | null {
-  return value === 'zeus_browser' || value === 'system_default' ? value : null;
+  return value === 'astra_browser' || value === 'system_default' ? value : null;
 }
 
 function fileOpenTarget(value: unknown): AstraBrowserSettings['fileOpenTarget'] | null {
-  return value === 'zeus_source' || value === 'system_default' || value === 'editor:vscode' || value === 'editor:vscode-insiders' || value === 'editor:cursor' || value === 'editor:windsurf' ? value : null;
+  return value === 'astra_source' || value === 'system_default' || value === 'editor:vscode' || value === 'editor:vscode-insiders' || value === 'editor:cursor' || value === 'editor:windsurf' ? value : null;
 }
 
 function normalizePageAnchor(value: unknown): AstraBrowserPageAnchor {

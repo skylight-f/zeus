@@ -58,7 +58,7 @@ export interface OpenConversationResourceResult {
   opened: boolean;
   resourceId: string;
   target: ConversationOpenTarget;
-  mode?: 'zeus_source' | 'zeus_browser' | 'external' | 'file' | 'clipboard';
+  mode?: 'astra_source' | 'astra_browser' | 'external' | 'file' | 'clipboard';
   error?: string;
 }
 
@@ -256,7 +256,7 @@ async function listOpenTargetsForIntent(intent: ConversationResourceOpenIntent, 
     if (url.protocol !== 'mailto:') {
       const browserEnabled = services.getSettings().enabled;
       targets.push({
-        id: 'zeus_browser',
+        id: 'astra_browser',
         label: 'Astra Browser',
         available: browserEnabled,
         exactLocation: false,
@@ -282,7 +282,7 @@ async function listOpenTargetsForIntent(intent: ConversationResourceOpenIntent, 
   const localHtml = ['.html', '.htm'].includes(extname(file.absolutePath).toLocaleLowerCase());
   if (sourcePreviewable || imagePreviewable) {
     targets.push({
-      id: 'zeus_source',
+      id: 'astra_source',
       label: sourcePreviewable ? 'Astra source preview' : 'Astra image preview',
       available: true,
       exactLocation: sourcePreviewable,
@@ -291,7 +291,7 @@ async function listOpenTargetsForIntent(intent: ConversationResourceOpenIntent, 
   if (localHtml) {
     const browserEnabled = services.getSettings().enabled;
     targets.push({
-      id: 'zeus_browser',
+      id: 'astra_browser',
       label: 'Astra Browser',
       available: browserEnabled,
       exactLocation: false,
@@ -358,9 +358,9 @@ async function openResourceIntent(
 
   if (intent.kind === 'website') {
     const url = authorizedWebsiteUrl(intent);
-    if (target === 'zeus_browser') {
+    if (target === 'astra_browser') {
       await services.openBrowser({ conversationId: intent.conversationId, url: url.href });
-      return { opened: true, resourceId: intent.id, target, mode: 'zeus_browser' };
+      return { opened: true, resourceId: intent.id, target, mode: 'astra_browser' };
     }
     if (target === 'system_default') {
       await services.openExternal(url.href);
@@ -374,12 +374,12 @@ async function openResourceIntent(
 
   /** 系统文件链接在用户操作时才访问磁盘，且只访问已登记的目标。 */
   const file = intent.kind === 'file' && intent.authority.systemOpenOnly === true ? { absolutePath: await systemFileLinkPath(intent.target.absolutePath) } : await authorizedFile(intent);
-  if (target === 'zeus_source') {
-    return { opened: true, resourceId: intent.id, target, mode: 'zeus_source' };
+  if (target === 'astra_source') {
+    return { opened: true, resourceId: intent.id, target, mode: 'astra_source' };
   }
-  if (target === 'zeus_browser') {
+  if (target === 'astra_browser') {
     await services.openBrowser({ conversationId: intent.conversationId, url: pathToFileURL(file.absolutePath).href });
-    return { opened: true, resourceId: intent.id, target, mode: 'zeus_browser' };
+    return { opened: true, resourceId: intent.id, target, mode: 'astra_browser' };
   }
   if (target === 'system_default') {
     const error = await services.openPath(file.absolutePath);
@@ -440,12 +440,12 @@ function preferredOpenTarget(intent: ConversationResourceOpenIntent, settings: A
   }
   const absolutePath = typeof intent.target.absolutePath === 'string' ? intent.target.absolutePath : '';
   if (['.htm', '.html'].includes(extname(absolutePath).toLocaleLowerCase())) return settings.localWebOpenTarget;
-  if (isImagePreviewable(absolutePath)) return 'zeus_source';
+  if (isImagePreviewable(absolutePath)) return 'astra_source';
   return settings.fileOpenTarget;
 }
 
 function fallbackOpenTarget(intent: ConversationResourceOpenIntent, targets: ConversationResourceOpenTarget[]): ConversationOpenTarget | null {
-  const fallbackOrder: ConversationOpenTarget[] = intent.kind === 'website' ? ['zeus_browser', 'system_default', 'copy_link'] : ['zeus_source', 'system_default', 'file_manager', 'copy_path'];
+  const fallbackOrder: ConversationOpenTarget[] = intent.kind === 'website' ? ['astra_browser', 'system_default', 'copy_link'] : ['astra_source', 'system_default', 'file_manager', 'copy_path'];
   return fallbackOrder.find((id) => targets.some((target) => target.id === id && target.available)) ?? null;
 }
 

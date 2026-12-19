@@ -11,7 +11,7 @@ const configuredTestRoot = resolve('/tmp/astra-keychain-service-probe/root');
 const canonicalTestRoot = canonicalizeAstraDataRootPath(configuredTestRoot);
 const equivalentTestRoot = join(configuredTestRoot, 'nested', '..');
 const otherTestRoot = canonicalizeAstraDataRootPath('/tmp/astra-keychain-service-probe/other-root');
-const expectedTestService = `Zeus Test ${createHash('sha256').update(canonicalTestRoot).digest('hex').slice(0, 16)}`;
+const expectedTestService = `Astra Test ${createHash('sha256').update(canonicalTestRoot).digest('hex').slice(0, 16)}`;
 
 const productionService = resolveDesktopKeychainService({ testDistribution: false, dataRootPath: canonicalTestRoot });
 const productionServiceFromOtherRoot = resolveDesktopKeychainService({ testDistribution: false, dataRootPath: otherTestRoot });
@@ -23,7 +23,7 @@ assertProbe(productionService === 'Astra' && productionServiceFromOtherRoot === 
 assertProbe(testService === expectedTestService, 'Test service 必须只按规范化数据根的 SHA-256 身份派生');
 assertProbe(equivalentTestService === testService, '同一规范路径的等价写法必须收敛到同一个 Test service');
 assertProbe(otherTestService !== testService, '不同 Test 数据根必须使用不同 service');
-assertProbe(/^Zeus Test [a-f0-9]{16}$/u.test(testService), 'Test service 格式必须稳定、无控制字符且满足 security-core 长度预算');
+assertProbe(/^Astra Test [a-f0-9]{16}$/u.test(testService), 'Test service 格式必须稳定、无控制字符且满足 security-core 长度预算');
 
 const sourceFiles = {
   main: 'apps/desktop/src/main/main.ts',

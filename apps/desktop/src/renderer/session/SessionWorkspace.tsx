@@ -350,7 +350,7 @@ export interface NativeConversationStartFailure {
 
 export interface ConversationResourceOpenActionResult {
   opened: boolean;
-  mode?: 'zeus_source' | 'zeus_browser' | 'external' | 'file' | 'clipboard';
+  mode?: 'astra_source' | 'astra_browser' | 'external' | 'file' | 'clipboard';
   preview?: ConversationResourcePreview;
 }
 
@@ -783,7 +783,7 @@ export function ConnectedSessionWorkspace(props: ConnectedSessionWorkspaceProps)
           ...(location ? { location } : {}),
         });
         if (!result.opened) throw new Error(result.error ?? 'conversation_resource_open_failed');
-        if (result.mode !== 'zeus_source') return { opened: true, mode: result.mode };
+        if (result.mode !== 'astra_source') return { opened: true, mode: result.mode };
         if (!props.client.loadConversationResourcePreview) throw new Error('conversation_resource_preview_unavailable');
         const preview = await props.client.loadConversationResourcePreview(projectId, conversationId, resource.id);
         return { opened: true, mode: result.mode, preview: location ? { ...preview, location } : preview };
@@ -804,7 +804,7 @@ export function ConnectedSessionWorkspace(props: ConnectedSessionWorkspaceProps)
           ...(location ? { location } : {}),
         });
         if (!result.opened) throw new Error(result.error ?? 'turn_change_file_open_failed');
-        if (result.mode !== 'zeus_source') return { opened: true, mode: result.mode };
+        if (result.mode !== 'astra_source') return { opened: true, mode: result.mode };
         if (!props.client.loadTurnChangeFilePreview) throw new Error('conversation_resource_preview_unavailable');
         const preview = await props.client.loadTurnChangeFilePreview(projectId, conversationId, changeSet.providerTurnId, changeSet.id, file.id);
         return { opened: true, mode: result.mode, preview: location ? { ...preview, location } : preview };
@@ -960,7 +960,7 @@ export function ConnectedSessionWorkspace(props: ConnectedSessionWorkspaceProps)
     /** 首发回执立即保留主会话归属，正式目录随后从持久来源记录投影同一身份。 */
     const accept = (choice: NativeConversationChoice): void => onAccepted({ ...choice, sourceConversationId: props.conversation.id });
     /** 侧栏草稿与主输入框有不同的持久信封空间。 */
-    const prefix = `zeus.side-question:${props.conversation.id}:${input.id}:`;
+    const prefix = `astra.side-question:${props.conversation.id}:${input.id}:`;
     /** 已有首发管理器负责冻结请求及清理成功回执。 */
     const storage: NativeConversationStartStorage = {
       getItem: (key) => window.localStorage.getItem(prefix + key),
@@ -1525,7 +1525,7 @@ function buildProjectConversationStartPayload(input: ProjectSessionWorkspaceStar
 }
 
 function projectConversationStartStorageKey(projectId: string): string {
-  return `zeus.project-conversation-start:v1:${encodeURIComponent(projectId)}`;
+  return `astra.project-conversation-start:v1:${encodeURIComponent(projectId)}`;
 }
 
 function readPersistedProjectConversationStartEnvelope(storage: NativeConversationStartStorage, storageKey: string): PersistedProjectConversationStartEnvelope | null {
@@ -1799,7 +1799,7 @@ function startNativeConversationFingerprint(input: SessionWorkspaceStartInput, p
 }
 
 function startNativeConversationStorageKey(task: Pick<SessionWorkspaceTask, 'id' | 'projectId'>): string {
-  return `zeus.native-conversation-start:v1:${encodeURIComponent(task.projectId)}:${encodeURIComponent(task.id)}`;
+  return `astra.native-conversation-start:v1:${encodeURIComponent(task.projectId)}:${encodeURIComponent(task.id)}`;
 }
 
 function readPersistedNativeConversationStartEnvelope(storage: NativeConversationStartStorage, storageKey: string): PersistedNativeConversationStartEnvelope | null {
@@ -2249,7 +2249,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
   const [browserPaneShare, setBrowserPaneShare] = useState(() => {
     try {
       /** 非法或缺失的偏好回退到默认比例。 */
-      const saved = Number(browserConversationStorage()?.getItem('zeus.session-context.pane-share'));
+      const saved = Number(browserConversationStorage()?.getItem('astra.session-context.pane-share'));
       return Number.isFinite(saved) && saved >= 38 && saved <= 72 ? saved : 56;
     } catch {
       return 56;
@@ -2779,7 +2779,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
   useEffect(() => {
     if (browserResizing) return;
     try {
-      browserConversationStorage()?.setItem('zeus.session-context.pane-share', String(browserPaneShare));
+      browserConversationStorage()?.setItem('astra.session-context.pane-share', String(browserPaneShare));
     } catch {
       // 存储不可用时仍允许调整当前布局。
     }
@@ -2888,7 +2888,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
 
   /** 会话图片使用弹窗，其余资源进入右侧；显式的系统和编辑器操作按用户选择执行。 */
   async function openConversationResource(resource: ConversationResource, target: ConversationOpenTarget, location?: ConversationFileLocation): Promise<void> {
-    if (resource.kind !== 'website' && target === 'zeus_source') {
+    if (resource.kind !== 'website' && target === 'astra_source') {
       /** 代码和文本保留行评论，其他格式交给通用文件预览。 */
       const path = resource.kind === 'file' ? resource.projectRelativePath : resource.displayName;
       if (isImageResource(resource) || !isConversationSourcePreviewable(path)) {
@@ -2907,14 +2907,14 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
     const result = await actions.onOpenResource(resource, target, location);
     if (workspaceIdentityRef.current !== conversationId) return;
     if (!result.opened) throw new Error('conversation_resource_open_failed');
-    if (result.mode === 'zeus_source' && result.preview) {
+    if (result.mode === 'astra_source' && result.preview) {
       setContextFullWidth(false);
       /** 点击位置优先于资源首次登记的位置，重新打开同文件也产生新定位。 */
       const preview = result.preview.kind === 'source' ? { ...result.preview, location: location ?? (resource.kind === 'file' ? resource.location : undefined) ?? result.preview.location } : result.preview;
       setContextWorkspace({ kind: 'source', preview, viewMode: defaultSourceWorkspaceViewMode(preview) });
       return;
     }
-    if (result.mode === 'zeus_browser') {
+    if (result.mode === 'astra_browser') {
       setContextFullWidth(false);
       setContextWorkspace({ kind: 'browser' });
     }
@@ -2924,15 +2924,15 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
     if (!actions.onOpenTurnChangeFile) throw new Error('turn_change_file_open_unavailable');
     const conversationId = workspaceIdentityRef.current;
     contextReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const result = await actions.onOpenTurnChangeFile(changeSet, file, line ? 'zeus_source' : 'preferred', line ? { line } : undefined);
+    const result = await actions.onOpenTurnChangeFile(changeSet, file, line ? 'astra_source' : 'preferred', line ? { line } : undefined);
     if (workspaceIdentityRef.current !== conversationId) return;
     if (!result.opened) throw new Error('turn_change_file_open_failed');
-    if (result.mode === 'zeus_source' && result.preview) {
+    if (result.mode === 'astra_source' && result.preview) {
       setContextFullWidth(false);
       setContextWorkspace({ kind: 'source', preview: result.preview, viewMode: line ? 'source' : defaultSourceWorkspaceViewMode(result.preview) });
       return;
     }
-    if (result.mode === 'zeus_browser') {
+    if (result.mode === 'astra_browser') {
       setContextFullWidth(false);
       setContextWorkspace({ kind: 'browser' });
     }
@@ -2966,7 +2966,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
       );
       if (affected && actions.onOpenResource) {
         try {
-          const refreshed = await actions.onOpenResource(activeSource.resource, 'zeus_source', activeSource.kind === 'source' ? activeSource.location : undefined);
+          const refreshed = await actions.onOpenResource(activeSource.resource, 'astra_source', activeSource.kind === 'source' ? activeSource.location : undefined);
           if (refreshed.preview) {
             setContextWorkspace((current) =>
               current.kind === 'source' && current.preview.resource.id === activeSource.resource.id ? { kind: 'source', preview: refreshed.preview as ConversationResourcePreview, viewMode: current.viewMode } : current,
@@ -3864,7 +3864,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
                                   .map((resource) => [resource.id, resource]),
                               ).values(),
                             ]}
-                            onOpenFile={transcriptReadActionsEnabled ? (resource) => openConversationResource(resource, 'zeus_source') : undefined}
+                            onOpenFile={transcriptReadActionsEnabled ? (resource) => openConversationResource(resource, 'astra_source') : undefined}
                             viewMode={contextWorkspace.viewMode}
                             onViewModeChange={(viewMode) => setContextWorkspace((current) => (current.kind === 'source' ? { ...current, viewMode } : current))}
                             language={props.language}
@@ -5190,7 +5190,7 @@ function browserConversationStorage(): Storage | undefined {
 }
 
 function conversationNextTurnSettingsStorageKey(projectId: string, conversationId: string): string {
-  return `zeus.native-next-turn-settings:${projectId}:${conversationId}`;
+  return `astra.native-next-turn-settings:${projectId}:${conversationId}`;
 }
 
 function readConversationNextTurnSettings(storage: Pick<Storage, 'getItem'> | undefined, projectId: string, conversationId: string): ComposerRuntimeSettings | null {

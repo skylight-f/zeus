@@ -286,7 +286,7 @@ const failedCommand = conversationProcessPresentation('tool', { provider: 'pi', 
 assertProbe(failedCommand.payload.exitCode === 7, '命令失败退出码必须在实时与历史共用的转换中保留。');
 /** 原生身份和状态经历史转换后仍能驱动真实组件，未知名称不得误分类。 */
 for (const [name, kind] of [
-  ['zeus_browser_open', 'browser'],
+  ['astra_browser_open', 'browser'],
   ['astra_computer__click', 'computer'],
   ['astra_browser.snapshot', 'browser'],
 ]) {
@@ -296,9 +296,9 @@ assertProbe(nativeActivityTool({ toolName: 'plugin_astra_browser_open' }) === nu
 /** 使用当前原生观察结构中的应用名称，禁止从内部标识猜测产品。 */
 const desktopPresentation = conversationProcessPresentation('tool', {
   itemType: 'dynamicToolCall',
-  payload: { namespace: 'astra_computer', tool: 'get_window_state', arguments: { pid: 42, window_id: 7 }, contentItems: [{ type: 'inputText', text: JSON.stringify({ application: { name: 'Zeus Test' } }) }], success: true },
+  payload: { namespace: 'astra_computer', tool: 'get_window_state', arguments: { pid: 42, window_id: 7 }, contentItems: [{ type: 'inputText', text: JSON.stringify({ application: { name: 'Astra Test' } }) }], success: true },
 });
-assertProbe(nativeActivityTitle({ status: 'completed', payload: desktopPresentation.payload }, true)?.includes('Zeus Test') === true, '历史投影必须保留工具身份和真实应用元信息。');
+assertProbe(nativeActivityTitle({ status: 'completed', payload: desktopPresentation.payload }, true)?.includes('Astra Test') === true, '历史投影必须保留工具身份和真实应用元信息。');
 assertProbe(!nativeActivityTitle({ status: 'completed', payload: { namespace: 'astra_computer', tool: 'get_window_state', arguments: { pid: 42, window_id: 7 } } }, true)?.includes('window_id'), '缺少真实名称时不得在摘要暴露内部标识。');
 /** CUA 动作结果未知不能被已完成调用覆盖。 */
 assertProbe(
@@ -1393,7 +1393,7 @@ async function probeNavigation() {
           `过程 ${index}`,
           JSON.stringify(
             index === 2
-              ? { provider: 'codex', itemType: 'dynamicToolCall', payload: { output: '工具长结果'.repeat(3000), namespace: 'zeus_browser', tool: 'click', success: false, arguments: { surface: 'edge' } } }
+              ? { provider: 'codex', itemType: 'dynamicToolCall', payload: { output: '工具长结果'.repeat(3000), namespace: 'astra_browser', tool: 'click', success: false, arguments: { surface: 'edge' } } }
               : { text: '完整过程内容'.repeat(500) },
           ),
           `codex:item:long-${index}`,

@@ -1,7 +1,7 @@
 import type { ModelConnectionWebsiteIcon } from '../features/integrations/integrationContracts.js';
 
 /** 站点图标与用户手动上传的连接图标独立存储。 */
-const websiteIconStoragePrefix = 'zeus.model-provider-website-icon:';
+const websiteIconStoragePrefix = 'astra.model-provider-website-icon:';
 /** 同站点的请求与内存回退共用一份记录，失败后最早在 30 秒后重新尝试。 */
 const websiteIconReads = new Map<string, { retryAt: number; value: Promise<string | null>; png?: string }>();
 

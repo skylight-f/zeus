@@ -190,7 +190,7 @@ export async function packageMac({ dmg = false } = {}) {
     throw new Error(`Astra package:mac 不支持打包身份：${variant}。`);
   }
   if (variant === 'release' && process.env.ASTRA_RELEASE_BUILD !== '1') {
-    throw new Error('生产身份 Astra.app 只能由正式发布链路生成；日常开发与验收请使用 pnpm package:mac 生成 Zeus Test.app。');
+    throw new Error('生产身份 Astra.app 只能由正式发布链路生成；日常开发与验收请使用 pnpm package:mac 生成 Astra Test.app。');
   }
   /** 测试配置只覆盖应用身份，其余打包规则继承正式配置。 */
   const builderConfig = variant === 'test' ? 'electron-builder.test.yml' : 'electron-builder.yml';

@@ -10,7 +10,7 @@ import type { CommandEnvelope } from '@astra/shared';
  * trace 或 Electron Main 生命周期；这些横切策略由此文件的唯一实现负责。
  */
 export interface LocalApiTransport {
-  readonly protocol: 'zeus-local-api-v1';
+  readonly protocol: 'astra-local-api-v1';
   request<T>(path: string, init?: LocalApiRequestInit): Promise<T>;
   requestBlob(path: string): Promise<Blob>;
   requestStream<T>(path: string, init: RequestInit, onEvent: (event: T) => void): Promise<void>;
@@ -150,7 +150,7 @@ export function createLocalApiTransport(options: { getConnection(): LocalApiConn
           {
             headers: {
               authorization: `Bearer ${connection.apiToken}`,
-              'x-zeus-trace-id': traceId,
+              'x-astra-trace-id': traceId,
             },
           },
           path,
@@ -200,7 +200,7 @@ export function createLocalApiTransport(options: { getConnection(): LocalApiConn
     const headers = new Headers(init.headers);
     headers.set('authorization', `Bearer ${connection.apiToken}`);
     headers.set('content-type', 'application/json');
-    headers.set('x-zeus-trace-id', traceId);
+    headers.set('x-astra-trace-id', traceId);
     // 生成请求不可自动重放；超时覆盖整个响应流。
     const signal = init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000);
     const response = await fetch(`${connection.baseUrl}${path}`, { ...init, headers, signal }).catch((error: unknown) => {
@@ -234,7 +234,7 @@ export function createLocalApiTransport(options: { getConnection(): LocalApiConn
       reader.releaseLock();
     }
   };
-  return { protocol: 'zeus-local-api-v1', request, requestBlob, requestStream, connectEvents };
+  return { protocol: 'astra-local-api-v1', request, requestBlob, requestStream, connectEvents };
 }
 
 /** 将受耐久回执保护的命令身份传给公共传输层；普通写请求不获得自动重放资格。 */
@@ -262,7 +262,7 @@ async function requestOnce<T>(
 ): Promise<T> {
   const headers = new Headers(init?.headers);
   headers.set('authorization', `Bearer ${connection.apiToken}`);
-  headers.set('x-zeus-trace-id', traceId);
+  headers.set('x-astra-trace-id', traceId);
   if (init?.body) headers.set('content-type', 'application/json');
   const startedAt = performance.now();
   const readState: { response: Response | null; responseReceivedAt: number | null } = {
@@ -306,7 +306,7 @@ async function requestOnce<T>(
       responseParseMs: responseReceivedAt === null ? null : roundClientMetric(completedAt - responseReceivedAt),
       responseBytes: parseNonNegativeIntegerHeader(response?.headers.get('content-length') ?? null),
       serverDurationMs: parseServerDuration(response?.headers.get('server-timing') ?? null),
-      responseTraceMatched: response ? response.headers.get('x-zeus-trace-id') === traceId : null,
+      responseTraceMatched: response ? response.headers.get('x-astra-trace-id') === traceId : null,
       completedAt: new Date().toISOString(),
     });
   }
@@ -330,7 +330,7 @@ async function responseError(response: Response, path: string): Promise<AstraApi
       recoveryRequired,
       retryAfterMs: parseRetryAfterMs(response.headers.get('retry-after')),
     }),
-    { traceId: response.headers.get('x-zeus-trace-id') ?? undefined, operation: path, statusCode: response.status },
+    { traceId: response.headers.get('x-astra-trace-id') ?? undefined, operation: path, statusCode: response.status },
   );
 }
 
@@ -355,7 +355,7 @@ function blobPerformanceSpan(response: Response | null, traceId: string, attempt
     responseParseMs: null,
     responseBytes: parseNonNegativeIntegerHeader(response?.headers.get('content-length') ?? null),
     serverDurationMs: parseServerDuration(response?.headers.get('server-timing') ?? null),
-    responseTraceMatched: response ? response.headers.get('x-zeus-trace-id') === traceId : null,
+    responseTraceMatched: response ? response.headers.get('x-astra-trace-id') === traceId : null,
     completedAt: new Date().toISOString(),
   };
 }

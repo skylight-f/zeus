@@ -509,7 +509,7 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
             emit(action: "closed")
             return
         }
-        // 故障恢复的立即重启不依赖故障主进程或网络上传完成。
+        // 故障恢复的立即重启不依赖故障主进程或报告保存状态。
         if currentState.hasPrefix("fault-") {
             emit(action: "fault_restart")
             return
@@ -615,7 +615,7 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
         case "softwareUpdate": return english ? "Software Update" : "软件更新"
         case "faultRestart": return english ? "Restart Now" : "仅重启"
         case "faultRetryCapture": return english ? "Retry Capture" : "重试保存现场"
-        case "faultReport": return english ? "Report Fault" : "故障上报"
+        case "faultReport": return english ? "Save Report" : "保存报告"
         case "later": return english ? "Later" : "稍后"
         case "check": return english ? "Check for Updates" : "重新检查更新"
         case "downloadPage": return english ? "Download New Version" : "下载新版"

@@ -28,7 +28,7 @@ function applicationIcon(target: ConversationResourceOpenTarget) {
 /** 主按钮打开当前工作目录，下拉选择用于此次及后续打开的应用。 */
 export function SessionWorkingDirectoryLauncher(props: { projectId: string; conversationId: string; cwd: string; visible: boolean; zh: boolean }) {
   /** 同一个项目的会话和工作树复用该项目上次使用的应用。 */
-  const preferredApplicationKey = `zeus.working-directory.open-target:${encodeURIComponent(props.projectId)}`;
+  const preferredApplicationKey = `astra.working-directory.open-target:${encodeURIComponent(props.projectId)}`;
   /** 先恢复应用名和原生图标，等待本机应用列表时也能显示上次选择。 */
   const [preferred, setPreferred] = useState<ConversationResourceOpenTarget | null>(() => {
     try {

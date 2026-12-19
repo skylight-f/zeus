@@ -8,7 +8,7 @@ const usage = `用法：
   pnpm exec tsx scripts/cleanup-data-storage.ts [--data-root /absolute/root] [--apply]
 
 默认只做 --plan 预览，不修改任何文件；--apply 才会删除候选。
-数据根默认是 ~/.zeus；脚本不会猜测其他目录，也不处理数据库空洞
+数据根默认是 ~/.astra；脚本不会猜测其他目录，也不处理数据库空洞
 （数据库整理请在设置中登记，由下次启动执行）。
 `;
 
@@ -23,7 +23,7 @@ const parsed = parseArgs({
 if (parsed.values.help) {
   process.stdout.write(usage);
 } else {
-  const dataRoot = resolve(parsed.values['data-root'] ?? join(homedir(), '.zeus'));
+  const dataRoot = resolve(parsed.values['data-root'] ?? join(homedir(), '.astra'));
   const layout = createAstraDataLayout(dataRoot);
   const before = analyzeDataStorage(layout);
   const plan = planDataStorageCleanup(layout);

@@ -156,7 +156,7 @@ export function presentModelOptions<Model extends ModelOptionSource>(
           ? '没有可运行模型'
           : 'No runnable models',
     pinning: {
-      storageKey: 'zeus.model-pins',
+      storageKey: 'astra.model-pins',
       groupLabel: zh ? '已置顶' : 'Pinned',
       pinLabel: zh ? '置顶' : 'Pin',
       unpinLabel: zh ? '取消置顶' : 'Unpin',

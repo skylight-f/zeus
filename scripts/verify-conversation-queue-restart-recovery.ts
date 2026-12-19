@@ -71,7 +71,7 @@ try {
   runningServer = await startProbeServer(firstProvider.manager, 'before-restart');
 
   const projectInput = {
-    name: 'ZEUS-0387 队列重启恢复探针',
+    name: 'ASTRA-0387 队列重启恢复探针',
     localPath: projectRoot,
     description: '只在临时 SQLite 和可控 Provider 桩中验证重启后的统一队列自动唤醒。',
   };
@@ -907,7 +907,7 @@ async function startProbeServer(manager: CodexAppServerManager, instanceId: stri
     dbPath: join(probeDataRoot, 'data', 'astra.db'),
     dataLayout: createAstraDataLayout(probeDataRoot),
     apiToken,
-    keychainService: 'dev.hypha.zeus.test.conversation-queue-restart',
+    keychainService: 'dev.hypha.astra.test.conversation-queue-restart',
     projectRoot: probeRoot,
     currentAppVersion: '0.3.82',
     codexAppServerManager: manager,
@@ -1198,7 +1198,7 @@ function createRestartProbeManager(input: { providerThreadId: string; turnIds: s
 function commandRequest(input: { commandType: string; scopeKind: 'project' | 'product_conversation' | 'submission' | 'approval'; scopeId: string; operationIdentity: string; input: JsonObject; inputSha256: string }): JsonObject {
   return {
     command: {
-      schemaGeneration: 'zeus-command-envelope-v1',
+      schemaGeneration: 'astra-command-envelope-v1',
       commandId: randomUUID(),
       commandType: input.commandType,
       actor: { kind: 'local_api', id: 'conversation-queue-restart-probe' },

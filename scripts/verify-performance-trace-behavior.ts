@@ -78,12 +78,12 @@ try {
   server.get('/after-abort', async () => ({ ok: true }));
 
   const [alphaResponse, bravoResponse] = await Promise.all([
-    server.inject({ method: 'GET', url: '/probe/alpha', headers: { 'x-zeus-trace-id': alphaTraceId } }),
-    server.inject({ method: 'GET', url: '/probe/bravo', headers: { 'x-zeus-trace-id': bravoTraceId } }),
+    server.inject({ method: 'GET', url: '/probe/alpha', headers: { 'x-astra-trace-id': alphaTraceId } }),
+    server.inject({ method: 'GET', url: '/probe/bravo', headers: { 'x-astra-trace-id': bravoTraceId } }),
   ]);
   assertBehavior(alphaResponse.statusCode === 200 && bravoResponse.statusCode === 200, '两个并发 Fastify 请求必须成功。');
-  assertBehavior(alphaResponse.headers['x-zeus-trace-id'] === alphaTraceId, 'alpha 响应没有回传原始有效 trace identity。');
-  assertBehavior(bravoResponse.headers['x-zeus-trace-id'] === bravoTraceId, 'bravo 响应没有回传原始有效 trace identity。');
+  assertBehavior(alphaResponse.headers['x-astra-trace-id'] === alphaTraceId, 'alpha 响应没有回传原始有效 trace identity。');
+  assertBehavior(bravoResponse.headers['x-astra-trace-id'] === bravoTraceId, 'bravo 响应没有回传原始有效 trace identity。');
 
   // 当前调用不在任何 Fastify request async scope 中，必须明确记录为 null。
   readMarker('alpha');
@@ -108,8 +108,8 @@ try {
     'SQLite 样本出现跨请求污染的未知 trace identity。',
   );
 
-  const hostileResponse = await server.inject({ method: 'GET', url: '/hostile-trace', headers: { 'x-zeus-trace-id': hostileTraceHeader } });
-  const sanitizedTraceId = String(hostileResponse.headers['x-zeus-trace-id'] ?? '');
+  const hostileResponse = await server.inject({ method: 'GET', url: '/hostile-trace', headers: { 'x-astra-trace-id': hostileTraceHeader } });
+  const sanitizedTraceId = String(hostileResponse.headers['x-astra-trace-id'] ?? '');
   assertBehavior(hostileResponse.statusCode === 200 && sanitizedTraceId !== hostileTraceHeader, '含调用方载荷的 trace header 必须由 Core 替换。');
   assertBehavior(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(sanitizedTraceId), 'Core 替换后的 trace identity 必须是规范 UUID。');
   const hostileSqliteSnapshot = snapshotDatabasePerformance(10);
@@ -118,7 +118,7 @@ try {
   assertBehavior(!JSON.stringify(hostileApiSnapshot).includes(hostileTraceHeader), 'API 观测投影保留了不可信 trace header 载荷。');
 
   const listeningAddress = await server.listen({ host: '127.0.0.1', port: 0 });
-  const abandonedRequest = httpRequest(`${listeningAddress}/abort-trace`, { headers: { 'x-zeus-trace-id': abandonedTraceId } });
+  const abandonedRequest = httpRequest(`${listeningAddress}/abort-trace`, { headers: { 'x-astra-trace-id': abandonedTraceId } });
   const abandonedRequestClosed = new Promise<void>((resolve) => {
     abandonedRequest.once('error', () => resolve());
     abandonedRequest.once('close', () => resolve());
@@ -128,8 +128,8 @@ try {
   abandonedRequest.destroy();
   await abandonedRequestClosed;
   await new Promise<void>((resolve) => setTimeout(resolve, 150));
-  const afterAbortResponse = await server.inject({ method: 'GET', url: '/after-abort', headers: { 'x-zeus-trace-id': abandonedTraceId } });
-  assertBehavior(afterAbortResponse.headers['x-zeus-trace-id'] === abandonedTraceId, '客户端断连后 trace identity 未释放，活动身份集合发生泄漏。');
+  const afterAbortResponse = await server.inject({ method: 'GET', url: '/after-abort', headers: { 'x-astra-trace-id': abandonedTraceId } });
+  assertBehavior(afterAbortResponse.headers['x-astra-trace-id'] === abandonedTraceId, '客户端断连后 trace identity 未释放，活动身份集合发生泄漏。');
 
   const serializedTracedSnapshot = JSON.stringify(hostileSqliteSnapshot);
   const serializedApiSnapshot = JSON.stringify(hostileApiSnapshot);

@@ -179,7 +179,7 @@ function main() {
     if (event.deleted || event.ref !== `refs/heads/${distribution.releaseBranch}` || event.repository?.full_name !== distribution.repository) throw new Error(`自动发布只接受本仓库 ${distribution.releaseBranch} 推送。`);
     const origin = git(repositoryRoot, 'remote', 'get-url', 'origin');
     if (![`https://github.com/${distribution.repository}`, `https://github.com/${distribution.repository}.git`, `git@github.com:${distribution.repository}.git`].includes(origin)) throw new Error('origin 与发行仓库不一致。');
-    if (process.env.ZEUS_AUTO_RELEASE === 'true') {
+    if (process.env.ASTRA_AUTO_RELEASE === 'true') {
       const releases = JSON.parse(execFileSync('gh', ['api', `repos/${distribution.repository}/releases?per_page=100`, '--paginate', '--slurp'], { encoding: 'utf8' })).flat();
       result = prepareAutomaticCandidate({ root: repositoryRoot, sourceSha: event.after, releases });
     } else {

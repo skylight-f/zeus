@@ -14,8 +14,8 @@ export interface ReadOnlyValidationDescriptor {
   readonly manifestHash: string;
   readonly validationRoot: string;
   readonly allowedApplication: {
-    readonly bundleId: 'dev.hypha.zeus.test';
-    readonly executableName: 'Zeus Test';
+    readonly bundleId: 'dev.hypha.astra.test';
+    readonly executableName: 'Astra Test';
   };
   readonly source: {
     readonly path: string;

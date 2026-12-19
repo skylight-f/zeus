@@ -78,7 +78,7 @@ const defaultVisibleConversationCount = 6;
 /** 每次展开更多追加的普通会话数量。 */
 const additionalVisibleConversationCount = 10;
 /** 仅用于接收旧界面缓存；之后以本机设置数据库为准。 */
-const sidebarConversationFilterStorageKey = 'zeus.sidebar.conversation-filters';
+const sidebarConversationFilterStorageKey = 'astra.sidebar.conversation-filters';
 
 /** 旧偏好只读取一次，数据库已有记录时不会被它覆盖。 */
 function readLegacySidebarConversationFilters(): SidebarConversationFilters | undefined {

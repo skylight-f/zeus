@@ -1,5 +1,5 @@
 import { boundedReleaseNotes, createDistributionContext, type DistributionConfig } from '@astra/shared';
-import { desktopDistribution, isPreviousReleaseManifestUrl, resolveUpdateDistribution } from '@astra/distribution';
+import { desktopDistribution, resolveUpdateDistribution } from '@astra/distribution';
 import { describeUserFacingError, userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import * as http from 'node:http';
 import * as https from 'node:https';
@@ -36,7 +36,7 @@ function requestDirectReleaseManifest(address: string, init: RequestInit): Promi
 export const currentExecutionHostProtocolVersion = 2;
 
 function manifestFileName(platform: ReleaseUpdatePlatform): string {
-  return platform === 'win32' ? 'zeus-release-manifest-win32.json' : 'zeus-release-manifest.json';
+  return platform === 'win32' ? 'astra-release-manifest-win32.json' : 'astra-release-manifest.json';
 }
 
 /** 两个平台分别使用 Astra 仓库中的稳定更新清单。 */
@@ -111,7 +111,7 @@ export interface ReleaseUpdateArtifact {
 export interface ReleaseUpdateManifest {
   /** 每个稳定清单只包含同一平台的安装包。 */
   platform?: ReleaseUpdatePlatform;
-  app: 'Zeus';
+  app: 'Astra';
   distributionId: string;
   schemaVersion: 1;
   version: string;
@@ -279,7 +279,7 @@ export function evaluateReleaseUpdateAvailability(input: EvaluateReleaseUpdateAv
 export function parseReleaseUpdateManifest(value: unknown, options: { allowLoopbackDownloadUrls?: boolean; distribution?: DistributionConfig } = {}): ReleaseUpdateManifest {
   const astraDistribution = resolveUpdateDistribution(options.distribution);
   if (!isRecord(value)) throw new Error('Release update manifest must be an object.');
-  if (value.app !== 'Zeus' || value.schemaVersion !== 1) throw new Error('Release update manifest identity or schema is incompatible.');
+  if (value.app !== 'Astra' || value.schemaVersion !== 1) throw new Error('Release update manifest identity or schema is incompatible.');
   if (((astraDistribution.requireManifestIdentity || value.distributionId !== undefined) && value.distributionId !== astraDistribution.id) || value.repository !== astraDistribution.repository) throw new Error('更新清单不属于当前发行版。');
   if (value.channel !== astraDistribution.channel) throw new Error('更新清单与当前发行渠道不一致。');
   if (value.channel !== 'stable' && value.channel !== 'preview') throw new Error('Release update manifest channel is invalid.');
@@ -326,7 +326,7 @@ export function parseReleaseUpdateManifest(value: unknown, options: { allowLoopb
   if (value.releaseNotes !== undefined && typeof value.releaseNotes !== 'string') throw new Error('Release update manifest releaseNotes is invalid.');
   const releaseNotes = boundedReleaseNotes(value.releaseNotes);
   return {
-    app: 'Zeus',
+    app: 'Astra',
     distributionId: astraDistribution.id,
     platform,
     schemaVersion: 1,
@@ -444,11 +444,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** 更新清单只信任 Astra 官方下载目录；隔离验收可显式使用本机服务。 */
 export function resolveReleaseUpdateManifestUrl(configured: string | undefined, allowUntrustedTest: boolean, distribution?: DistributionConfig, platform: ReleaseUpdatePlatform = process.platform === 'win32' ? 'win32' : 'darwin'): string {
-  const { isAstraReleaseUrl, astraDistribution } = createDistributionContext(resolveUpdateDistribution(distribution));
+  const { isAstraReleaseUrl } = createDistributionContext(resolveUpdateDistribution(distribution));
   const fallback = releaseUpdateManifestUrls(platform, distribution)[0]!;
   const candidate = configured?.trim() || fallback;
-  // 只替换当前平台的旧版默认清单，不向旧仓库发送请求或转发任意路径。
-  if (isPreviousReleaseManifestUrl(candidate, astraDistribution, manifestFileName(platform))) return fallback;
   const url = new URL(candidate);
   if (isAstraReleaseUrl(candidate)) return url.toString();
   if (allowUntrustedTest && url.protocol === 'http:' && url.hostname === '127.0.0.1' && Boolean(url.port)) return url.toString();

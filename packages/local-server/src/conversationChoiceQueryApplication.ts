@@ -377,7 +377,7 @@ export class ConversationChoiceQueryApplication {
     const executionPath = isRecord(execution) && typeof execution.projectLocalPath === 'string' ? execution.projectLocalPath : (workspace?.worktreePath ?? projectPath ?? null);
     const nativeSessionPath =
       conversation.nativeSessionPath ?? conversation.providerThreadPath ?? (conversation.agentKind === 'codebuddy' ? codeBuddyNativeSessionPath(executionPath, conversation.nativeSessionId ?? conversation.providerThreadId) : null);
-    const relativeWorktreePath = projectPath && executionPath ? relative(managedWorktreeContainer(projectPath, executionPath), resolve(executionPath)) : null;
+    const relativeWorktreePath = projectPath && executionPath ? relative(managedWorktreeContainer(projectPath), resolve(executionPath)) : null;
     const managedWorktree = relativeWorktreePath !== null && relativeWorktreePath !== '' && relativeWorktreePath !== '..' && !relativeWorktreePath.startsWith('../') && !isAbsolute(relativeWorktreePath);
     const workspaceMode: 'direct' | 'worktree' | null =
       isRecord(execution) && (execution.executionWorkspaceMode === 'direct' || execution.executionWorkspaceMode === 'worktree')

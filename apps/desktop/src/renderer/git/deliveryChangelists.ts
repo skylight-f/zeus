@@ -19,7 +19,7 @@ function parseAssignments(value: string | null): ChangelistAssignments {
 /** 文件分组只改变展示，不改变提交勾选或暂存状态。 */
 export function useDeliveryChangelists(projectId: string) {
   /** 与项目交付偏好使用相同的本机存储范围。 */
-  const key = `zeus.git-delivery.changelists:${projectId}`;
+  const key = `astra.git-delivery.changelists:${projectId}`;
   /** 订阅仅通知重新读取，写入时始终合并最新存储值。 */
   const store = useMemo(
     () => ({

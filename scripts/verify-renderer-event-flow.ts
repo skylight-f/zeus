@@ -31,7 +31,7 @@ const snapshotV2 = {
   conversationSchemaGeneration: '2026-08-16-unified-conversation-segments' as const,
   orderEpoch: 1,
   throughEventSeq: 0,
-  eventStreamGeneration: 'zeus-conversation-sync-v2',
+  eventStreamGeneration: 'astra-conversation-sync-v2',
   conversation: {
     id: conversationId,
     projectId,
@@ -206,7 +206,7 @@ function createHarness(
       return {
         conversationId,
         conversationSchemaGeneration: '2026-08-16-unified-conversation-segments' as const,
-        syncStreamGeneration: 'zeus-conversation-sync-v2' as const,
+        syncStreamGeneration: 'astra-conversation-sync-v2' as const,
         baseSequence: null,
         throughEventSeq: options.afterSequence,
         nextCursor: options.afterSequence,
@@ -480,7 +480,7 @@ function verifyTruncatedTaskPushIdentityCoalescing() {
       {
         contextKind: 'current' as const,
         taskId: 'task-push-task',
-        taskCode: 'ZEUS-0451',
+        taskCode: 'ASTRA-0451',
         taskTitle: '推送子任务提示词重复显示',
         taskType: 'defect' as const,
         taskTypeLabel: '缺陷',
@@ -1398,7 +1398,7 @@ function conversationEvent(sequence: number, type: string, fields: Record<string
       threadId,
       generationId: 'generation',
       conversationSchemaGeneration: '2026-08-16-unified-conversation-segments',
-      syncStreamGeneration: 'zeus-conversation-sync-v2',
+      syncStreamGeneration: 'astra-conversation-sync-v2',
       entityRevision: sequence,
       sequence,
       ...fields,
@@ -1475,7 +1475,7 @@ async function verifyContiguousGapReplay() {
   const harness = createHarness(async (_project, _conversation, options) => ({
     conversationId,
     conversationSchemaGeneration: '2026-08-16-unified-conversation-segments',
-    syncStreamGeneration: 'zeus-conversation-sync-v2',
+    syncStreamGeneration: 'astra-conversation-sync-v2',
     baseSequence: 1,
     throughEventSeq: 2,
     nextCursor: 2,

@@ -804,7 +804,7 @@ export async function discoverGitRepositoryRoots(
   if (dirname(containerRoot) === containerRoot) throw new Error('请选择实际项目目录，不能在文件系统根目录发现仓库。');
   const candidates: string[] = [];
   const seen = new Set<string>();
-  const skippedDirectories = new Set(['.git', '.tmp', '.astra-worktrees', '.zeus-worktrees', 'node_modules', 'dist', 'build', 'target', '.next', '.turbo', '.cache']);
+  const skippedDirectories = new Set(['.git', '.tmp', '.astra-worktrees', 'node_modules', 'dist', 'build', 'target', '.next', '.turbo', '.cache']);
 
   let currentLevel = [containerRoot];
   for (let depth = 0; depth <= maxDepth && currentLevel.length > 0; depth += 1) {
@@ -938,14 +938,8 @@ async function mapWithConcurrency<Input, Output>(items: Input[], concurrency: nu
 }
 
 /** 已登记的旧工作区仍使用原容器；没有工作区路径时返回 Astra 的新建位置。 */
-export function managedWorktreeContainer(projectPath: string, worktreePath?: string): string {
-  const parent = dirname(resolve(projectPath));
-  if (worktreePath) {
-    const legacy = join(parent, '.zeus-worktrees');
-    const relativePath = relative(legacy, resolve(worktreePath));
-    if (relativePath && relativePath !== '..' && !relativePath.startsWith(`..${sep}`) && !isAbsolute(relativePath)) return legacy;
-  }
-  return join(parent, '.astra-worktrees');
+export function managedWorktreeContainer(projectPath: string): string {
+  return join(dirname(resolve(projectPath)), '.astra-worktrees');
 }
 
 /** 为一次任务推送生成共同根目录；逐仓 worktree 会按原相对路径放在该根目录内。 */
@@ -2366,7 +2360,7 @@ export async function cleanupTaskIntegrationWorktree(input: { repositoryPath: st
   const context = await getGitRepositoryContext(input.repositoryPath);
   if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
   const integrationPath = resolve(input.integrationPath);
-  const containerRoot = managedWorktreeContainer(context.topLevel, integrationPath);
+  const containerRoot = managedWorktreeContainer(context.topLevel);
   if (!isPathInside(containerRoot, integrationPath)) throw gitCoreError('ASTRA_GIT_PATH_INVALID', 'Integration worktree is outside the Astra worktree container.');
   const registered = context.worktrees.find((entry) => canonicalFilesystemPath(entry.path) === canonicalFilesystemPath(integrationPath));
   if (registered) {

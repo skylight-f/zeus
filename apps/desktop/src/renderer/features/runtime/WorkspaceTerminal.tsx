@@ -17,7 +17,7 @@ import { TerminalSearchBar, TerminalSearchButton, useTerminalSearch } from './Te
 import '../../commandCenter.css';
 
 /** 终端面板状态持久化存储键前缀。 */
-const TERMINAL_STATE_STORAGE_KEY_PREFIX = 'zeus.terminal-panel-state.';
+const TERMINAL_STATE_STORAGE_KEY_PREFIX = 'astra.terminal-panel-state.';
 const maximumTerminalTabs = 8;
 const minimumTerminalHeightShare = 25;
 const maximumTerminalHeightShare = 70;

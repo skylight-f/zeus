@@ -1,16 +1,16 @@
 import { createHash } from 'node:crypto';
 import type { LongTermMemoryRecord } from '@astra/storage';
 
-export const contextCompilerSchemaVersion = 'zeus-context-compiler-v1';
+export const contextCompilerSchemaVersion = 'astra-context-compiler-v1';
 export const maximumContextFragmentCount = 2_048;
 export const maximumContextCandidateCharacters = 32 * 1024 * 1024;
 
 export type ContextFragmentCategory = 'safety_boundary' | 'agent_rules' | 'task_document' | 'long_term_memory' | 'project_code' | 'conversation_history' | 'runtime_evidence';
-export type ContextFragmentAuthority = 'user_explicit' | 'project_document' | 'zeus_business' | 'provider_native';
+export type ContextFragmentAuthority = 'user_explicit' | 'project_document' | 'astra_business' | 'provider_native';
 export type ContextFragmentStatus = 'current' | 'review_due' | 'stale' | 'missing';
 export type ContextPlacement = 'application' | 'untrusted';
 export type ContextOperationRisk = 'read_only' | 'local_write' | 'external_state';
-export type ContextProvenance = 'zeus_current' | 'provider_native' | 'zeus_portable';
+export type ContextProvenance = 'astra_current' | 'provider_native' | 'astra_portable';
 export type ContextSourceTruncationReason = 'source_page_limit';
 export type ContextTruncationReason = ContextSourceTruncationReason | 'category_budget' | 'global_budget';
 
@@ -27,7 +27,7 @@ export interface ContextTokenCounter {
 }
 
 export const defaultContextTokenCounter: ContextTokenCounter = {
-  id: 'zeus-utf8-quarter-estimate-v1',
+  id: 'astra-utf8-quarter-estimate-v1',
   mode: 'estimate',
   count: estimateUtf8Tokens,
 };
@@ -346,13 +346,13 @@ export function compileContext(input: CompileContextInput): CompiledContext {
 
 /** 把已通过 Memory Repository 过时治理的记录转换为编译候选；不会读取 Codex Memory 文件。 */
 export function longTermMemoryContextFragment(record: LongTermMemoryRecord): ContextFragment {
-  const authority: ContextFragmentAuthority = record.source.kind === 'project_instruction' ? 'project_document' : record.source.kind === 'user_explicit' ? 'user_explicit' : 'zeus_business';
+  const authority: ContextFragmentAuthority = record.source.kind === 'project_instruction' ? 'project_document' : record.source.kind === 'user_explicit' ? 'user_explicit' : 'astra_business';
   return {
     id: `memory:${record.id}`,
     category: record.kind === 'safety_boundary' ? 'safety_boundary' : 'long_term_memory',
     authority,
     status: record.tombstone ? 'missing' : 'current',
-    provenance: 'zeus_current',
+    provenance: 'astra_current',
     ...(record.scope.kind === 'project' ? { projectId: record.scope.id } : {}),
     content: record.content,
     sourceRef: record.source.reference,
@@ -434,7 +434,7 @@ function prepareFragment(fragment: ContextFragment, asOf: string, tokenCounter: 
   const fragmentProviderId = optionalIdentity(fragment.providerId, 'fragment.providerId', 256);
   const nativeSessionId = optionalIdentity(fragment.nativeSessionId, 'fragment.nativeSessionId', 512);
   if (fragment.primaryTaskDocument && category !== 'task_document') throw invalidArgument('只有 task_document 可以标记为当前任务主文档。', { fragmentId: fragment.id });
-  if (provenance !== 'zeus_current' && isApplicationContextCategory(category)) {
+  if (provenance !== 'astra_current' && isApplicationContextCategory(category)) {
     throw invalidArgument('Provider 原生、便携或派生证据不能伪装成应用级安全、规则、任务文档或长期记忆。', { fragmentId: fragment.id, provenance, category });
   }
   if (isApplicationContextCategory(category) && authority === 'provider_native') {
@@ -485,7 +485,7 @@ function exclusionReason(
   const placement = placementFor(fragment);
   if (placement === 'application' && !input.providerCapabilities.applicationContext) return 'provider_application_context_unsupported';
   if (placement === 'untrusted' && !input.providerCapabilities.untrustedContext) return 'provider_untrusted_context_unsupported';
-  if (fragment.provenance === 'zeus_portable' && !input.providerCapabilities.portableContext) return 'provider_portable_context_unsupported';
+  if (fragment.provenance === 'astra_portable' && !input.providerCapabilities.portableContext) return 'provider_portable_context_unsupported';
   return null;
 }
 
@@ -524,7 +524,7 @@ export function isApplicationContextCategory(category: ContextFragmentCategory):
 }
 
 function placementFor(fragment: ContextFragment): ContextPlacement {
-  if (fragment.provenance !== 'zeus_current') return 'untrusted';
+  if (fragment.provenance !== 'astra_current') return 'untrusted';
   return isApplicationContextCategory(fragment.category) ? 'application' : 'untrusted';
 }
 
@@ -638,7 +638,7 @@ function validCategory(value: ContextFragmentCategory): ContextFragmentCategory 
 }
 
 function validAuthority(value: ContextFragmentAuthority): ContextFragmentAuthority {
-  if (value !== 'user_explicit' && value !== 'project_document' && value !== 'zeus_business' && value !== 'provider_native') {
+  if (value !== 'user_explicit' && value !== 'project_document' && value !== 'astra_business' && value !== 'provider_native') {
     throw invalidArgument('未知上下文权威来源。', { value: String(value) });
   }
   return value;
@@ -651,11 +651,11 @@ function validStatus(value: ContextFragmentStatus): ContextFragmentStatus {
 
 function defaultProvenance(authority: ContextFragmentAuthority): ContextProvenance {
   if (authority === 'provider_native') return 'provider_native';
-  return 'zeus_current';
+  return 'astra_current';
 }
 
 function validProvenance(value: ContextProvenance): ContextProvenance {
-  if (value !== 'zeus_current' && value !== 'provider_native' && value !== 'zeus_portable') throw invalidArgument('未知上下文 provenance。', { value: String(value) });
+  if (value !== 'astra_current' && value !== 'provider_native' && value !== 'astra_portable') throw invalidArgument('未知上下文 provenance。', { value: String(value) });
   return value;
 }
 

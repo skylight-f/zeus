@@ -224,7 +224,7 @@ async function runExecutionHost(): Promise<void> {
   }
 
   const conversationAttachmentGrantSecret = bootstrap.readOnlyValidation
-    ? createHash('sha256').update(`zeus-read-only-validation-grant:${bootstrap.readOnlyValidation.runId}:${bootstrap.readOnlyValidation.manifestHash}`).digest('base64url')
+    ? createHash('sha256').update(`astra-read-only-validation-grant:${bootstrap.readOnlyValidation.runId}:${bootstrap.readOnlyValidation.manifestHash}`).digest('base64url')
     : (await readFile(bootstrap.conversationAttachmentGrantSecretPath, 'utf8')).trim();
   const runtime: DesktopLocalServerRuntime = await startOwnedDesktopLocalServer({
     userDataPath: bootstrap.userDataPath,

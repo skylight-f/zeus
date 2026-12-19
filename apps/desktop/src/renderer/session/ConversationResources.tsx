@@ -894,9 +894,9 @@ export function OpenWithMenu(props: {
                             <Copy aria-hidden="true" />
                           ) : target.id === 'file_manager' ? (
                             <FolderOpen aria-hidden="true" weight="regular" />
-                          ) : target.id === 'zeus_browser' ? (
+                          ) : target.id === 'astra_browser' ? (
                             <GlobeSimple aria-hidden="true" />
-                          ) : target.id === 'zeus_source' ? (
+                          ) : target.id === 'astra_source' ? (
                             <FileCode aria-hidden="true" />
                           ) : (
                             <AppWindow aria-hidden="true" />
@@ -955,7 +955,7 @@ function focusAdjacentDocumentControl(trigger: HTMLButtonElement | null, backwar
 export function defaultOpenTarget(resource: ConversationResource): ConversationOpenTarget {
   if (resource.kind === 'website') return resource.url.startsWith('mailto:') ? 'system_default' : 'preferred';
   if (resource.kind === 'file' && resource.externalReference) return 'system_default';
-  return resource.iconKind === 'html' ? 'preferred' : 'zeus_source';
+  return resource.iconKind === 'html' ? 'preferred' : 'astra_source';
 }
 
 export function isImageResource(resource: ConversationResource): boolean {
@@ -1042,8 +1042,8 @@ function resourceSubtitle(resource: ConversationResource, language: SessionUiLan
 function localizedTargetLabel(target: ConversationResourceOpenTarget, language: SessionUiLanguage): ReactNode {
   if (language !== 'zh-CN') return target.label;
   const labels: Partial<Record<ConversationOpenTarget, string>> = {
-    zeus_source: '在 Astra 中预览',
-    zeus_browser: '在 Astra 浏览器中打开',
+    astra_source: '在 Astra 中预览',
+    astra_browser: '在 Astra 浏览器中打开',
     system_default: '使用系统默认应用',
     file_manager: '在 Finder 中显示',
     copy_link: '复制链接',

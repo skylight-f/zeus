@@ -9,7 +9,7 @@ import { browserAutomationDeadline, remainingBrowserAutomationTime } from './bro
 import { automationAgentDynamicTools } from './automationAgentDynamicTools.js';
 
 /** 注册、调用分派和 Pi 名称映射共用的原生工具归属集合。 */
-export const astraNativeToolNamespaces = ['zeus_browser', 'astra_computer', 'zeus_work', 'zeus_conversation', 'zeus_automation'] as const;
+export const astraNativeToolNamespaces = ['astra_browser', 'astra_computer', 'astra_work', 'astra_conversation', 'astra_automation'] as const;
 export type AstraNativeToolNamespace = (typeof astraNativeToolNamespaces)[number];
 
 export interface AstraToolRegistry {
@@ -90,16 +90,16 @@ export function createAstraToolBroker(automation: BrowserAutomationPort | undefi
     validateToolIdentity(input);
     if (!registry.has(input.namespace, input.tool)) throw Object.assign(new Error(`Astra 原生工具不存在：${input.namespace}.${input.tool}`), { code: 'ASTRA_NATIVE_TOOL_UNSUPPORTED' });
     const surface =
-      input.namespace === 'zeus_automation'
+      input.namespace === 'astra_automation'
         ? 'automation'
-        : input.namespace === 'zeus_conversation'
+        : input.namespace === 'astra_conversation'
           ? 'conversation'
           : input.namespace === 'astra_computer'
             ? 'computer'
             : typeof input.arguments.surface === 'string'
               ? input.arguments.surface
               : 'built_in';
-    if (input.namespace === 'zeus_browser' && input.tool === 'invoke') {
+    if (input.namespace === 'astra_browser' && input.tool === 'invoke') {
       validateAdvancedBrowserCall(input.arguments, surface);
       const path = String(input.arguments.path);
       const browserSurface = surface === 'chrome' || surface === 'edge' ? surface : 'built_in';
@@ -112,7 +112,7 @@ export function createAstraToolBroker(automation: BrowserAutomationPort | undefi
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       /** 调度端已有截止时间不会在工具代理内被延长。 */
-      const deadlineUnixMs = input.namespace === 'zeus_browser' ? browserAutomationDeadline(Math.min(input.deadlineUnixMs ?? Infinity, Date.now() + timeoutMs)) : Math.min(input.deadlineUnixMs ?? Infinity, Date.now() + timeoutMs);
+      const deadlineUnixMs = input.namespace === 'astra_browser' ? browserAutomationDeadline(Math.min(input.deadlineUnixMs ?? Infinity, Date.now() + timeoutMs)) : Math.min(input.deadlineUnixMs ?? Infinity, Date.now() + timeoutMs);
       /** 排队与桥接继续沿用此绝对期限。 */
       const remainingMs = remainingBrowserAutomationTime(deadlineUnixMs);
       const timeout = new Promise<never>((_resolve, reject) => {
@@ -122,11 +122,11 @@ export function createAstraToolBroker(automation: BrowserAutomationPort | undefi
       /** 宿主共用本次截止时间，外层超时后不得遗留可执行的确认框。 */
       const boundedInput = { ...input, deadlineUnixMs };
       const operation =
-        input.namespace === 'zeus_automation'
+        input.namespace === 'astra_automation'
           ? options.automationAgents!.invoke(boundedInput)
-          : input.namespace === 'zeus_conversation'
+          : input.namespace === 'astra_conversation'
             ? options.sources!.invoke(boundedInput)
-            : input.namespace === 'zeus_work'
+            : input.namespace === 'astra_work'
               ? options.work!.invoke(boundedInput)
               : automation!.invoke(boundedInput);
       const result = await Promise.race([operation, timeout]);
@@ -177,9 +177,9 @@ export function createAstraToolBroker(automation: BrowserAutomationPort | undefi
 
 export function isAstraNativeToolMutation(namespace: AstraNativeToolNamespace, tool: string, args: Record<string, unknown>): boolean {
   // 委派不授予额外操作权限，实际动作仍在子轮次逐项校验。
-  if (namespace === 'zeus_automation') return false;
-  if (namespace === 'zeus_conversation') return false;
-  if (namespace === 'zeus_work') return tool !== 'inspect';
+  if (namespace === 'astra_automation') return false;
+  if (namespace === 'astra_conversation') return false;
+  if (namespace === 'astra_work') return tool !== 'inspect';
   if (namespace === 'astra_computer') return !['list_apps', 'list_windows', 'get_window_state', 'verify_state'].includes(tool);
   if (tool === 'invoke') {
     const path = typeof args.path === 'string' ? args.path : '';
@@ -225,8 +225,8 @@ export function resolveAstraNativeToolName(value: unknown): { namespace: AstraNa
   const trimmed = value.trim();
   if (!trimmed) return null;
   /** ACP MCP 客户端统一映射工具名：CodeBuddy 使用 `mcp__<server>__<tool>`，Antigravity 使用 `mcp_<server>_<tool>`。 */
-  const withoutMcpPrefix = trimmed.replace(/^mcp__[A-Za-z0-9_-]+__/u, '').replace(/^mcp_[A-Za-z0-9-]+_(?=(?:functions\.)?(?:astra|zeus)_)/u, '');
-  const match = /^(?:functions\.)?(astra|zeus)_(browser|computer|work|conversation|automation)(?:__|[._])([a-z_]+)$/u.exec(withoutMcpPrefix);
+  const withoutMcpPrefix = trimmed.replace(/^mcp__[A-Za-z0-9_-]+__/u, '').replace(/^mcp_[A-Za-z0-9-]+_(?=(?:functions\.)?astra_)/u, '');
+  const match = /^(?:functions\.)?(astra)_(browser|computer|work|conversation|automation)(?:__|[._])([a-z_]+)$/u.exec(withoutMcpPrefix);
   if (!match) return null;
   const namespace = `${match[1]}_${match[2]}`;
   if (!isAstraNativeToolNamespace(namespace)) return null;
@@ -242,24 +242,24 @@ function asSchemaRecord(value: unknown): Record<string, unknown> {
 }
 
 function isSequentialTool(namespace: AstraNativeToolNamespace, tool: string): boolean {
-  if (namespace === 'zeus_automation') return !['settings', 'list'].includes(tool);
-  if (namespace === 'zeus_conversation') return tool === 'automation_create' || tool === 'automation_update';
-  if (namespace === 'zeus_work') return tool !== 'inspect';
+  if (namespace === 'astra_automation') return !['settings', 'list'].includes(tool);
+  if (namespace === 'astra_conversation') return tool === 'automation_create' || tool === 'automation_update';
+  if (namespace === 'astra_work') return tool !== 'inspect';
   if (namespace === 'astra_computer') return !['list_apps', 'list_windows'].includes(tool);
   return !['list_tabs', 'snapshot', 'element', 'wait', 'screenshot', 'downloads', 'catalog'].includes(tool);
 }
 
 function piToolLabel(namespace: AstraNativeToolNamespace, tool: string): string {
   const prefix =
-    namespace === 'zeus_automation'
+    namespace === 'astra_automation'
       ? '操作智能体'
-      : namespace === 'zeus_conversation'
+      : namespace === 'astra_conversation'
         ? tool.startsWith('automation_')
           ? '自动化规则'
           : '会话来源'
-        : namespace === 'zeus_work'
+        : namespace === 'astra_work'
           ? '任务工作'
-          : namespace === 'zeus_browser'
+          : namespace === 'astra_browser'
             ? '浏览器'
             : '电脑';
   return `${prefix} · ${tool}`;

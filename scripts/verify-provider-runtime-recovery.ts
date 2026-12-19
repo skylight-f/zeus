@@ -126,7 +126,7 @@ try {
 
 function envelope(commandId: string, idempotencyKey: string, expectedGenerationId: string | null) {
   return {
-    schemaGeneration: 'zeus-command-envelope-v1' as const,
+    schemaGeneration: 'astra-command-envelope-v1' as const,
     commandId,
     commandType: 'provider.runtime.pi.recover',
     actor: { kind: 'local_api' as const, id: 'runtime-recovery-verifier' },

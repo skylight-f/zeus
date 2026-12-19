@@ -12,7 +12,7 @@ export function astraWorkDynamicTools(): CodexDynamicToolSpec[] {
   return [
     {
       type: 'namespace',
-      name: 'zeus_work',
+      name: 'astra_work',
       description: '查询与安排当前任务的工作，记录部署凭证、经验提案和数字团队计划或结果。',
       tools: [
         {

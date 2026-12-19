@@ -178,7 +178,7 @@ try {
     dataLayout: createAstraDataLayout(validationRoot),
     apiToken,
     projectRoot: validationRoot,
-    keychainService: 'dev.hypha.zeus.test.read-only-validation-probe',
+    keychainService: 'dev.hypha.astra.test.read-only-validation-probe',
     browserAutomation,
     codexAppServerManager: createPoisonCodexManager(forbiddenProviderCalls),
     codexNativeEnabled: false,

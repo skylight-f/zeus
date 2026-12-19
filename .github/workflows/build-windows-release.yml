@@ -154,5 +154,5 @@ jobs:
           if-no-files-found: error
           path: |
             dist/Astra-*-win32-${{ matrix.arch }}.exe
-            dist/zeus-release-manifest-win32-${{ matrix.arch }}.json
+            dist/astra-release-manifest-win32-${{ matrix.arch }}.json
             dist/symbols/

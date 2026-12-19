@@ -390,7 +390,7 @@ function parseProcessKind(value: string): ProcessKind {
 function markV2Response(reply: FastifyReply): void {
   reply.header('cache-control', 'no-store');
   reply.header('x-content-type-options', 'nosniff');
-  reply.header('x-zeus-conversation-snapshot-generation', conversationSnapshotV2StructureGeneration);
+  reply.header('x-astra-conversation-snapshot-generation', conversationSnapshotV2StructureGeneration);
 }
 
 function conversationNotFound(reply: FastifyReply): FastifyReply {

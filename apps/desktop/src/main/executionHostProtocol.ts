@@ -978,8 +978,8 @@ function isReadOnlyValidationDescriptor(value: unknown): value is ReadOnlyValida
     isNonEmptyString(value.manifestPath) &&
     isSha256(value.manifestHash) &&
     isNonEmptyString(value.validationRoot) &&
-    value.allowedApplication.bundleId === 'dev.hypha.zeus.test' &&
-    value.allowedApplication.executableName === 'Zeus Test' &&
+    value.allowedApplication.bundleId === 'dev.hypha.astra.test' &&
+    value.allowedApplication.executableName === 'Astra Test' &&
     isNonEmptyString(value.source.path) &&
     isNonEmptyString(value.source.inferredDataRoot) &&
     isNonEmptyString(value.source.device) &&

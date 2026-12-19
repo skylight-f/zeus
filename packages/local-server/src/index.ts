@@ -1355,7 +1355,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
               contextWindowTokens,
               reservedOutputTokens,
               contextWindowSource: 'copilot_sdk_model_catalog',
-              reservedOutputSource: officialOutputLimit ? 'copilot_sdk_model_catalog' : 'zeus_fallback_5_percent_max_8192',
+              reservedOutputSource: officialOutputLimit ? 'copilot_sdk_model_catalog' : 'astra_fallback_5_percent_max_8192',
               checkedAt: copilotRuntimeManager.readAccount()?.checkedAt ?? null,
             };
           })()
@@ -1438,10 +1438,10 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
         'provider.fixed_input_tokens': fixedInputTokens,
         'provider.estimate_safety_margin_tokens': estimateSafetyMarginTokens,
         'provider.current_input_count': currentInputTokens,
-        'provider.current_input_counter': 'zeus-utf8-quarter-estimate-v1',
+        'provider.current_input_counter': 'astra-utf8-quarter-estimate-v1',
       },
       auditIdentity: {
-        actorType: 'zeus_dispatch',
+        actorType: 'astra_dispatch',
         actorRef: input.provider,
         conversationId: input.conversationId,
         submissionId: input.submissionId,
@@ -1664,7 +1664,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
       workTools: nativeWorkTools,
       auditNativeTool: async (event) => {
         auditLogs.append({
-          actorType: 'zeus_native_tool',
+          actorType: 'astra_native_tool',
           actorRef: event.threadId,
           action: `native_tool.${event.phase}`,
           resourceType: 'conversation',
@@ -1736,7 +1736,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     allowedRoots: () =>
       projects.list().flatMap((project) => {
         const localPath = resolve(project.localPath);
-        return [localPath, join(dirname(localPath), '.astra-worktrees'), join(dirname(localPath), '.zeus-worktrees')];
+        return [localPath, join(dirname(localPath), '.astra-worktrees')];
       }),
     spawn: optionalNodePty.spawn,
     onSessionChange: persistRuntimeSession,
@@ -2360,7 +2360,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
       plugins: astraConversationPluginRuntime,
       auditNativeTool: async (event) => {
         auditLogs.append({
-          actorType: 'zeus_native_tool',
+          actorType: 'astra_native_tool',
           actorRef: event.threadId,
           action: `native_tool.${event.phase}`,
           resourceType: 'conversation',

@@ -116,8 +116,8 @@ export interface AstraBrowserApprovalRequest {
 }
 
 export type AstraBrowserScreenshotMode = 'always' | 'necessary';
-export type AstraWebLinkOpenTarget = 'zeus_browser' | 'system_default';
-export type AstraFileOpenTarget = 'zeus_source' | 'system_default' | 'editor:vscode' | 'editor:vscode-insiders' | 'editor:cursor' | 'editor:windsurf';
+export type AstraWebLinkOpenTarget = 'astra_browser' | 'system_default';
+export type AstraFileOpenTarget = 'astra_source' | 'system_default' | 'editor:vscode' | 'editor:vscode-insiders' | 'editor:cursor' | 'editor:windsurf';
 
 /** 固定模型与速度一起保存，切换模型时不会沿用上一模型的档位。 */
 export interface AutomationModelSelection {

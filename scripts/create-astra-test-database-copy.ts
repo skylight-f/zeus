@@ -121,7 +121,7 @@ async function executeCopy(): Promise<void> {
       },
     });
     const backupCompletedAt = new Date().toISOString();
-    const backupTarget = inspectCandidateDatabase(stagingPath, 'Zeus Test 在线快照候选数据库');
+    const backupTarget = inspectCandidateDatabase(stagingPath, 'Astra Test 在线快照候选数据库');
     if (
       backupTarget.pageSize !== sourcePageSize ||
       transferredPages !== backupTarget.pageCount ||
@@ -151,7 +151,7 @@ async function executeCopy(): Promise<void> {
     await requireMissingCompanionPath(`${stagingPath}-shm`, 'SHM');
     await requireMissingCompanionPath(`${stagingPath}-journal`, 'rollback journal');
     ensurePrivatePathSync(stagingPath, 'file');
-    const target = inspectCandidateDatabase(stagingPath, 'Zeus Test 最终候选数据库');
+    const target = inspectCandidateDatabase(stagingPath, 'Astra Test 最终候选数据库');
 
     const sourceManifestEvidence = plannedSourceTreeSnapshot
       ? sourceEvidenceFromImmutableSnapshot(plannedSourceTreeSnapshot)
@@ -164,7 +164,7 @@ async function executeCopy(): Promise<void> {
       fail('ASTRA_TEST_DATABASE_COPY_SOURCE_DESTINATION_OVERLAP', 'Backup API 候选与正式源数据库拥有相同 device/inode，拒绝发布硬链接冒充的副本。');
     }
     const validationManifestPayload = {
-      format: 'zeus-read-only-validation-manifest',
+      format: 'astra-read-only-validation-manifest',
       formatVersion: arguments_.migrateOfflineCandidate ? migratedOnlineValidationManifestFormatVersion : arguments_.onlineBackupSnapshot ? onlineValidationManifestFormatVersion : strictValidationManifestFormatVersion,
       mode: 'read_only_validation',
       runId: isolatedValidationLayout?.runId ?? randomUUID(),
@@ -172,7 +172,7 @@ async function executeCopy(): Promise<void> {
       copyPlanHash: planHash,
       validationRoot,
       source: sourceManifestEvidence,
-      allowedApplication: { bundleId: 'dev.hypha.zeus.test', executableName: 'Zeus Test' },
+      allowedApplication: { bundleId: 'dev.hypha.astra.test', executableName: 'Astra Test' },
       ...(arguments_.onlineBackupSnapshot
         ? {
             backup: {
@@ -364,7 +364,7 @@ async function migrateOfflineCandidate(
     offlineCandidateSourceAlreadySealed: true,
   });
   await database.close();
-  const after = inspectCandidateDatabase(path, '离线迁移后的 Zeus Test 候选数据库');
+  const after = inspectCandidateDatabase(path, '离线迁移后的 Astra Test 候选数据库');
   const previousIds = new Set(before.migrationIds);
   const appliedMigrationIds = after.migrationIds.filter((migrationId) => !previousIds.has(migrationId)).sort();
   return {
@@ -439,7 +439,7 @@ function parseArguments(values: string[]): ParsedArguments {
     fail('ASTRA_TEST_DATABASE_COPY_INVALID_ARGUMENT', '--migrate-offline-candidate 只允许用于在线 WAL 快照，且迁移只发生在来源连接关闭后的未发布候选库。');
   }
   if ((parsed.requireSourceTreeImmutable || parsed.onlineBackupSnapshot) && !parsed.validationBasePath) {
-    fail('ASTRA_TEST_DATABASE_COPY_INVALID_ARGUMENT', '隔离只读验证模式必须提供 --validation-base <Zeus Test 专用实例基座>。');
+    fail('ASTRA_TEST_DATABASE_COPY_INVALID_ARGUMENT', '隔离只读验证模式必须提供 --validation-base <Astra Test 专用实例基座>。');
   }
   if (!parsed.requireSourceTreeImmutable && !parsed.onlineBackupSnapshot && parsed.validationBasePath) {
     fail('ASTRA_TEST_DATABASE_COPY_INVALID_ARGUMENT', '--validation-base 只允许与隔离只读验证模式一起使用。');

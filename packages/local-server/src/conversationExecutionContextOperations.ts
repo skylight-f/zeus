@@ -40,7 +40,7 @@ export function resolveTaskReadOnlyWorkspacePath(project: AstraProjectRecord, ta
   if (workspace.environmentId && (!environment || environment.id !== workspace.environmentId || environment.projectId !== project.id || environment.taskId !== taskId || environment.state !== 'ready')) return null;
   /** 保留精确仓库路径，多仓库审查不能退回环境根目录或项目主目录。 */
   const cwd = resolve(workspace.worktreePath);
-  if (cwd === resolve(project.localPath) || !isPathInsideRoot(cwd, managedWorktreeContainer(project.localPath, cwd))) return null;
+  if (cwd === resolve(project.localPath) || !isPathInsideRoot(cwd, managedWorktreeContainer(project.localPath))) return null;
   return existsSync(cwd) && statSync(cwd).isDirectory() ? cwd : null;
 }
 // 拆分期间保留结构化工厂依赖，后续按领域端口继续收窄。
@@ -195,7 +195,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
       if (conversation.permissionMode === 'read-only' && !restoreWorkspace) return resolveTaskReadOnlyWorkspacePath(project, task.id, workspace, environment);
       /** 和实际恢复采用同一原路径或确定性重建路径。 */
       const executionRoot = resolve(environment?.rootPath || (!environment ? workspace.worktreePath : null) || buildTaskEnvironmentRootPath(project.localPath, project.slug, task.taskCode, environment?.id ?? workspace.id));
-      return executionRoot !== resolve(project.localPath) && isPathInsideRoot(executionRoot, managedWorktreeContainer(project.localPath, executionRoot)) ? executionRoot : null;
+      return executionRoot !== resolve(project.localPath) && isPathInsideRoot(executionRoot, managedWorktreeContainer(project.localPath)) ? executionRoot : null;
     }
     return isNativeApiRecord(persistedContext) && typeof persistedContext.projectLocalPath === 'string' && persistedContext.projectLocalPath.trim()
       ? persistedContext.projectLocalPath
@@ -373,10 +373,10 @@ export function createConversationExecutionContextOperations(dependencies: Conve
       const projectRoot = resolve(project.localPath);
       /** 与入队时冻结的路径一致，旧式单仓会话也优先沿用登记的工作区。 */
       const environmentRoot = resolveNativeConversationExecutionRoot(conversation, input.mode === 'restore');
-      if (!environmentRoot || environmentRoot === projectRoot || !isPathInsideRoot(environmentRoot, managedWorktreeContainer(projectRoot, environmentRoot))) {
+      if (!environmentRoot || environmentRoot === projectRoot || !isPathInsideRoot(environmentRoot, managedWorktreeContainer(projectRoot))) {
         throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', 'The recorded task workspace path is unsafe; Astra will not use the project root as a fallback.');
       }
-      const worktreeContainerRoot = managedWorktreeContainer(projectRoot, environmentRoot);
+      const worktreeContainerRoot = managedWorktreeContainer(projectRoot);
 
       const registeredRepositories = projectRepositories.listByProject(project.id);
       // 继续会话只恢复环境已有成员，新增仓库不自动扩大隔离与写入范围。
@@ -541,7 +541,7 @@ export function mirrorTaskEnvironmentContainer(project: AstraProjectRecord, envi
     }
     mkdirSync(targetPath, { recursive: true });
     for (const entry of readdirSync(sourcePath, { withFileTypes: true })) {
-      if (entry.name === '.git' || entry.name === '.astra-worktrees' || entry.name === '.zeus-worktrees') continue;
+      if (entry.name === '.git' || entry.name === '.astra-worktrees') continue;
       const childRelativePath = normalizedRelativePath === '.' ? entry.name : `${normalizedRelativePath}/${entry.name}`;
       visit(join(sourcePath, entry.name), join(targetPath, entry.name), childRelativePath);
     }

@@ -1567,7 +1567,7 @@ a {
   }
 }
 
-/* ZEUS-0351：Skill 是 Codex 原生目录的管理与选择面，不复制成 Astra 私有执行协议。 */
+/* ASTRA-0351：Skill 是 Codex 原生目录的管理与选择面，不复制成 Astra 私有执行协议。 */
 .macos-ai-app.astra-shell .project-first-sidebar .codex-source-list-quick-actions .project-quick-action.is-active {
   background: var(--astra-native-row-hover);
   border-color: var(--astra-product-line-soft);
@@ -2185,7 +2185,7 @@ a {
   }
 }
 
-/* ZEUS-0293：任务看板沿用 Astra 控件和颜色变量，只复刻可观察的看板行为。 */
+/* ASTRA-0293：任务看板沿用 Astra 控件和颜色变量，只复刻可观察的看板行为。 */
 .macos-ai-app .task-board-workbench {
   --task-board-column-width: 282px;
   display: flex;
@@ -19543,7 +19543,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .native-switch-input {
   box-shadow: none;
 }
 
-/* ZEUS-0275 空任务居中基准：表头可以横向溢出，空态始终以当前可见列表区为基准居中。 */
+/* ASTRA-0275 空任务居中基准：表头可以横向溢出，空态始终以当前可见列表区为基准居中。 */
 .macos-ai-app .workspace-view-project-tasks {
   grid-template-rows: minmax(0, 1fr);
 }
@@ -20766,7 +20766,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .native-switch-input {
   }
 }
 
-/* ZEUS-0398：任务看板采用 macOS 工具栏、开放分栏和偏好设置 sheet，不使用网页式面板堆叠。 */
+/* ASTRA-0398：任务看板采用 macOS 工具栏、开放分栏和偏好设置 sheet，不使用网页式面板堆叠。 */
 .macos-ai-app .task-table-workbench:has(> .task-board-workbench) > .task-table-primary-toolbar {
   min-block-size: 70px;
   padding: 8px 12px;

@@ -110,7 +110,7 @@ function isRenewableLeaseError(error: unknown): boolean {
 let fallbackRendererClientId: string | undefined;
 
 function stableRuntimeRendererClientId(): string {
-  const storageKey = 'zeus.runtime.renderer-client-id.v1';
+  const storageKey = 'astra.runtime.renderer-client-id.v1';
   try {
     const existing = globalThis.sessionStorage?.getItem(storageKey)?.trim();
     if (existing) return existing;

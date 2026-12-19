@@ -365,7 +365,7 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
     try {
       if (this.closed) return this.rejectNative(response, 503);
       if (request.method !== 'POST' || request.url !== '/native') return this.rejectNative(response, 404);
-      const surfaceHeader = request.headers['x-zeus-browser-surface'];
+      const surfaceHeader = request.headers['x-astra-browser-surface'];
       const surface = surfaceHeader === 'chrome' || surfaceHeader === 'edge' ? surfaceHeader : null;
       if (!surface || !this.surfaces[surface].enabled) return this.rejectNative(response, 403);
       if (!this.authorized(request.headers.authorization, this.surfaces[surface].token)) return this.rejectNative(response, 401);
@@ -530,7 +530,7 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
   }
 
   private nativeHostName(): string {
-    return this.options.testDistribution ? 'dev.hypha.zeus.test.browser_host' : 'dev.hypha.zeus.browser_host';
+    return this.options.testDistribution ? 'dev.hypha.astra.test.browser_host' : 'dev.hypha.astra.browser_host';
   }
 
   private isConnected(surface: ExternalSurface): boolean {

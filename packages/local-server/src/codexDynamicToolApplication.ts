@@ -143,7 +143,7 @@ async function resolveResponse(input: {
     if (!turn || !segment || (segment.state !== 'current' && segment.state !== 'provisional')) throw dynamicToolError('ASTRA_TOOL_RESULT_CONTEXT_UNAVAILABLE', '工具调用缺少当前轮次的结果归档身份，尚未执行。');
     /** 后续正文与图片共用同一份已核实的身份。 */
     const scope: ToolResultScope = { conversationId: input.conversation.id, turnId: turn.id, segmentId: segment.id };
-    if (input.options.plugins && input.namespace === 'zeus_plugin' && input.tool === 'catalog') {
+    if (input.options.plugins && input.namespace === 'astra_plugin' && input.tool === 'catalog') {
       const catalog = await input.options.plugins.getCatalog(input.conversation.id);
       const requestedName = typeof input.argumentsValue.name === 'string' ? input.argumentsValue.name.trim() : '';
       const query = typeof input.argumentsValue.query === 'string' ? input.argumentsValue.query.trim().toLocaleLowerCase() : '';
@@ -161,16 +161,16 @@ async function resolveResponse(input: {
       );
       return dynamicToolResponse(input.event, await projectContentItems(input, [{ type: 'inputText', text }], scope), true);
     }
-    if (input.options.plugins && ((input.namespace === 'zeus_plugin' && input.tool === 'invoke') || (input.namespace.startsWith('zeus_mcp_') && input.tool))) {
+    if (input.options.plugins && ((input.namespace === 'astra_plugin' && input.tool === 'invoke') || (input.namespace.startsWith('astra_mcp_') && input.tool))) {
       const pluginContext = input.options.pluginContext(input.conversation.id);
       if (!pluginContext) throw dynamicToolError('ASTRA_PLUGIN_CONVERSATION_CONTEXT_MISSING', 'The Plugin Host is not bound to this conversation context.');
       const catalog = await input.options.plugins.getCatalog(input.conversation.id);
       const currentTool =
-        input.namespace === 'zeus_plugin'
+        input.namespace === 'astra_plugin'
           ? catalog.tools.find((candidate) => candidate.name === requiredString(input.argumentsValue.name, 'Plugin tool name'))
           : catalog.tools.find((candidate) => candidate.namespace === input.namespace && candidate.toolName === input.tool);
       if (!currentTool) throw dynamicToolError('ASTRA_PLUGIN_MCP_TOOL_NOT_FOUND', 'The requested MCP tool is not available in the current Plugin state.');
-      const invocationArgs = input.namespace === 'zeus_plugin' ? (isRecord(input.argumentsValue.arguments) ? input.argumentsValue.arguments : {}) : input.argumentsValue;
+      const invocationArgs = input.namespace === 'astra_plugin' ? (isRecord(input.argumentsValue.arguments) ? input.argumentsValue.arguments : {}) : input.argumentsValue;
       if (pluginContext.permissionMode === 'read-only' && !currentTool.readOnly) throw dynamicToolError('ASTRA_NATIVE_TOOL_READ_ONLY', '只读模式仅允许明确声明只读的 MCP 工具。');
       const pre = await input.options.plugins.emitHook({
         event: 'PreToolUse',
@@ -244,15 +244,15 @@ async function resolveResponse(input: {
       return dynamicToolResponse(input.event, contentItems, !result.isError);
     }
     if (!input.options.toolBroker) throw dynamicToolError('ASTRA_NATIVE_AUTOMATION_UNAVAILABLE', 'The Astra native automation host is unavailable.');
-    if (!input.tool || (input.namespace !== 'zeus_browser' && input.namespace !== 'astra_computer' && input.namespace !== 'zeus_work' && input.namespace !== 'zeus_conversation' && input.namespace !== 'zeus_automation')) {
+    if (!input.tool || (input.namespace !== 'astra_browser' && input.namespace !== 'astra_computer' && input.namespace !== 'astra_work' && input.namespace !== 'astra_conversation' && input.namespace !== 'astra_automation')) {
       throw dynamicToolError('ASTRA_NATIVE_TOOL_UNSUPPORTED', 'The requested dynamic tool is not owned by a Astra native automation namespace.');
     }
     const permissionContext = input.options.pluginContext(input.conversation.id);
     if (!permissionContext) throw dynamicToolError('ASTRA_TOOL_PERMISSION_CONTEXT_MISSING', '无法核实本轮工具权限。');
-    if (input.namespace !== 'zeus_work' && permissionContext.permissionMode === 'read-only' && isAstraNativeToolMutation(input.namespace, input.tool, input.argumentsValue)) {
+    if (input.namespace !== 'astra_work' && permissionContext.permissionMode === 'read-only' && isAstraNativeToolMutation(input.namespace, input.tool, input.argumentsValue)) {
       throw dynamicToolError('ASTRA_NATIVE_TOOL_READ_ONLY', '当前轮次为只读模式，已拒绝该工具的写入操作。');
     }
-    if (input.namespace === 'zeus_conversation' && ['automation_create', 'automation_update'].includes(input.tool)) {
+    if (input.namespace === 'astra_conversation' && ['automation_create', 'automation_update'].includes(input.tool)) {
       const allowed = await input.options.requestPluginApproval({
         conversationId: input.conversation.id,
         threadId: input.threadId,
@@ -267,7 +267,7 @@ async function resolveResponse(input: {
       if (!allowed) throw dynamicToolError('ASTRA_AUTOMATION_CHANGE_DECLINED', '未确认本次自动化变更。');
     }
     // 代码写入权限不包含另建员工工作的授权，独立指派须由当前用户确认具体范围。
-    if (input.namespace === 'zeus_work' && input.tool === 'assign') {
+    if (input.namespace === 'astra_work' && input.tool === 'assign') {
       const allowed = await input.options.requestPluginApproval({
         conversationId: input.conversation.id,
         threadId: input.threadId,

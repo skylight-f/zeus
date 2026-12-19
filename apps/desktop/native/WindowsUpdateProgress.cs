@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Windows.Forms;
 
-namespace Zeus.Platform;
+namespace Astra.Platform;
 
 /// <summary>承载既有更新协议的 Windows 原生窗口；不下载、不安装，也不决定重试策略。</summary>
 internal sealed class WindowsUpdateProgress : Form
@@ -593,7 +593,7 @@ internal sealed class WindowsUpdateProgress : Form
     /// <summary>动作名保持与 AppKit 辅助程序相同，按钮文字不参与业务分派。</summary>
     private string Localized(string action) => action switch
     {
-        "fault_report" => english ? "Report Fault" : "故障上报",
+        "fault_report" => english ? "Save Report" : "保存报告",
         "fault_restart" => english ? "Restart Now" : "仅重启",
         "fault_retry_capture" => english ? "Retry Capture" : "重试保存现场",
         "download" => english ? "Download Update" : "下载更新",

@@ -22,7 +22,7 @@ import { resolveDesktopKeychainService } from '../apps/desktop/src/main/secretSe
 import { prepareAstraDataRoot } from '../apps/desktop/src/main/astraDataMigration.js';
 import { canonicalizeAstraDataRootPath } from '../apps/desktop/src/main/astraDataRootPath.js';
 
-const probeRoot = await realpath(await mkdtemp(join(tmpdir(), 'zeus-data-root-identity-')));
+const probeRoot = await realpath(await mkdtemp(join(tmpdir(), 'astra-data-root-identity-')));
 const observed: Record<string, unknown> = {};
 
 try {
@@ -79,7 +79,7 @@ try {
   assert.deepEqual(observed.bundleIdentitySemantics, {
     productionAndTestHaveSignedIdentity: true,
     developmentIsExplicitDistributionLabel: true,
-    developmentLabel: 'dev.hypha.zeus.development',
+    developmentLabel: 'dev.hypha.astra.development',
   });
 
   const emptyProductionRoot = join(probeRoot, 'empty-production-root');

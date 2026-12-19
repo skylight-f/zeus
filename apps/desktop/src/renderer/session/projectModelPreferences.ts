@@ -30,10 +30,10 @@ interface ProjectModelPreferenceRecord {
 }
 
 /** 项目配置记忆的本地存储前缀。 */
-const projectModelPreferenceKey = 'zeus.project-model-preferences:';
+const projectModelPreferenceKey = 'astra.project-model-preferences:';
 
 /** 已有推送配置的存储键，供首次读取时保留原项目选择。 */
-const previousTaskPushPreferenceKey = 'zeus.task-model-push-preferences:v1:';
+const previousTaskPushPreferenceKey = 'astra.task-model-push-preferences:v1:';
 
 /** 获取可用的本地偏好存储。 */
 export function browserProjectModelPreferenceStorage(): Storage | undefined {

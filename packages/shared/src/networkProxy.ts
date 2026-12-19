@@ -15,7 +15,7 @@ export const defaultNetworkProxySettings: NetworkProxySettings = { mode: 'defaul
 export const networkProxyLoopbackBypass = 'localhost,127.0.0.1,::1,[::1]';
 
 /** 本机系统代理未连到目标时的标记，避免把转发器的 502 误报为目标可达。 */
-export const networkProxyFailureHeader = 'x-zeus-system-proxy-error';
+export const networkProxyFailureHeader = 'x-astra-system-proxy-error';
 
 /** 表单分别保留文本，允许用户先输入主机再输入端口。 */
 export interface NetworkProxyAddressFields {

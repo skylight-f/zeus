@@ -6,14 +6,12 @@
 
 本地优先的 AI 研发工作台 · macOS / Windows
 
-[官网](https://zeus-ai-workbench.imchenway.chatgpt.site/) · [下载](#下载与安装) · [升级](#升级-astra) · [产品导览](https://zeus-ai-workbench.imchenway.chatgpt.site/tour.html) · [问题反馈](https://github.com/skylight-f/Astra/issues)
+[下载](#下载与安装) · [升级](#升级-astra) · [问题反馈](https://github.com/skylight-f/Astra/issues)
 
 [![Latest release](https://img.shields.io/github/v/release/skylight-f/Astra?style=flat-square&color=7560D8&label=release)](https://github.com/skylight-f/Astra/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-7560D8?style=flat-square)](COPYING)
 
-<a href="https://zeus-ai-workbench.imchenway.chatgpt.site/">
-  <img src=".github/assets/astra-hero.png" width="420" alt="Astra 品牌插画：坐在云上使用电脑的宙斯">
-</a>
+<img src="apps/desktop/assets/icon.svg" width="160" alt="Astra logo">
 
 </div>
 
@@ -99,8 +97,6 @@ Astra 启动后恢复已启用的订阅。连接重试期间约每 45 秒补收�
 - **Skills 与插件**：从本地目录或 Git 仓库安装扩展，按工作类型配置默认技能，管理插件提供的 MCP 工具与应用连接。
 
 还可以按需连接 **Telegram 私聊机器人**，绑定项目与执行角色，并配置远程审批。
-
-想先了解操作方式，可以打开[产品导览](https://zeus-ai-workbench.imchenway.chatgpt.site/tour.html)。导览使用示例内容；实际项目操作在 Astra 桌面应用中完成。
 
 ## 下载与安装
 

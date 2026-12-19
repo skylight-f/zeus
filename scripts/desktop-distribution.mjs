@@ -14,8 +14,8 @@ if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(astraDistribution.cask)) throw new Error
 
 export function distributionPackageIdentity(variant = 'release') {
   // 测试包保留既有只读验收契约；正式显示名不改变测试宿主身份。
-  const name = variant === 'test' ? 'Zeus Test' : distributionAppName;
-  return { name, executable: name, bundleId: variant === 'test' ? 'dev.hypha.zeus.test' : 'dev.hypha.zeus' };
+  const name = variant === 'test' ? 'Astra Test' : distributionAppName;
+  return { name, executable: name, bundleId: variant === 'test' ? 'dev.hypha.astra.test' : 'dev.hypha.astra' };
 }
 
 /** 根包版本就是 Astra 版本，桌面包和运行时发行配置随候选同步更新。 */

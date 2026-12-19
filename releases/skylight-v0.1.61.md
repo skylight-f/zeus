@@ -6,7 +6,7 @@ Windows 用户可以直接从 Astra 发布页下载安装包。Astra 现在使�
 
 ## 如何升级
 
-在 [Astra 发布页](https://github.com/skylight-f/zeus/releases/tag/skylight-v0.1.61) 选择适合电脑的文件，退出正在运行的 Astra 后安装。
+在 [Astra 发布页](https://github.com/skylight-f/astra/releases/tag/skylight-v0.1.61) 选择适合电脑的文件，退出正在运行的 Astra 后安装。
 
 - Windows 电脑使用 Intel 或 AMD 处理器时，下载 `Astra-0.1.61-win32-x64.exe`。
 - Windows 电脑使用 ARM 处理器时，下载 `Astra-0.1.61-win32-arm64.exe`。

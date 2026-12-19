@@ -1144,7 +1144,7 @@ export function assertReadOnlyValidationDesktopOptions(options: StartDesktopLoca
   const expected = createAstraDataLayout(descriptor.validationRoot);
   const provided = options.dataLayout ?? createAstraDataLayout(options.userDataPath);
   const expectedKeychainService = resolveDesktopKeychainService({ profile: 'test', dataRootPath: expected.root });
-  const expectedGrantSecret = createHash('sha256').update(`zeus-read-only-validation-grant:${descriptor.runId}:${descriptor.manifestHash}`).digest('base64url');
+  const expectedGrantSecret = createHash('sha256').update(`astra-read-only-validation-grant:${descriptor.runId}:${descriptor.manifestHash}`).digest('base64url');
   const pathBindings: Array<[label: string, actual: string | undefined, canonical: string]> = [
     ['userDataPath', options.userDataPath, expected.root],
     ['dataLayout.root', provided.root, expected.root],

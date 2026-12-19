@@ -22,7 +22,7 @@ export function createDistributionContext(config: DistributionConfig) {
     appName: astraDistribution.appName ?? 'Astra',
     astraDistribution,
     astraReleaseBaseUrl,
-    astraReleaseManifestUrl: `${astraReleaseBaseUrl}/latest/download/zeus-release-manifest.json`,
+    astraReleaseManifestUrl: `${astraReleaseBaseUrl}/latest/download/astra-release-manifest.json`,
     astraHomebrewCask: `${astraDistribution.homebrewTap}/${astraDistribution.cask}`,
     isAstraReleaseUrl(value: string, downloadOnly = false): boolean {
       try {

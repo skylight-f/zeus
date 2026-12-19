@@ -14,7 +14,7 @@ export async function assembleWindowsRelease(directory, version, sourceCommit) {
   const candidates = await waitForReleaseOperations(
     windowsArchitectures.map(async (arch) => {
       /** 每份清单来自对应原生 Windows runner。 */
-      const candidate = JSON.parse(await readFile(join(directory, `zeus-release-manifest-win32-${arch}.json`), 'utf8'));
+      const candidate = JSON.parse(await readFile(join(directory, `astra-release-manifest-win32-${arch}.json`), 'utf8'));
       const [artifact] = validatePlatformManifest(candidate, 'win32', version, sourceCommit, arch);
       /** 两个原生构建都完成时才具备完整发行，取较晚的有效时间。 */
       const builtAt = typeof candidate.publishedAt === 'string' ? Date.parse(candidate.publishedAt) : NaN;
@@ -33,7 +33,7 @@ export async function assembleWindowsRelease(directory, version, sourceCommit) {
   if (candidates.some((candidate) => candidate.releaseNotes !== releaseNotes)) throw new Error('Windows 两个架构的构建清单更新内容不一致。');
   const artifacts = candidates.map((candidate) => candidate.artifact);
   const publishedAt = Math.max(...candidates.map((candidate) => candidate.builtAt));
-  await writeFile(join(directory, 'zeus-release-manifest-win32.json'), renderReleaseManifest({ version, sourceCommit, platform: 'win32', signed, artifacts, publishedAt: new Date(publishedAt).toISOString(), releaseNotes }));
+  await writeFile(join(directory, 'astra-release-manifest-win32.json'), renderReleaseManifest({ version, sourceCommit, platform: 'win32', signed, artifacts, publishedAt: new Date(publishedAt).toISOString(), releaseNotes }));
 }
 
 /** CI 发布作业只组装本地已下载制品，不创建标签或上传远端。 */

@@ -302,7 +302,7 @@ function migrateFlatRoot(input: { flat: AstraDataLayout; layered: AstraDataLayou
     moveIfPresent(flat.executionHost, layered.executionHost, moves);
     moveIfPresent(flat.browserExtensionRuntime, layered.browserExtensionRuntime, moves);
     moveIfPresent(flat.releaseUpdates, layered.releaseUpdates, moves);
-    for (const name of readdirSync(flat.root).filter((item) => /^(astra|zeus)\.db\..*\.bak$/u.test(item))) {
+    for (const name of readdirSync(flat.root).filter((item) => /^astra\.db\..*\.bak$/u.test(item))) {
       moveIfPresent(join(flat.root, name), join(layered.databaseBackups, name), moves);
     }
     for (const name of electronProfileEntries) moveIfPresent(join(flat.root, name), join(layered.electronUserData, name), moves);

@@ -231,7 +231,7 @@ export function createConversationApiClient(transport: LocalApiTransport): Conve
     // 会话恢复只读取组合结果，不再让两个独立请求碰运气对齐事件进度。
     loadNativeConversationReadableSnapshot: (projectId, conversationId, options) =>
       transport.request<NativeConversationReadableSnapshot>(`${conversationPath(projectId, conversationId)}/readable-snapshot`, {
-        headers: { 'x-zeus-snapshot-caller': 'renderer-session-v2' },
+        headers: { 'x-astra-snapshot-caller': 'renderer-session-v2' },
         signal: options?.signal,
       }),
     loadConversationSystemMessages: (projectId, conversationId, cursor) =>

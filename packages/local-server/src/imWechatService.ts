@@ -442,7 +442,7 @@ export class ImWechatService {
     const projectChanged = projectId !== connection.projectId;
     const modelChanged = input.modelRef !== undefined;
     const model = modelChanged || projectChanged ? await this.resolveModel(projectId, input.modelRef) : undefined;
-    const requestedPreset = input.agentPreset ?? (projectChanged ? ({ kind: 'zeus_default', digitalEmployeeId: null } satisfies ImAgentPresetRef) : undefined);
+    const requestedPreset = input.agentPreset ?? (projectChanged ? ({ kind: 'astra_default', digitalEmployeeId: null } satisfies ImAgentPresetRef) : undefined);
     const agentPreset = requestedPreset ? this.bindPreset(projectId, requestedPreset) : undefined;
     const updated = this.options.repository.updateConnectionConfig(connectionId, {
       ...input,
@@ -1829,7 +1829,7 @@ export class ImWechatService {
   }
 
   private bindPreset(projectId: string, ref: ImAgentPresetRef): ImAgentPresetRef {
-    if (ref.kind === 'zeus_default') return ref;
+    if (ref.kind === 'astra_default') return ref;
     let employee: DigitalEmployeeRecord;
     try {
       employee = this.options.digitalEmployees.ensureProjectEmployee(projectId, ref.digitalEmployeeId);
@@ -1859,7 +1859,7 @@ export class ImWechatService {
       skillId: null,
       pluginReferences: [],
     };
-    if (ref.kind === 'zeus_default') return preset;
+    if (ref.kind === 'astra_default') return preset;
     const employee = this.options.digitalEmployees.getById(ref.digitalEmployeeId);
     if (!employee || employee.projectId !== connection.projectId || !employee.enabled) {
       this.options.repository.markPresetUnavailable(connection.id, this.nowIso());

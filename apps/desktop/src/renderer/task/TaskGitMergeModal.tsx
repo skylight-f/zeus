@@ -80,7 +80,7 @@ export interface PendingConflictAiStart {
   deliveryInput?: GitDeliveryInput;
 }
 
-const pendingConflictAiStartPrefix = 'zeus.conflict-ai-start:';
+const pendingConflictAiStartPrefix = 'astra.conflict-ai-start:';
 
 export function persistPendingConflictAiStart(input: PendingConflictAiStart): () => void {
   if (typeof window === 'undefined') throw new Error('冲突处理准备状态需要本机持久存储。');
@@ -787,7 +787,7 @@ function TaskGitMergeModalContent(props: TaskGitMergeModalContentProps) {
       }
       if (recovery.unavailableReason || !recovery.conversationId) throw new Error(recovery.unavailableReason ?? (zh ? '原冲突处理会话不可用。' : 'The original conflict conversation is unavailable.'));
       /** 跨窗口和重开仍识别已发送或结果待核对的同一次处理指令。 */
-      const key = `zeus.conflict-ai-continue:${recovery.recoveryKey}`;
+      const key = `astra.conflict-ai-continue:${recovery.recoveryKey}`;
       /** 已发送和待核对状态都只允许导航，不再次写入消息。 */
       const previous = window.localStorage.getItem(key);
       if (!previous) {

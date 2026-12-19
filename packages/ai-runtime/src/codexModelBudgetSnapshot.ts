@@ -58,7 +58,7 @@ export function resolveCodexModelBudgetSnapshot(input: {
       maximumContextWindowTokens: positiveIntegerOrNull(model.raw.max_context_window ?? model.raw.maxContextWindow) ?? cache?.maximumWindows.get(model.model) ?? contextWindowTokens,
       reservedOutputTokens,
       contextWindowSource: reportedContextWindow ? appServerSource : cachedContextWindow ? cacheSource! : verified!.evidenceSource,
-      reservedOutputSource: reportedReservedOutput ? appServerSource : verified?.reservedOutputTokens ? verified.evidenceSource : 'zeus_conservative_window_eighth_max_32768',
+      reservedOutputSource: reportedReservedOutput ? appServerSource : verified?.reservedOutputTokens ? verified.evidenceSource : 'astra_conservative_window_eighth_max_32768',
       checkedAt: reportedContextWindow ? input.initializedAt : cachedContextWindow ? cache!.fetchedAt : verified!.checkedAt,
     });
   }

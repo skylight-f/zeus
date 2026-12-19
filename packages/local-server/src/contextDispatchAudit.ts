@@ -44,7 +44,7 @@ export function createContextDispatchAuditPort(options: CreateContextDispatchAud
 
     async recordProviderPreflight(record: ContextProviderPreflightAuditRecord): Promise<void> {
       options.append({
-        actorType: 'zeus_context_compiler',
+        actorType: 'astra_context_compiler',
         action: record.accepted ? 'context.provider_preflight_accepted' : 'context.provider_preflight_rejected',
         resourceType: 'compiled_context',
         resourceId: record.fingerprint,

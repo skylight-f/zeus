@@ -19,7 +19,7 @@ import type { PluginActivationState, AstraPluginService } from './astraPluginSer
 export const codexPluginDynamicTools: CodexDynamicToolSpec[] = [
   {
     type: 'namespace',
-    name: 'zeus_plugin',
+    name: 'astra_plugin',
     description: '按当前安装、启用和权限状态发现并调用 Astra Plugin MCP 工具。',
     tools: [
       {
@@ -43,14 +43,14 @@ export const codexPluginDynamicTools: CodexDynamicToolSpec[] = [
 /** Pi 使用独立的当前态发现入口，避免创建会话时连接全部 MCP Server。 */
 const piPluginDynamicTools: PiDynamicToolSpec[] = [
   {
-    name: 'zeus_plugin_catalog',
+    name: 'astra_plugin_catalog',
     label: '发现 Plugin 工具',
     description: '搜索当前可用的 Plugin MCP 工具。精确 name 会返回完整参数结构，普通查询最多返回 20 项。',
     inputSchema: { type: 'object', properties: { name: { type: 'string' }, query: { type: 'string' } }, additionalProperties: false },
     executionMode: 'parallel',
   },
   {
-    name: 'zeus_plugin_invoke',
+    name: 'astra_plugin_invoke',
     label: '调用 Plugin 工具',
     description: '按 astra_plugin_catalog 返回的精确名称调用当前仍可用的 Plugin MCP 工具。',
     inputSchema: { type: 'object', properties: { name: { type: 'string' }, arguments: { type: 'object', additionalProperties: true } }, required: ['name', 'arguments'], additionalProperties: false },

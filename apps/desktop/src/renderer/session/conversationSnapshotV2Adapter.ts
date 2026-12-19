@@ -19,7 +19,7 @@ import type {
 } from './sessionTypes.js';
 import { reconcileTranscriptItems } from './transcriptReconciliation.js';
 
-const syncStreamProtocolGeneration = 'zeus-conversation-sync-v2' as const;
+const syncStreamProtocolGeneration = 'astra-conversation-sync-v2' as const;
 
 /** 后台和前台使用同一可读快照，再附上各自的交互状态。 */
 export interface ConversationSnapshotV2BootstrapInput extends NativeConversationReadableSnapshot {

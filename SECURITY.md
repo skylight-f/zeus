@@ -6,7 +6,7 @@ Astra 的安全修复面向当前发行分支和最新正式版本。独立发�
 
 ## Reporting a Vulnerability
 
-请在受影响发行版的仓库通过 GitHub Security Advisories 私下报告，并说明受影响版本、操作系统、CPU 架构和最小复现步骤。[Astra 独立发行](https://github.com/skylight-f/Astra/security) · [上游发行](https://github.com/imchenway/zeus/security)
+请在 [Astra 仓库](https://github.com/skylight-f/Astra/security) 通过 GitHub Security Advisories 私下报告，并说明受影响版本、操作系统、CPU 架构和最小复现步骤。
 
 请勿在公开 Issue 中粘贴凭据、证书材料、私有仓库内容或完整终端日志。
 

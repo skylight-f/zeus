@@ -2,11 +2,11 @@
 
 ## 本次更新
 
-本版本汇总发行分支中通过检查的改动。[查看完整变更](https://github.com/skylight-f/zeus/compare/skylight-v0.1.62...2037aa743c7816a6dc25fcc91823b5d4684eeb01)。
+本版本汇总发行分支中通过检查的改动。[查看完整变更](https://github.com/skylight-f/astra/compare/skylight-v0.1.62...2037aa743c7816a6dc25fcc91823b5d4684eeb01)。
 
 ## 如何升级
 
-从 [Astra 发布页](https://github.com/skylight-f/zeus/releases/tag/skylight-v0.1.63) 下载对应系统和架构的安装包，退出 Astra 后安装。
+从 [Astra 发布页](https://github.com/skylight-f/astra/releases/tag/skylight-v0.1.63) 下载对应系统和架构的安装包，退出 Astra 后安装。
 
 - macOS Apple Silicon 使用 `Astra-0.1.63-arm64.dmg`。
 - Windows x64 使用 `Astra-0.1.63-win32-x64.exe`。

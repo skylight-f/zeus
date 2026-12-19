@@ -737,7 +737,7 @@ const explanations: ReadonlyArray<readonly [codes: readonly string[], explanatio
     ],
   ],
   [
-    ['Homebrew Cask 与 Astra 发布清单不一致，为避免安装错误版本已停止升级。', 'Astra 只允许使用 imchenway/tap 中的正式 Cask 升级。'],
+    ['Homebrew Cask 与 Astra 发布清单不一致，为避免安装错误版本已停止升级。', 'Astra 只允许使用 skylight-f/tap 中的正式 Cask 升级。'],
     [
       'Homebrew 的更新信息与 Astra 官方发布不一致，安装已停止。请检查安装来源并等待发布信息更新。',
       'Homebrew’s update information does not match the official Astra release. Installation stopped. Check the installation source and wait for the release information to update.',
@@ -1169,7 +1169,7 @@ function isLikelyErrorCode(value: string): boolean {
 
 /** 只拆除 Astra 跨进程调用的固定前缀，不根据任意错误正文猜测原因。 */
 function unwrapAstraErrorMessage(message: string): string {
-  return message.replace(/^Error invoking remote method '(?:astra|zeus):[^'\r\n]+': (?:[A-Za-z_$][\w$]*Error: |Error: )?/u, '');
+  return message.replace(/^Error invoking remote method 'astra:[^'\r\n]+': (?:[A-Za-z_$][\w$]*Error: |Error: )?/u, '');
 }
 
 /** 只返回允许跨界面传递的诊断字段；限制深度避免循环对象和无界错误链。 */
@@ -1196,7 +1196,7 @@ export function userFacingErrorCause(error: unknown, depth = 0): UserFacingError
   // Electron 会在 message 外包裹固定 IPC 前缀，仅拆解 Astra 自身通道的这一格式。
   const codeMessage = unwrapAstraErrorMessage(message);
   const rawCode = typeof value.code === 'string' ? value.code : errorField && isLikelyErrorCode(errorField) ? errorField : /^([A-Z][A-Z0-9_]+)(?::|$)/u.exec(codeMessage)?.[1];
-  const code = rawCode?.replace(/^ZEUS_/u, 'ASTRA_');
+  const code = rawCode;
   // 仅保留诊断对象的有界标量字段，避免跨界面携带凭据对象或大块业务数据。
   const detailFields =
     value.details && typeof value.details === 'object' && !Array.isArray(value.details)

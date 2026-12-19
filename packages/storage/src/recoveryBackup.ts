@@ -6,8 +6,8 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID, 
 import { backup, DatabaseSync } from 'node:sqlite';
 
 const recoveryBackupFormatVersion = 1;
-const recoveryBackupPackageMagic = Buffer.from('ZEUSBK01', 'ascii');
-const recoveryBackupPayloadMagic = Buffer.from('ZEUSPL01', 'ascii');
+const recoveryBackupPackageMagic = Buffer.from('ASTRABK01', 'ascii');
+const recoveryBackupPayloadMagic = Buffer.from('ASTRAPL01', 'ascii');
 const recoveryBackupAuthenticationTagBytes = 16;
 const recoveryBackupKeyBytes = 32;
 const recoveryBackupSaltBytes = 32;
@@ -140,7 +140,7 @@ export interface RecoveryBackupProviderManifestEntry {
 }
 
 export interface RecoveryBackupDatabaseManifest {
-  path: 'database/zeus.db';
+  path: 'database/astra.db';
   size: number;
   sha256: string;
   pageCount: number;
@@ -151,7 +151,7 @@ export interface RecoveryBackupDatabaseManifest {
 }
 
 export interface RecoveryBackupManifest {
-  format: 'zeus-recovery-manifest';
+  format: 'astra-recovery-manifest';
   formatVersion: 1;
   backupId: string;
   createdAt: string;
@@ -189,7 +189,7 @@ export interface CreateEncryptedRecoveryBackupResult {
 }
 
 export interface RecoveryBackupPackageHeader {
-  format: 'zeusbackup';
+  format: 'astrabackup';
   formatVersion: 1;
   backupId: string;
   createdAt: string;
@@ -353,7 +353,7 @@ export async function createEncryptedRecoveryBackup(input: CreateEncryptedRecove
     const preparedFiles = [databaseFile, ...preparedSources.files].sort((left, right) => compareCodeUnits(left.path, right.path));
     assertUniqueArchivePaths(preparedFiles);
     const manifest: RecoveryBackupManifest = {
-      format: 'zeus-recovery-manifest',
+      format: 'astra-recovery-manifest',
       formatVersion: recoveryBackupFormatVersion,
       backupId,
       createdAt,
@@ -500,7 +500,7 @@ export async function restoreEncryptedRecoveryBackup(input: RestoreEncryptedReco
     }
 
     const marker = {
-      format: 'zeus-recovery-candidate',
+      format: 'astra-recovery-candidate',
       formatVersion: 1,
       backupId: manifest.backupId,
       packageSha256: inspected.packageSha256,
@@ -685,7 +685,7 @@ async function writeEncryptedRecoveryPackage(
   const salt = randomBytes(recoveryBackupSaltBytes);
   const iv = randomBytes(recoveryBackupIvBytes);
   const header: RecoveryBackupPackageHeader = {
-    format: 'zeusbackup',
+    format: 'astrabackup',
     formatVersion: recoveryBackupFormatVersion,
     backupId: manifest.backupId,
     createdAt: manifest.createdAt,
@@ -969,7 +969,7 @@ class RecoveryPayloadExtractor {
 }
 
 async function openRecoveryBackupPackage(packagePath: string): Promise<OpenedRecoveryBackupPackage> {
-  if (!/\.(?:astra|zeus)backup$/u.test(packagePath)) throw recoveryError('ASTRA_RECOVERY_BACKUP_INVALID_ARGUMENT', 'inspection', '恢复包扩展名必须是 .astrabackup 或 .zeusbackup。');
+  if (!/\.astrabackup$/u.test(packagePath)) throw recoveryError('ASTRA_RECOVERY_BACKUP_INVALID_ARGUMENT', 'inspection', '恢复包扩展名必须是 .astrabackup。');
   const stats = await requireRegularFile(packagePath, 'packagePath');
   const handle = await openNoFollow(packagePath, fsConstants.O_RDONLY);
   try {
@@ -1017,7 +1017,7 @@ function readDatabaseManifest(db: DatabaseSync, digest: { size: number; sha256: 
   const hasConversationMetadata = Boolean(db.prepare(`SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'conversation_store_metadata'`).get());
   const schemaGeneration = hasConversationMetadata ? String(db.prepare(`SELECT schema_generation FROM conversation_store_metadata WHERE singleton = 1`).get()?.schema_generation ?? '') || null : null;
   return {
-    path: 'database/zeus.db',
+    path: 'database/astra.db',
     size: digest.size,
     sha256: digest.sha256,
     pageCount,
@@ -1031,7 +1031,7 @@ function readDatabaseManifest(db: DatabaseSync, digest: { size: number; sha256: 
 function assertRecoveryBackupHeader(value: unknown): asserts value is RecoveryBackupPackageHeader {
   if (!isRecord(value)) throw recoveryError('ASTRA_RECOVERY_BACKUP_FORMAT_INVALID', 'inspection', '恢复包头结构无效。');
   if (
-    value.format !== 'zeusbackup' ||
+    value.format !== 'astrabackup' ||
     value.formatVersion !== recoveryBackupFormatVersion ||
     value.cipher !== 'aes-256-gcm' ||
     value.kdf !== 'scrypt' ||
@@ -1060,7 +1060,7 @@ function assertRecoveryBackupHeader(value: unknown): asserts value is RecoveryBa
 function assertRecoveryBackupManifest(value: unknown): asserts value is RecoveryBackupManifest {
   if (!isRecord(value)) throw recoveryError('ASTRA_RECOVERY_BACKUP_FORMAT_INVALID', 'manifest', '恢复包清单结构无效。');
   if (
-    value.format !== 'zeus-recovery-manifest' ||
+    value.format !== 'astra-recovery-manifest' ||
     value.formatVersion !== recoveryBackupFormatVersion ||
     typeof value.backupId !== 'string' ||
     typeof value.createdAt !== 'string' ||
@@ -1114,7 +1114,7 @@ function assertRecoveryBackupManifest(value: unknown): asserts value is Recovery
 
   const database = value.database;
   if (
-    database.path !== 'database/zeus.db' ||
+    database.path !== 'database/astra.db' ||
     !Number.isSafeInteger(database.size) ||
     Number(database.size) <= 0 ||
     typeof database.sha256 !== 'string' ||
@@ -1130,7 +1130,7 @@ function assertRecoveryBackupManifest(value: unknown): asserts value is Recovery
   }
   normalizeSha256(database.sha256, 'manifest.database.sha256');
   normalizeSha256(database.schemaSha256, 'manifest.database.schemaSha256');
-  const databaseFile = files.find((raw) => isRecord(raw) && raw.path === 'database/zeus.db');
+  const databaseFile = files.find((raw) => isRecord(raw) && raw.path === 'database/astra.db');
   if (!isRecord(databaseFile) || databaseFile.kind !== 'database' || databaseFile.size !== database.size || databaseFile.sha256 !== database.sha256) {
     throw recoveryError('ASTRA_RECOVERY_BACKUP_FORMAT_INVALID', 'manifest', '数据库文件条目与数据库清单不一致。');
   }

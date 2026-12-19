@@ -2,9 +2,9 @@
 
 ## 本次更新
 
-- 接入 Astra 专用 Homebrew Cask，安装和升级目标统一为 `skylight-f/tap/astra`，避免沿用上游 Zeus 的安装命令。
+- 接入 Astra 专用 Homebrew Cask，安装和升级目标统一为 `skylight-f/tap/astra`，避免沿用上游 Astra 的安装命令。
 - 发布流程统一从发行配置读取 Cask 名称，生成 `astra.rb`，同步安装包、SHA-256、更新清单和升级命令；GitHub Release 就绪后同步 Homebrew Tap。
-- 修复更新清单解析中写死 `zeus` 的限制，使 Astra 能识别自身 Cask 信息。
+- 修复更新清单解析中写死 `astra` 的限制，使 Astra 能识别自身 Cask 信息。
 - 自动发布优先复用下一版本已编写的发布说明，保留具体更新内容；发布重试继续复用同一候选。
 
 ## 如何升级
@@ -21,15 +21,15 @@ brew install --cask skylight-f/tap/astra
 brew upgrade --cask skylight-f/tap/astra
 ```
 
-也可从 [Astra 发布页](https://github.com/skylight-f/zeus/releases/tag/skylight-v0.1.10) 下载 `Astra-0.1.10-arm64.dmg`，退出 Astra 后替换应用。
+也可从 [Astra 发布页](https://github.com/skylight-f/astra/releases/tag/skylight-v0.1.10) 下载 `Astra-0.1.10-arm64.dmg`，退出 Astra 后替换应用。
 
 从 DMG 安装切换到 Homebrew 时，先退出 Astra，备份数据并移走原 `Astra.app`，再执行安装命令；保留数据目录，不要使用清理工具或 `--zap` 卸载旧版。旧版应用若因 Homebrew 发行配置变更无法识别新更新清单，可通过发布页手动升级。
 
 ## 数据兼容与卸载
 
-本次改动不更改正式数据根 `~/.zeus`、bundle ID `dev.hypha.zeus` 或历史 `Zeus` 钥匙串服务，不增加清空数据的安装脚本。正常安装和升级继续使用原有数据；应用文件与用户数据分开保存。
+本次改动不更改正式数据根 `~/.astra`、bundle ID `dev.hypha.astra` 或历史 `Astra` 钥匙串服务，不增加清空数据的安装脚本。正常安装和升级继续使用原有数据；应用文件与用户数据分开保存。
 
-需要保留数据时，使用 `brew uninstall --cask skylight-f/tap/astra`。只有明确要清理 Cask 登记的历史配置、缓存和日志时才添加 `--zap`；这些目录可能与 Zeus 共用，清理也会影响仍依赖它们的 Zeus。当前 Cask 的 `--zap` 不包含 `~/.zeus`，不能将其视为完整删除全部用户数据的操作。
+需要保留数据时，使用 `brew uninstall --cask skylight-f/tap/astra`。只有明确要清理 Cask 登记的历史配置、缓存和日志时才添加 `--zap`；这些目录可能与 Astra 共用，清理也会影响仍依赖它们的 Astra。当前 Cask 的 `--zap` 不包含 `~/.astra`，不能将其视为完整删除全部用户数据的操作。
 
 ## 系统要求与已知限制
 

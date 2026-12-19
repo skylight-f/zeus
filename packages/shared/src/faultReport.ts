@@ -1,15 +1,13 @@
 import { redactUserFacingErrorDetails } from './userFacingError.js';
 import { normalizeCommandDeliveryDiagnostic, type CommandDeliveryDiagnostic } from './commandDeliveryDiagnostic.js';
 
-/** 单份诊断包最大 128 KiB；客户端和匿名接收入口使用同一上限。 */
+/** 单份诊断包最大 128 KiB；客户端与本机解析使用同一上限。 */
 export const faultReportMaxBytes = 128 * 1024;
 
-/** 单个现场附件原始大小上限为 16 MiB；压缩后的单次上传最多 2 MiB。 */
+/** 单个现场附件原始大小上限为 16 MiB；压缩后最多 2 MiB。 */
 export const faultEvidenceMaxBytes = 16 * 1024 * 1024;
-/** gzip 附件的上限限制匿名接收端的内存和流量。 */
+/** gzip 附件的上限限制采集阶段的内存和体积。 */
 export const faultEvidenceCompressedMaxBytes = 2 * 1024 * 1024;
-/** 上传现场前确认云端能保留清单和附件，避免旧接收端静默丢弃新增证据。 */
-export const faultReportServiceCapabilities = ['saved_scene', 'evidence_upload'] as const;
 
 /** 附件只使用采集器生成的文件名，不能携带本机路径。 */
 export interface FaultReportAttachment {
@@ -29,7 +27,7 @@ export interface FaultProcessSnapshot {
   ready?: boolean;
 }
 
-/** 独立监控保存故障时刻，避免把点击上报时的状态当成故障现场。 */
+/** 独立监控保存故障时刻，避免把保存报告时的状态当成故障现场。 */
 export interface FaultReportScene {
   reason: 'main_unresponsive' | 'main_exception' | 'renderer_unresponsive' | 'renderer_crashed' | 'core_unresponsive' | 'core_exited' | 'main_exited' | 'startup_timeout' | 'startup_failed' | 'unclean_exit' | 'manual_report';
   detectedAt: string;
@@ -75,7 +73,7 @@ export interface FaultReportDiagnostics {
   reproduction?: string;
 }
 
-/** 云端收到的脱敏诊断包；应用版本和系统信息由 Main 填写。 */
+/** 完整脱敏诊断包；应用版本和系统信息由 Main 填写。 */
 export interface FaultReportPacket extends FaultReportInput {
   appVersion: string;
   platform: string;
@@ -85,14 +83,13 @@ export interface FaultReportPacket extends FaultReportInput {
   diagnostics?: FaultReportDiagnostics;
 }
 
-/** 已落盘不等于 Issue 已创建，回执明确区分两种状态。 */
+/** 本机保存回执；报告不再上传外部服务。 */
 export interface FaultReportReceipt {
   reportId: string;
-  status: 'received' | 'submitted';
-  issueUrl?: string;
+  status: 'saved';
 }
 
-/** 本地文件与匿名云端入口共用附件身份校验，不接受路径或无限大小。 */
+/** 本地文件与保存回执共用附件身份校验，不接受路径或无限大小。 */
 export function isFaultReportAttachment(value: unknown): value is FaultReportAttachment {
   if (!value || typeof value !== 'object') return false;
   const item = value as Record<string, unknown>;
@@ -246,7 +243,7 @@ export function faultReportDetails(value: unknown, depth = 0): Record<string, st
   return result;
 }
 
-/** 客户端与 FC 对完整诊断包使用相同投影，不让新字段在云端静默丢失。 */
+/** 完整诊断包统一投影，避免未知或过大字段进入报告。 */
 export function normalizeFaultReportPacket(value: unknown): FaultReportPacket {
   const raw = value as Record<string, unknown>;
   const input = normalizeFaultReportInput(raw);

@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   update:
-    if: github.repository == 'skylight-f/Astra' && vars.ZEUS_AUTO_RELEASE != 'false'
+    if: github.repository == 'skylight-f/Astra' && vars.ASTRA_AUTO_RELEASE != 'false'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

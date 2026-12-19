@@ -673,7 +673,7 @@ async function mountDmg(dmgPath: string): Promise<string> {
 /** 安装前后复验同一 Astra 身份及签发团队；正式运行不依赖用户安装 Xcode 工具。 */
 export async function verifyReleaseApp(appPath: string, expectedVersion: string, testMode: boolean, currentAppPath: string): Promise<void> {
   await execFile('/usr/bin/codesign', ['--verify', '--deep', '--strict', '--verbose=2', appPath], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 });
-  const expectedBundleId = testMode ? 'dev.hypha.zeus.test' : 'dev.hypha.zeus';
+  const expectedBundleId = testMode ? 'dev.hypha.astra.test' : 'dev.hypha.astra';
   const fields = await Promise.all(
     ['CFBundleIdentifier', 'CFBundleShortVersionString', 'CFBundleVersion'].map(async (key) => {
       const { stdout } = await execFile('/usr/bin/plutil', ['-extract', key, 'raw', '-o', '-', join(appPath, 'Contents', 'Info.plist')], { timeout: 10_000, maxBuffer: 1024 * 1024 });

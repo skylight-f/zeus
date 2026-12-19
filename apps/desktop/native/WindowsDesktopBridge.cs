@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
-namespace Zeus.Platform;
+namespace Astra.Platform;
 
 /// <summary>普通用户权限下的浏览器通信、Git 授权、文件剪贴板和故障转储入口。</summary>
 internal static class WindowsDesktopBridge

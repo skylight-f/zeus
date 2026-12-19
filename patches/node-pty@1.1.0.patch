@@ -6,7 +6,7 @@ index 5f63978b07ab50aaf7523219a2170ec737a6b5db..b507b4ea1e65ac022622700de48a32c0
        "<!(node -p \"require('node-addon-api').targets\"):node_addon_api_except",
      ],
      'conditions': [
-+      # 与 Zeus 打包入口一致，显式使用当前 macOS SDK 的 C++ 标准库头文件。
++      # 与 Astra 打包入口一致，显式使用当前 macOS SDK 的 C++ 标准库头文件。
 +      ['OS=="mac"', {
 +        'include_dirs': ['<!(xcrun --sdk macosx --show-sdk-path)/usr/include/c++/v1'],
 +      }],

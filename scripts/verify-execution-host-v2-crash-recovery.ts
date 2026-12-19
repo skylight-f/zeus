@@ -25,7 +25,7 @@ import {
 import { readExecutionHostOwnerState } from '../apps/desktop/src/main/localServerRuntime.js';
 import { resolveDesktopKeychainService } from '../apps/desktop/src/main/secretServiceIdentity.js';
 
-const probeRoot = await realpath(await mkdtemp(join(tmpdir(), 'zeus-execution-host-v2-crash-recovery-')));
+const probeRoot = await realpath(await mkdtemp(join(tmpdir(), 'astra-execution-host-v2-crash-recovery-')));
 const observed: Record<string, unknown> = {};
 
 try {

@@ -566,7 +566,7 @@ export function registerInputSuggestionRoutes(options: {
     };
     reply.raw.once('close', disconnect);
     try {
-      return await generateInputSuggestion(input, controller.signal, request.headers['x-zeus-trace-id']);
+      return await generateInputSuggestion(input, controller.signal, request.headers['x-astra-trace-id']);
     } finally {
       reply.raw.off('close', disconnect);
     }

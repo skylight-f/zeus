@@ -304,7 +304,7 @@ export function migrateTaskWorkSchema(db: AstraDatabasePort): void {
   });
 }
 
-/** ZEUS-0425 只做前向加列；既有 v2 工作管理迁移账本保持不变。 */
+/** ASTRA-0425 只做前向加列；既有 v2 工作管理迁移账本保持不变。 */
 export function migrateTaskWorkWorkspaceBindingSchema(db: AstraDatabasePort): void {
   const checksumSource = ['task_work_runs:workspace_snapshot_json,environment_id', 'backfill-from-authoritative-conversation-environment'].join(';');
   const checksum = `sha256:${createHash('sha256').update(checksumSource).digest('hex')}`;

@@ -3,8 +3,8 @@ designated => (
   (
     info [CFBundlePackageType] = "APPL"
     and (
-      info [CFBundleIdentifier] = "dev.hypha.zeus"
-      or info [CFBundleIdentifier] = "dev.hypha.zeus.helper"*
+      info [CFBundleIdentifier] = "dev.hypha.astra"
+      or info [CFBundleIdentifier] = "dev.hypha.astra.helper"*
     )
   )
   or info [CFBundlePackageType] = "FMWK"

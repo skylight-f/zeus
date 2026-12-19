@@ -1163,7 +1163,7 @@ async function assertReadOnlyValidationDatabaseHeader(filePath: string, expected
     const { bytesRead } = await handle.read(header, 0, header.length, 0);
     if (bytesRead !== header.length || header.subarray(0, 16).toString('binary') !== 'SQLite format 3\0') throw new Error('只读验证目标不是完整 SQLite 数据库。');
     // WAL 模式的只读打开仍可能在父目录创建 -wal/-shm；正式副本必须先转换为 rollback journal header。
-    if (header[18] !== 1 || header[19] !== 1) throw new Error('只读验证数据库仍处于 WAL 文件格式；请使用 Zeus Test Backup API 工具生成 rollback-journal 验证副本。');
+    if (header[18] !== 1 || header[19] !== 1) throw new Error('只读验证数据库仍处于 WAL 文件格式；请使用 Astra Test Backup API 工具生成 rollback-journal 验证副本。');
     const after = toReadOnlyValidationDatabasePathIdentity(await handle.stat({ bigint: true }));
     assertReadOnlyValidationDatabaseIdentityStable(before, after, 'header 有界读取前后');
   } finally {

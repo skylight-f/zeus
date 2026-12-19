@@ -24,7 +24,7 @@ import { digitalTeamNodeTypes } from '@astra/shared';
 import { useEffect, type DragEvent as ReactDragEvent } from 'react';
 
 /** 数字团队跨组件拖放使用的受限数据类型。 */
-export const digitalTeamDragMime = 'application/x-zeus-digital-team-node';
+export const digitalTeamDragMime = 'application/x-astra-digital-team-node';
 
 /** 角色栏拖入画布时唯一允许传递的员工身份。 */
 export type DigitalTeamDragPayload = { kind: 'employee'; employeeId: string } | { kind: 'invoke' | 'await' | 'route' | 'join'; employeeId?: never };

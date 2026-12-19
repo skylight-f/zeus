@@ -577,7 +577,7 @@ async function verifyGitOperationHistory(root: string): Promise<Record<string, u
 function commandRequest(commandId: string, commandType: string, body: unknown): MainCommandRequest {
   return {
     envelope: {
-      schemaGeneration: 'zeus-command-envelope-v1',
+      schemaGeneration: 'astra-command-envelope-v1',
       commandId,
       commandType,
       actor: { kind: 'user', id: 'main-command-ledger-probe' },

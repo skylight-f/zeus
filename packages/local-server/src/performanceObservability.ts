@@ -80,7 +80,7 @@ export class LocalApiPerformanceCollector {
   }
 
   begin(request: FastifyRequest, reply: FastifyReply): string {
-    const supplied = firstHeaderValue(request.headers['x-zeus-trace-id']);
+    const supplied = firstHeaderValue(request.headers['x-astra-trace-id']);
     const normalizedSupplied = normalizePerformanceTraceIdentity(supplied);
     // 只继承固定格式的无正文身份；并发复用同一身份会改由 Core 生成，避免两个请求混入同一关联链。
     const traceId = normalizedSupplied && !this.activeTraceIds.has(normalizedSupplied) ? normalizedSupplied : randomUUID();
@@ -100,7 +100,7 @@ export class LocalApiPerformanceCollector {
         reply.raw.off('close', abandon);
       },
     });
-    reply.header('x-zeus-trace-id', traceId);
+    reply.header('x-astra-trace-id', traceId);
     return traceId;
   }
 
@@ -110,7 +110,7 @@ export class LocalApiPerformanceCollector {
     trace.responseBytes = payloadByteLength(payload, reply);
     const elapsed = performance.now() - trace.startedAt;
     reply.header('server-timing', `astra_core;dur=${elapsed.toFixed(2)}`);
-    reply.header('x-zeus-trace-id', trace.traceId);
+    reply.header('x-astra-trace-id', trace.traceId);
   }
 
   finish(request: FastifyRequest, reply: FastifyReply): void {

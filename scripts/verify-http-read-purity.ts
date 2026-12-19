@@ -115,7 +115,7 @@ try {
     dataLayout: createAstraDataLayout(dataRoot),
     apiToken,
     projectRoot: probeRoot,
-    keychainService: 'dev.hypha.zeus.test.http-read-purity',
+    keychainService: 'dev.hypha.astra.test.http-read-purity',
     codexAppServerManager: createPassiveCodexManager(providerCalls),
     codexNativeEnabled: false,
     executionHost: {

@@ -7,7 +7,7 @@ static NSStatusBarButton *FindStatusButton(NSView *view, NSString *tooltip);
 
 // NSPopover 管理系统玻璃、箭头和屏幕边缘避让；透明 Electron 子窗口只承载交互内容。
 // 不移动 Chromium 的 NSView，也不旋转玻璃视图，避免破坏宿主布局和输入事件。
-@interface ZeusMenuPopover : NSObject <NSPopoverDelegate>
+@interface AstraMenuPopover : NSObject <NSPopoverDelegate>
 @property(nonatomic, weak) NSWindow *host;
 @property(nonatomic, weak) NSStatusBarButton *button;
 @property(nonatomic, strong) NSPopover *popover;
@@ -17,7 +17,7 @@ static NSStatusBarButton *FindStatusButton(NSView *view, NSString *tooltip);
 - (void)close;
 @end
 
-@implementation ZeusMenuPopover
+@implementation AstraMenuPopover
 - (instancetype)initWithWindow:(NSWindow *)window {
     if ((self = [super init])) {
         self.host = window;
@@ -28,7 +28,7 @@ static NSStatusBarButton *FindStatusButton(NSView *view, NSString *tooltip);
         NSViewController *controller = [NSViewController new];
         controller.view = [[NSView alloc] initWithFrame:window.contentView.bounds];
         self.popover.contentViewController = controller;
-        __weak ZeusMenuPopover *weakSelf = self;
+        __weak AstraMenuPopover *weakSelf = self;
         self.closeObserver = [[NSNotificationCenter defaultCenter]
             addObserverForName:NSWindowWillCloseNotification object:window queue:nil
             usingBlock:^(NSNotification *note) { [weakSelf close]; }];
@@ -47,7 +47,7 @@ static NSStatusBarButton *FindStatusButton(NSView *view, NSString *tooltip);
     // 弹窗连接到状态按钮后，显式同步其背景窗口，避免重新继承菜单栏的浅色外观。
     content.appearance = host.appearance;
     background.appearance = host.appearance;
-    NSLog(@"Zeus menu bar appearance: requested=%@ effective=%@", host.appearance.name, background.effectiveAppearance.name);
+    NSLog(@"Astra menu bar appearance: requested=%@ effective=%@", host.appearance.name, background.effectiveAppearance.name);
     background.level = NSPopUpMenuWindowLevel;
     background.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
     NSRect frame = [background convertRectToScreen:[content convertRect:content.bounds toView:nil]];
@@ -103,9 +103,9 @@ static napi_value ShowPopover(napi_env env, napi_callback_info info) {
         return nullptr;
     }
     @try {
-        ZeusMenuPopover *controller = objc_getAssociatedObject(view, &popoverKey);
+        AstraMenuPopover *controller = objc_getAssociatedObject(view, &popoverKey);
         if (!controller) {
-            controller = [[ZeusMenuPopover alloc] initWithWindow:view.window];
+            controller = [[AstraMenuPopover alloc] initWithWindow:view.window];
             objc_setAssociatedObject(view, &popoverKey, controller, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         [controller showFromButton:button];
@@ -130,7 +130,7 @@ static napi_value SetPopoverAppearance(napi_env env, napi_callback_info info) {
     }
     NSAppearance *appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
     view.window.appearance = appearance;
-    ZeusMenuPopover *controller = objc_getAssociatedObject(view, &popoverKey);
+    AstraMenuPopover *controller = objc_getAssociatedObject(view, &popoverKey);
     controller.popover.appearance = appearance;
     controller.popover.contentViewController.view.appearance = appearance;
     controller.popover.contentViewController.view.window.appearance = appearance;
@@ -147,21 +147,21 @@ static napi_value HidePopover(napi_env env, napi_callback_info info) {
         napi_throw_type_error(env, nullptr, "菜单栏窗口参数无效");
         return nullptr;
     }
-    ZeusMenuPopover *controller = objc_getAssociatedObject(view, &popoverKey);
+    AstraMenuPopover *controller = objc_getAssociatedObject(view, &popoverKey);
     [controller close];
     napi_get_undefined(env, &result);
     return result;
 }
 
 // 菜单栏明暗独立于应用主题，与 AgentDesk 一样监听按钮的实际 appearance。
-@interface ZeusTrayAppearance : NSObject
+@interface AstraTrayAppearance : NSObject
 @property(nonatomic, weak) NSStatusBarButton *button;
 @property(nonatomic, strong) NSImage *light;
 @property(nonatomic, strong) NSImage *dark;
 @property(nonatomic, copy) NSString *lastAppearance;
 - (void)update;
 @end
-@implementation ZeusTrayAppearance
+@implementation AstraTrayAppearance
 - (void)update {
     NSStatusBarButton *button = self.button;
     if (!button) return;
@@ -227,9 +227,9 @@ static napi_value ApplyTray(napi_env env, napi_callback_info info) {
     }
     if (button) {
         static char key;
-        ZeusTrayAppearance *observer = objc_getAssociatedObject(button, &key);
+        AstraTrayAppearance *observer = objc_getAssociatedObject(button, &key);
         if (!observer) {
-            observer = [ZeusTrayAppearance new];
+            observer = [AstraTrayAppearance new];
             observer.button = button;
             [button addObserver:observer forKeyPath:@"effectiveAppearance" options:0 context:nil];
             objc_setAssociatedObject(button, &key, observer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

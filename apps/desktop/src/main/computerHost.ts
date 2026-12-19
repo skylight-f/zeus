@@ -547,7 +547,7 @@ export class ComputerHost implements BrowserAutomationPort {
       const structured = parseJson(result.structuredJson);
       return { ...result, structuredJson: JSON.stringify({ ...(isRecord(structured) ? structured : {}), pid: target.pid, bundle_id: target.bundleId, name: target.name, reused: true, launch_state: 'running' }) };
     }
-    if (hasUrls || !['dev.hypha.zeus', 'dev.hypha.zeus.test'].includes(target.bundleId ?? '')) {
+    if (hasUrls || !['dev.hypha.astra', 'dev.hypha.astra.test'].includes(target.bundleId ?? '')) {
       throw computerError('ASTRA_COMPUTER_BACKGROUND_LAUNCH_UNSUPPORTED', '未启动应用：该应用无法保证冷启动、新实例或打开文件时不抢工作屏和焦点。请使用已运行的精确窗口；不要用 shell、open 或前台方式绕过。');
     }
     /** 物理指针仅用于判断用户工作屏，绝不移动它。 */

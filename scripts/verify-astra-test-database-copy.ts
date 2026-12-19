@@ -154,14 +154,14 @@ try {
     assertProbe(observed.targetQuickCheck === 'ok' && observed.destinationMode === '0600', 'Test 副本必须通过 quick_check 且权限为 0600');
     assertProbe(
       (observed.publishedRootIdentity as { profile?: unknown; bundleId?: unknown; rootId?: unknown; mode?: unknown; nlink?: unknown }).profile === 'test' &&
-        (observed.publishedRootIdentity as { bundleId?: unknown }).bundleId === 'dev.hypha.zeus.test' &&
+        (observed.publishedRootIdentity as { bundleId?: unknown }).bundleId === 'dev.hypha.astra.test' &&
         typeof (observed.publishedRootIdentity as { rootId?: unknown }).rootId === 'string' &&
         (observed.publishedRootIdentity as { mode?: unknown }).mode === '0600' &&
         (observed.publishedRootIdentity as { nlink?: unknown }).nlink === 1,
       'Backup API 发布的 validationRoot 必须同时获得唯一、0600 的 Test 数据根身份。',
     );
     assertProbe(
-      (observed.validationManifest as { format?: unknown; mode?: unknown; root?: unknown; hashMatches?: unknown; inodeMatches?: unknown; deviceMatches?: unknown; fileMode?: unknown }).format === 'zeus-read-only-validation-manifest' &&
+      (observed.validationManifest as { format?: unknown; mode?: unknown; root?: unknown; hashMatches?: unknown; inodeMatches?: unknown; deviceMatches?: unknown; fileMode?: unknown }).format === 'astra-read-only-validation-manifest' &&
         (observed.validationManifest as { formatVersion?: unknown }).formatVersion === 2 &&
         (observed.validationManifest as { mode?: unknown }).mode === 'read_only_validation' &&
         (observed.validationManifest as { root?: unknown }).root === canonicalValidationRoot &&

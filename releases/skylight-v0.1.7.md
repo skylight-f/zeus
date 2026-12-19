@@ -9,7 +9,7 @@
 
 ## 如何升级
 
-从 [Astra 发布页](https://github.com/skylight-f/zeus/releases) 或对应 [GitHub Actions 构建](https://github.com/skylight-f/zeus/actions/workflows/release.yml) 下载 Astra-0.1.7-arm64.dmg，退出应用后安装。
+从 [Astra 发布页](https://github.com/skylight-f/astra/releases) 或对应 [GitHub Actions 构建](https://github.com/skylight-f/astra/actions/workflows/release.yml) 下载 Astra-0.1.7-arm64.dmg，退出应用后安装。
 
 ## 系统要求与已知限制
 

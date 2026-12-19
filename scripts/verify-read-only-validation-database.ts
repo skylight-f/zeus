@@ -34,7 +34,7 @@ try {
     manifestPath: `${databasePath}.read-only-validation.json`,
     manifestHash: '2'.repeat(64),
     validationRoot: probeRoot,
-    allowedApplication: { bundleId: 'dev.hypha.zeus.test', executableName: 'Zeus Test' },
+    allowedApplication: { bundleId: 'dev.hypha.astra.test', executableName: 'Astra Test' },
     source: {
       path: join(probeRoot, 'formal-source.db'),
       inferredDataRoot: probeRoot,

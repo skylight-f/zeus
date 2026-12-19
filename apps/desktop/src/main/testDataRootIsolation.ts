@@ -8,20 +8,20 @@ export interface TestDataRootIsolationInput {
 }
 
 /**
- * Zeus Test 没有只读 manifest 时仍是可写应用，因此必须先与正式/历史数据根隔离。
+ * Astra Test 没有只读 manifest 时仍是可写应用，因此必须先与正式/历史数据根隔离。
  * 对已存在的父路径做 realpath 规范化，防止符号链接绕过文本路径比较。
  */
 export function assertTestDataRootIsolation(input: TestDataRootIsolationInput): string {
-  if (!isAbsolute(input.requestedRoot)) throw isolationError('Zeus Test 数据根必须是绝对路径。');
+  if (!isAbsolute(input.requestedRoot)) throw isolationError('Astra Test 数据根必须是绝对路径。');
   const requested = canonicalizePotentialPath(input.requestedRoot);
   const canonicalHome = canonicalizePotentialPath(input.homeDirectory);
-  if (sameOrInside(canonicalHome, requested)) throw isolationError(`Zeus Test 数据根不能是用户主目录或其上级目录：${requested}`);
-  const protectedRoots = ['Astra', 'Zeus']
+  if (sameOrInside(canonicalHome, requested)) throw isolationError(`Astra Test 数据根不能是用户主目录或其上级目录：${requested}`);
+  const protectedRoots = ['Astra']
     .flatMap((name) => [join(input.homeDirectory, `.${name.toLowerCase()}`), join(input.appDataDirectory, `@${name.toLowerCase()}`, 'desktop'), join(input.appDataDirectory, name)])
     .map(canonicalizePotentialPath);
   const conflicting = protectedRoots.find((protectedRoot) => pathsOverlap(requested, protectedRoot));
   if (conflicting) {
-    throw isolationError(`Zeus Test 数据根与正式或历史数据路径重叠：${requested}`);
+    throw isolationError(`Astra Test 数据根与正式或历史数据路径重叠：${requested}`);
   }
   return requested;
 }

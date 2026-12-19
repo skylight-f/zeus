@@ -1,7 +1,7 @@
 import type { ProjectRecord } from './projectContracts.js';
 
 /** 本机项目顺序沿用现有界面偏好的 localStorage 存储范围。 */
-export const projectActivityOrderStorageKey = 'zeus.project-activity-order';
+export const projectActivityOrderStorageKey = 'astra.project-activity-order';
 
 /** 整点或项目首次活跃时更新的自动顺序，手动置顶由界面共享入口单独处理。 */
 export interface ProjectActivityOrder {

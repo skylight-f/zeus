@@ -88,11 +88,11 @@ const copyByLanguage = {
     details: '查看详情',
     hideDetails: '收起详情',
     close: '关闭',
-    report: '上报故障',
-    reporting: '上报中…',
-    reported: '已上报',
-    retryReport: '重试上报',
-    reportTooltip: '发送脱敏错误、环境和运行事件，不含对话正文、源码或截图',
+    report: '保存故障报告',
+    reporting: '保存中…',
+    reported: '已保存',
+    retryReport: '重试保存',
+    reportTooltip: '将脱敏错误、环境和运行事件保存到本机，不上传外部服务，不含对话正文、源码或截图',
     detailTitle: '错误日志',
     occurredAt: '时间',
     severity: '级别',
@@ -108,11 +108,11 @@ const copyByLanguage = {
     details: 'View Details',
     hideDetails: 'Hide Details',
     close: 'Close',
-    report: 'Report issue',
-    reporting: 'Reporting…',
-    reported: 'Reported',
-    retryReport: 'Retry report',
-    reportTooltip: 'Send redacted errors, environment and runtime events; excludes conversations, source and screenshots',
+    report: 'Save report',
+    reporting: 'Saving…',
+    reported: 'Saved',
+    retryReport: 'Retry save',
+    reportTooltip: 'Save redacted errors, environment and runtime events on this device; nothing is uploaded; excludes conversations, source and screenshots',
     detailTitle: 'Error log',
     occurredAt: 'Time',
     severity: 'Level',
@@ -365,14 +365,14 @@ function dismissNetworkNotice(): void {
   notifyListeners();
 }
 
-/** 上报失败留在当前窗口，避免错误出口再次弹出自身的故障。 */
+/** 保存失败留在当前窗口，避免错误出口再次弹出自身的故障。 */
 async function submitCurrentFault(entry: ApplicationErrorEntry): Promise<void> {
   if (entry.reporting || entry.receipt) return;
   entry.reporting = true;
   entry.reportError = undefined;
   notifyListeners();
   try {
-    if (!window.astra?.submitFaultReport) throw new Error('当前窗口无法上报，请使用桌面应用。');
+    if (!window.astra?.submitFaultReport) throw new Error('当前窗口无法保存故障报告，请使用桌面应用。');
     entry.receipt = await window.astra.submitFaultReport(entry.report);
   } catch (error) {
     entry.reportError = describeUserFacingError(error, entry.language).message;
@@ -386,12 +386,12 @@ export function ApplicationErrorDialogHost(props: { language: ApplicationErrorLa
   // 启动错误可能在弹窗宿主完成订阅之前入队，按版本读取可补上首次更新。
   useSyncExternalStore(subscribe, getNotificationRevision);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  /** 上报动作禁用前，将该按钮上的焦点移至关闭按钮。 */
+  /** 保存动作禁用前，将该按钮上的焦点移至关闭按钮。 */
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const current = queue[0];
   useEffect(() => setDetailsOpen(current?.showDetails ?? false), [current?.id, current?.showDetails]);
   const copy = copyByLanguage[current?.language ?? props.language];
-  /** 同一按钮依次表达上报、发送、回执和重试。 */
+  /** 同一按钮依次表达保存、写入、回执和重试。 */
   const reportLabel = current?.receipt ? copy.reported : current?.reporting ? copy.reporting : current?.reportError ? copy.retryReport : copy.report;
   /** 保留真实故障原有的模态布局与退出动画。 */
   const dialog = (

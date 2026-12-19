@@ -19,7 +19,7 @@ export function previewText(item: FilePreviewItem | undefined): string {
 /** 所有当前工作区 Diff 共用草稿、保存、版本冲突及持久化生命周期。 */
 export function useFilePreviewDraft(identity: string, items: FilePreviewItem[] | null, accept: (items: FilePreviewItem[]) => void) {
   /** 不保存令牌或任意目标路径，草稿按已有业务请求隔离。 */
-  const key = `zeus.file-preview.draft:${identity}`;
+  const key = `astra.file-preview.draft:${identity}`;
   /** 首次读取优先保留本窗口最新草稿。 */
   const [draft, setDraft] = useState<PreviewDraft | null>(() => {
     if (drafts.has(key)) return drafts.get(key)!;

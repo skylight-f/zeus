@@ -451,7 +451,7 @@ function requestUpgradeHandoffQuit(activate: () => void | Promise<void>, cancel?
 const storageRecoveryRestart = new StorageRecoveryRestartCoordinator();
 const execFile = promisify(execFileCallback);
 const savedDisplayAvailabilityTimeoutMs = 2_000;
-const testDistributionName = 'Zeus Test';
+const testDistributionName = 'Astra Test';
 const developmentDistributionName = `${distributionAppName} Dev`;
 /** 菜单栏和系统托盘共用浮窗尺寸，工作区过小时由窗口内的内容区滚动。 */
 const menuBarUsageWindowSize = { width: 360, height: 520 } as const;
@@ -599,7 +599,7 @@ function applyExplicitUserDataDirectory(): void {
   // Electron 源码宿主默认继承 Electron.app 的名称；启动准备阶段先覆盖，避免 Dock、菜单与正式 Astra 混淆。
   app.setName(desktopDisplayName());
 
-  const configured = process.env.ASTRA_USER_DATA_DIR?.trim() || process.env.ZEUS_USER_DATA_DIR?.trim();
+  const configured = process.env.ASTRA_USER_DATA_DIR?.trim();
   readOnlyValidationDescriptor = loadDesktopReadOnlyValidationDescriptor({
     manifestPath: process.env[readOnlyValidationManifestEnvironmentName],
     packaged: app.isPackaged,
@@ -624,7 +624,7 @@ function applyExplicitUserDataDirectory(): void {
   const profileName = activeDataRootProfile();
   /** Test 与验收 manifest 共用同一个绝对根解析器，home 只拼接一次。 */
   const target = profileName === 'test' ? resolveDesktopTestDataRoot(process.execPath) : join(homedir(), profileName === 'production' ? '.astra' : '.astra-development');
-  const legacyCandidates = profileName === 'production' ? knownProductionDataRoots().filter((root) => root !== target) : profileName === 'development' ? [join(homedir(), '.zeus-development')] : [];
+  const legacyCandidates = profileName === 'production' ? knownProductionDataRoots().filter((root) => root !== target) : profileName === 'development' ? [join(homedir(), '.astra-development')] : [];
   const targetInitialized = profileName === 'production' ? hasExistingDesktopData(target) : existsSync(target);
   const legacy = legacyCandidates.find(hasExistingDesktopData);
   if (!targetInitialized && legacy) {
@@ -704,7 +704,7 @@ function activeDataRootProfile(): AstraDataRootProfile {
 function knownProductionDataRoots(): string[] {
   if (activeDataRootProfile() !== 'production') return [];
   const appData = app.getPath('appData');
-  return [join(homedir(), '.astra'), join(homedir(), '.zeus'), join(appData, '@astra', 'desktop'), join(appData, 'Astra'), join(appData, '@zeus', 'desktop'), join(appData, 'Zeus')].map((path) => resolve(path));
+  return [join(homedir(), '.astra'), join(appData, '@astra', 'desktop'), join(appData, 'Astra')].map((path) => resolve(path));
 }
 
 function hasExistingDesktopData(root: string): boolean {
@@ -1331,7 +1331,7 @@ async function createWindow(): Promise<void> {
       ...restoredWindowState.bounds,
       // 窗口与 Dock 共用当前发行身份的图标来源。
       icon: applicationIconPath(),
-      // ZEUS-0240：询问与授权的输入、目标和操作必须保持同行，640px 是仍可完整操作的主窗口下限。
+      // ASTRA-0240：询问与授权的输入、目标和操作必须保持同行，640px 是仍可完整操作的主窗口下限。
       minWidth: 640,
       minHeight: 560,
       title: desktopDisplayName(),
@@ -1437,7 +1437,7 @@ async function createWindow(): Promise<void> {
 /** 启动早期即可使用日志和退出入口；设置就绪后仍复用同一菜单重新生成。 */
 function setupMenu(): void {
   if (readOnlyValidationDescriptor) {
-    Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'Zeus Test · 只读验证', submenu: [{ role: 'quit' }] }]));
+    Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'Astra Test · 只读验证', submenu: [{ role: 'quit' }] }]));
     broadcastWindowTitleBarMenuModel();
     return;
   }
@@ -3325,7 +3325,7 @@ function setupIpc(): void {
   ipcMain.handle('astra:export-fault-report', async (event, reportId: unknown) => {
     const owner = BrowserWindow.fromWebContents(event.sender);
     if (!owner || !isTrustedAstraRendererWindow(owner) || event.senderFrame !== event.sender.mainFrame || readOnlyValidationDescriptor) throw new Error('Fault export is unavailable in this window');
-    const target = await dialog.showSaveDialog(owner, { title: nativeText('保存故障报告', 'Save fault report'), defaultPath: 'zeus-fault-report.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+    const target = await dialog.showSaveDialog(owner, { title: nativeText('保存故障报告', 'Save fault report'), defaultPath: 'astra-fault-report.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
     if (target.canceled || !target.filePath) return { saved: false };
     await exportFaultReport(reportId, join(activeAstraDataLayout().localLogs, 'fault-reports'), target.filePath);
     return { saved: true };
@@ -4273,7 +4273,7 @@ async function initializeApplication(): Promise<void> {
     const conversationAttachmentRoot = dataLayout.conversationAttachments;
     const conversationAttachmentGrantSecretPath = dataLayout.conversationAttachmentGrantSecret;
     const conversationAttachmentGrantSecret = readOnlyValidationDescriptor
-      ? createHash('sha256').update(`zeus-read-only-validation-grant:${readOnlyValidationDescriptor.runId}:${readOnlyValidationDescriptor.manifestHash}`).digest('base64url')
+      ? createHash('sha256').update(`astra-read-only-validation-grant:${readOnlyValidationDescriptor.runId}:${readOnlyValidationDescriptor.manifestHash}`).digest('base64url')
       : await readOrCreateConversationAttachmentGrantSecret(conversationAttachmentGrantSecretPath);
     if (!readOnlyValidationDescriptor) {
       conversationInputResources = createConversationInputResourceBroker({
@@ -4487,7 +4487,7 @@ async function initializeApplication(): Promise<void> {
                 ? createHomebrewUpdateService({
                     currentAppPath: currentAppBundlePath(),
                     currentAppVersion: desktopDisplayVersion(),
-                    bundleId: isTestDistribution() ? 'dev.hypha.zeus.test' : 'dev.hypha.zeus',
+                    bundleId: isTestDistribution() ? 'dev.hypha.astra.test' : 'dev.hypha.astra',
                     testMode: isTestDistribution(),
                   })
                 : undefined,

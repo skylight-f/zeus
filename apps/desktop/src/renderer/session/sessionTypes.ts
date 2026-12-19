@@ -562,7 +562,7 @@ export interface NativeConversationSnapshot {
   /** 原生窗口配置的最近发送或读回证据。 */
   contextCapacityEvidence?: import('@astra/shared').ContextCapacityEvidence | null;
   conversationSchemaGeneration: '2026-08-16-unified-conversation-segments';
-  syncStreamGeneration: 'zeus-conversation-sync-v2';
+  syncStreamGeneration: 'astra-conversation-sync-v2';
   throughEventSeq: number;
   productConversation: Record<string, unknown>;
   openSegment: Record<string, unknown> | null;
@@ -1725,7 +1725,7 @@ export interface NativeRealtimeEventEnvelope {
 export interface NativeConversationEventPage {
   conversationId: string;
   conversationSchemaGeneration: '2026-08-16-unified-conversation-segments';
-  syncStreamGeneration: 'zeus-conversation-sync-v2';
+  syncStreamGeneration: 'astra-conversation-sync-v2';
   baseSequence: number | null;
   throughEventSeq: number;
   nextCursor: number;
@@ -1740,7 +1740,7 @@ interface NativeEventIdentity extends Record<string, unknown> {
   threadId?: string;
   generationId: string;
   conversationSchemaGeneration: '2026-08-16-unified-conversation-segments';
-  syncStreamGeneration: 'zeus-conversation-sync-v2';
+  syncStreamGeneration: 'astra-conversation-sync-v2';
   entityRevision: number | string;
   sequence: number;
 }

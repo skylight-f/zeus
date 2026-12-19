@@ -56,7 +56,7 @@ export interface PromoteRecoveryCandidateInput {
 }
 
 export interface RecoveryPromotionJournal {
-  format: 'zeus-recovery-promotion-journal';
+  format: 'astra-recovery-promotion-journal';
   formatVersion: 1;
   promotionId: string;
   phase: RecoveryPromotionPhase;
@@ -110,7 +110,7 @@ export async function promoteValidatedRecoveryCandidate(input: PromoteRecoveryCa
     const candidateRoot = await requireRealDirectory(input.candidatePath, 'candidatePath');
     const marker = await readCandidateMarker(candidateRoot);
     assertCandidateMarker(marker, input);
-    const candidateDatabasePath = join(candidateRoot, 'database', 'zeus.db');
+    const candidateDatabasePath = join(candidateRoot, 'database', 'astra.db');
     const targetDatabasePath = await requireExistingRegularFile(input.targetDatabasePath, 'targetDatabasePath');
     const targetDirectoryPath = dirname(targetDatabasePath);
     const rollbackDirectoryPath = await requireOrCreateRealDirectory(input.rollbackDirectoryPath, 'rollbackDirectoryPath');
@@ -140,7 +140,7 @@ export async function promoteValidatedRecoveryCandidate(input: PromoteRecoveryCa
     let managedDataHandle: RecoveryPromotionManagedDataHandle | null = null;
     let databasePromoted = false;
     let journal: RecoveryPromotionJournal = {
-      format: 'zeus-recovery-promotion-journal',
+      format: 'astra-recovery-promotion-journal',
       formatVersion: recoveryPromotionJournalVersion,
       promotionId,
       phase: 'preflight',
@@ -308,7 +308,7 @@ export async function recoverInterruptedRecoveryPromotion(input: {
 }
 
 interface RecoveryCandidateMarker {
-  format: 'zeus-recovery-candidate';
+  format: 'astra-recovery-candidate';
   formatVersion: 1;
   backupId: string;
   packageSha256: string;
@@ -328,7 +328,7 @@ async function readCandidateMarker(candidatePath: string): Promise<RecoveryCandi
     !value ||
     typeof value !== 'object' ||
     Array.isArray(value) ||
-    marker.format !== 'zeus-recovery-candidate' ||
+    marker.format !== 'astra-recovery-candidate' ||
     marker.formatVersion !== 1 ||
     marker.quickCheck !== 'ok' ||
     marker.promotable !== true ||
@@ -355,7 +355,7 @@ async function readPromotionJournal(path: string): Promise<RecoveryPromotionJour
     !value ||
     typeof value !== 'object' ||
     Array.isArray(value) ||
-    journal.format !== 'zeus-recovery-promotion-journal' ||
+    journal.format !== 'astra-recovery-promotion-journal' ||
     journal.formatVersion !== 1 ||
     typeof journal.promotionId !== 'string' ||
     !phases.has(journal.phase) ||

@@ -84,8 +84,8 @@ export type ConversationResource = ConversationFileResource | ConversationWebsit
 
 export type ConversationOpenTarget =
   | 'preferred'
-  | 'zeus_source'
-  | 'zeus_browser'
+  | 'astra_source'
+  | 'astra_browser'
   | 'system_default'
   | 'file_manager'
   | 'copy_link'

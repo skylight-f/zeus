@@ -46,7 +46,7 @@ export function bindGitSession(port: MessagePort, client: ReadOnlyGitClient, pro
     if (data.type === 'preference') {
       if (typeof data.key !== 'string' || data.key.length > 1024) return;
       if (data.key.startsWith('astragit.commit-model.')) {
-        if (typeof data.value === 'string' && data.value.length <= 512) localStorage.setItem('zeus.git.commit-model.' + projectId, data.value);
+        if (typeof data.value === 'string' && data.value.length <= 512) localStorage.setItem('astra.git.commit-model.' + projectId, data.value);
         return;
       }
       if (data.value === null) localStorage.removeItem(prefix + data.key);

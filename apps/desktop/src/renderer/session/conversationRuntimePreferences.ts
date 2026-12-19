@@ -11,7 +11,7 @@ export interface ConversationRuntimePreferences {
   workspaceMode?: 'direct' | 'worktree';
 }
 
-const preferenceKeyPrefix = 'zeus.conversation-runtime-preference:';
+const preferenceKeyPrefix = 'astra.conversation-runtime-preference:';
 
 export function conversationRuntimePreferenceKind(owner: SessionConversationOwner | undefined, title = ''): ConversationRuntimePreferenceKind {
   if (owner?.kind === 'project') return 'project';

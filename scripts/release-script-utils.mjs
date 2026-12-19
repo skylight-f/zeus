@@ -18,7 +18,7 @@ export const windowsArchitectures = ['x64', 'arm64'];
 /** 打包、上传和公开回验共用同一套发行身份和安装器命名规则。 */
 export function validatePlatformManifest(manifest, platform, version, sourceCommit, singleArch) {
   if (
-    manifest.app !== 'Zeus' ||
+    manifest.app !== 'Astra' ||
     manifest.schemaVersion !== 1 ||
     manifest.displayName !== distributionAppName ||
     manifest.distributionId !== astraDistribution.id ||

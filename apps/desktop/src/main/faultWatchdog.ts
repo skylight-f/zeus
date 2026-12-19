@@ -15,24 +15,22 @@ import {
   faultEvidenceMaxBytes,
   faultReportMaxBytes,
   faultReportContext,
-  normalizeNetworkProxySettings,
   normalizeFaultReportPacket,
   redactFaultReportText,
   type FaultReportAttachment,
   type FaultReportEvent,
   type FaultReportPacket,
   type FaultReportScene,
-  type NetworkProxySettings,
 } from '@astra/shared';
 import { inspectWindowsRuntimeIdentity, stopWindowsRuntimeIdentity } from '@astra/ai-runtime';
-import { prepareFaultSubmission, saveFaultReport, uploadSavedFaultReport, writeFrozenFaultPacket } from './faultReporting.js';
+import { prepareFaultSubmission, saveFaultReport, finalizeSavedFaultReport, writeFrozenFaultPacket } from './faultReporting.js';
 import { createExecutionHostControlClient, inspectExecutionHostKernelLease, readExecutionHostRendezvous } from './executionHostProtocol.js';
 import { sameAstraDataRootHostIdentity } from './dataRootIdentity.js';
 import type { FaultMonitorBootstrap, FaultMonitorPulse, FaultWatchdogMessage } from './faultMonitor.js';
 
 /** 原生采样最多运行四秒；工具自身失效也不能无限占住恢复过程。 */
 const execFile = promisify(execFileCallback);
-/** 预先确认附件可在匿名上传预算内发送，不能把必然失败的附件写入清单。 */
+/** 预先确认附件在压缩预算内，不能把必然超限的附件写入清单。 */
 const compress = promisify(gzip);
 /** 连续无响应期限为十五秒，启动首次就绪期限为三十秒。 */
 const unresponsiveMs = 15_000;
@@ -88,26 +86,6 @@ async function probeCoreHealth(baseUrl: string, apiToken: string): Promise<void>
   if ((JSON.parse(body) as { app?: string } | null)?.app !== 'Astra') throw new Error('Invalid Core health response');
 }
 
-/** 只读当前数据根的持久代理规则，Core 停止时仍可解析上报出口。 */
-async function readSavedNetworkProxy(databasePath: string): Promise<NetworkProxySettings> {
-  /** 文件尚未建立时与 Core 首次启动一样使用默认规则。 */
-  const existing = await stat(databasePath).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  });
-  if (!existing) return normalizeNetworkProxySettings(undefined);
-  /** 无法读取或解析已有配置时保留错误，避免绕过用户配置。 */
-  const database = new DatabaseSync(databasePath, { readOnly: true });
-  try {
-    if (!database.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'settings'").get()) return normalizeNetworkProxySettings(undefined);
-    /** 仅提取代理字段，不把其他应用设置复制进守护进程。 */
-    const value = database.prepare("SELECT value_json -> '$.networkProxy' AS network_proxy FROM settings WHERE key = ?").get('app.shell.settings')?.network_proxy;
-    return normalizeNetworkProxySettings(typeof value === 'string' ? JSON.parse(value) : undefined);
-  } finally {
-    database.close();
-  }
-}
-
 /** 运行状态通过替换同目录临时文件保存，异常退出后仍有上一份完整现场。 */
 async function writePrivateJson(path: string, value: unknown): Promise<void> {
   const temporary = `${path}.${randomUUID()}.tmp`;
@@ -160,7 +138,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
   let parentGone = !process.connected || process.ppid <= 1;
   /** 正常退出使用显式通知，不把退出信号当成一次故障。 */
   let cleanExit = false;
-  /** 每次故障只采集一次，同一报告身份贯穿上报重试和恢复。 */
+  /** 每次故障只采集一次，同一报告身份贯穿保存重试和恢复。 */
   let fault: Promise<void> | undefined;
   /** 当前恢复窗口由守护进程持有，Main 退出不会关闭它的管道。 */
   let panel: ChildProcessWithoutNullStreams | undefined;
@@ -168,13 +146,11 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
   let panelLease: DatabaseSync | undefined;
   /** 窗口关闭或被其他进程占用时，仍要等现场写完再退出或重新布防。 */
   let capturing = false;
-  /** 关闭或单独选择重启时取消上传，本机报告保持不变。 */
-  let upload: AbortController | undefined;
   /** 恢复动作串行执行，重复点击不能启动多个新 Main。 */
   let recovering = false;
-  /** 上报独立于恢复，重复提交不能并行上传同一份现场。 */
+  /** 保存动作独立于恢复，重复提交不能并行写入同一份现场。 */
   let reporting = false;
-  /** 用户补充文字只在首次提交前编辑，默认空白，不影响一键上报。 */
+  /** 用户补充文字只在首次提交前编辑，默认空白，不影响一键保存。 */
   let reproduction = '';
   /** 首次提交后锁定文字，避免同一报告重试时改变证据内容。 */
   let reproductionLocked = false;
@@ -254,7 +230,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
     }
     const bytes = await readFile(path);
     if ((await compress(bytes)).length > faultEvidenceCompressedMaxBytes) {
-      notes.push(`${name}: 压缩后超过 2 MiB 上传上限，未纳入附件清单。`);
+      notes.push(`${name}: 压缩后超过 2 MiB 体积上限，未纳入附件清单。`);
       return;
     }
     const sha256 = createHash('sha256').update(bytes).digest('hex');
@@ -356,7 +332,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') notes.push(`${entry.role}: Node 致命诊断无法读取或投影。`);
       }
     }
-    notes.push('native: 线程采样和转储可能包含路径、线程内存及业务数据；只有用户点击上报后才上传到私有诊断存储。');
+    notes.push('native: 线程采样和转储可能包含路径、线程内存及业务数据；只有用户点击保存报告后才写入本机报告。');
   }
 
   function acquirePanel(): boolean {
@@ -384,7 +360,6 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
 
   function dismissPanel(): void {
     dismissed = true;
-    upload?.abort();
     panelLease?.close();
     panelLease = undefined;
     finishIfDetached();
@@ -457,7 +432,6 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
   async function closeNormally(): Promise<void> {
     if (cleanExit) return;
     cleanExit = true;
-    upload?.abort();
     const hadFault = Boolean(fault);
     await Promise.allSettled([fault, checkpointOperation]);
     if (!hadFault || saved) await rm(activePath, { force: true });
@@ -516,7 +490,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
     process.exit(0);
   }
 
-  /** 只有用户单独选择重启时才结束旧进程，上报结果不触发恢复。 */
+  /** 只有用户单独选择重启时才结束旧进程，保存结果不触发恢复。 */
   async function recover(supplement?: unknown): Promise<void> {
     if (cleanExit || recovering) return;
     if (!reproductionLocked) {
@@ -524,7 +498,6 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
       reproductionLocked = true;
     }
     recovering = true;
-    upload?.abort();
     const zh = pulse.language !== 'en-US';
     show('fault-restarting', zh ? '正在重新启动 Astra' : 'Restarting Astra', zh ? '故障现场已保留在本机，正在重新启动。' : 'Evidence remains on this device. Restarting now.');
     if (saved && reproduction) await deadline(prepareFaultSubmission(saved.reportId, directory, reproduction), 2_000).catch(() => log('复现文字未能另存，原始故障现场仍保留；继续用户请求的重启。'));
@@ -552,7 +525,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
     );
   }
 
-  /** 已保存的上次故障只在用户主动上报时读取，补报保持原报告身份和构建信息。 */
+  /** 已保存的上次故障只在用户主动保存报告时读取，补存保持原报告身份和构建信息。 */
   async function pendingReport(): Promise<FaultReportPacket | undefined> {
     const names = (await readdir(directory)).filter((name) => /^[a-f0-9-]{36}\.json$/u.test(name));
     const recent = await Promise.all(names.map(async (name) => ({ name, at: (await stat(join(directory, name))).mtimeMs })));
@@ -571,43 +544,41 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
         });
         return normalizeFaultReportPacket(JSON.parse(submission ?? (await readFile(join(directory, item.name), 'utf8'))));
       } catch {
-        /* 保留损坏报告，继续寻找可读的待上报现场。 */
+        /* 保留损坏报告，继续寻找可读的待保存现场。 */
       }
     }
     return undefined;
   }
 
-  /** 故障窗口只在现场写入成功后提供上报动作。 */
+  /** 故障窗口只在现场写入成功后提供保存报告动作。 */
   function showSaved(): void {
     const zh = pulse.language !== 'en-US';
     show(
       'fault-saved',
       zh ? 'Astra 故障现场已保存' : 'Astra evidence was saved',
       zh
-        ? '上报包含诊断与进程转储，可能含业务数据，仅提交到私有诊断存储。单独选择重启会中断当前工作，未保存的内容可能丢失。'
-        : 'Reporting sends diagnostics and process dumps, which may contain business data, to private diagnostic storage. Choosing Restart separately interrupts work and may lose unsaved changes.',
+        ? '报告包含诊断与进程转储，可能含业务数据，仅保存在本机。单独选择重启会中断当前工作，未保存的内容可能丢失。'
+        : 'Reports contain diagnostics and process dumps, which may include business data, and are kept on this device. Choosing Restart separately interrupts work and may lose unsaved changes.',
     );
   }
 
-  /** 上传失败或旧报告待补报时，明确区分本机保存与完整接收。 */
-  function showPending(uploadFailed = false): void {
+  /** 保存失败或旧报告待补存时，明确区分本机现场和报告副本。 */
+  function showPending(): void {
     const zh = pulse.language !== 'en-US';
-    /** 主包或附件可能已被接收，重试仍使用同一报告身份。 */
-    const title = uploadFailed ? (zh ? '未能确认完整上报，可重试' : 'Full submission could not be confirmed. You can retry.') : zh ? '故障报告尚未完整上报' : 'The fault report is not fully submitted';
     show(
       'fault-pending',
-      title,
-      zh ? '现场已保存在本机。补报将诊断与进程转储提交到私有存储，可能包含业务数据。' : 'Evidence remains on this device. Sending it uploads diagnostics and process dumps to private storage and may include business data.',
+      zh ? '故障报告尚未保存' : 'The fault report has not been saved',
+      zh ? '现场已保存在本机。重试会将诊断与进程转储写成本机报告副本。' : 'Evidence remains on this device. Retrying writes diagnostics and process dumps as a local report copy.',
     );
   }
 
-  /** 只有主包和附件全部接收后才显示完成状态。 */
+  /** 本机报告副本写入完成后显示完成状态。 */
   function showReported(): void {
     const zh = pulse.language !== 'en-US';
-    show('fault-reported', zh ? '故障报告已完整接收' : 'The complete report was received', zh ? '诊断与清单中的现场附件均已确认接收。' : 'Diagnostics and every declared evidence attachment were confirmed received.');
+    show('fault-reported', zh ? '故障报告已保存' : 'The fault report was saved', zh ? '诊断与现场附件已保存在本机，不会上传外部服务。' : 'Diagnostics and scene attachments were saved on this device and are not uploaded.');
   }
 
-  /** 首次上报与补报共用上传流程，成功、失败和取消都不触发重启。 */
+  /** 首次保存与补存都只写本机报告，成功、失败和重启互不影响。 */
   async function reportFault(supplement?: unknown): Promise<void> {
     if (cleanExit || !saved || recovering || reporting) return;
     if (!reproductionLocked) {
@@ -615,37 +586,21 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
       reproductionLocked = true;
     }
     const reportId = saved.reportId;
-    const cancellation = new AbortController();
-    upload = cancellation;
     reporting = true;
     const zh = pulse.language !== 'en-US';
-    show('fault-uploading', zh ? '正在上报故障' : 'Sending the fault report', zh ? '最多等待 15 秒。关闭窗口会取消本次上传，本机现场仍保留。' : 'This takes at most 15 seconds. Closing cancels this upload and keeps the local evidence.');
+    show('fault-uploading', zh ? '正在保存故障报告' : 'Saving the fault report', zh ? '正在写入本机报告副本，关闭窗口不会影响已保存的故障现场。' : 'Writing the local report copy. Closing the window keeps the saved evidence.');
     try {
-      await deadline(
-        (async () => {
-          /** 每次重试都重新读取已保存规则，沿用系统、手动代理和直连的正式语义。 */
-          const networkProxy = await readSavedNetworkProxy(bootstrap.databasePath);
-          // 守护启动与采集无需加载 Core 入口；只有用户点上报时才启用网络运行时。
-          const { initializeNetworkProxyRuntime } = await import('@astra/local-server');
-          cancellation.signal.throwIfAborted();
-          await initializeNetworkProxyRuntime(networkProxy, { inheritToChildren: false });
-          cancellation.signal.throwIfAborted();
-          return uploadSavedFaultReport(reportId, directory, 15_000, cancellation.signal, reproduction);
-        })(),
-        15_000,
-      );
-      if (!dismissed && !cancellation.signal.aborted && saved?.reportId === reportId) showReported();
+      await deadline(finalizeSavedFaultReport(reportId, directory, reproduction), 15_000);
+      if (!dismissed && saved?.reportId === reportId) showReported();
     } catch (error) {
-      const cancelled = cancellation.signal.aborted;
-      cancellation.abort();
-      if (!cancelled) log(`故障报告未完整上报：${error instanceof Error ? error.message : String(error)}`);
-      if (!recovering && !cancelled && !dismissed && saved?.reportId === reportId) showPending(true);
+      log(`故障报告未保存：${error instanceof Error ? error.message : String(error)}`);
+      if (!recovering && !dismissed && saved?.reportId === reportId) showPending();
     } finally {
       reporting = false;
     }
   }
 
-  /** 先写入最小现场，再采样并冻结完整报告，任何网络操作都晚于本机保存。 */
+  /** 先写入最小现场，再采样并冻结完整报告。 */
   async function detect(reason: FaultReportScene['reason'], windowId?: number, detail = ''): Promise<void> {
     if (cleanExit || fault) return;
     dismissed = false;
@@ -665,7 +620,6 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
       saved = undefined;
       reproduction = '';
       reproductionLocked = false;
-      if (reporting) upload?.abort();
       retrySave = undefined;
       const detectedAt = new Date().toISOString();
       const window = pulse.windows.find((entry) => entry.id === (windowId ?? pulse.activeWindowId)) ?? pulse.windows[0];
@@ -717,7 +671,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
       show(
         'fault-capturing',
         zh ? '正在保存 Astra 故障现场' : 'Saving Astra evidence',
-        zh ? '正在限时采集进程状态与线程栈，完成后可以上报故障。' : 'Collecting process state and thread stacks with a time limit. Fault reporting will be available when saving finishes.',
+        zh ? '正在限时采集进程状态与线程栈，完成后可以保存故障报告。' : 'Collecting process state and thread stacks with a time limit. Saving the fault report will be available when capture finishes.',
       );
       await deadline(
         writePrivateJson(activePath, {
@@ -863,7 +817,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
   /** 先安装 IPC 和退出监听，再开始磁盘读取，避免启动阶段丢失故障通知。 */
   await mkdir(directory, { recursive: true, mode: 0o700 });
   if (parentGone && !fault && !cleanExit) void detect('main_exited');
-  /** 非正常退出标记来自既有诊断目录；不恢复、执行或上传其中的任何业务命令。 */
+  /** 非正常退出标记来自既有诊断目录；不恢复或执行其中的任何业务命令。 */
   const previous = (await readdir(directory)).filter((name) => /^active-[a-f0-9-]{36}\.json$/u.test(name) && name !== `active-${bootstrap.runId}.json`).slice(0, 8);
   /** 上次进程未能结束取证时，保留最小现场供用户从菜单补报。 */
   for (const name of previous) {

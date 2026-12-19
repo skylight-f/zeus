@@ -45,7 +45,7 @@ export function inspectReadOnlyValidationManifest(manifestPathInput: string, app
         : ['format', 'formatVersion', 'mode', 'runId', 'createdAt', 'copyPlanHash', 'validationRoot', 'allowedApplication', 'source', 'database', 'manifestHash'],
     '只读验证 manifest',
   );
-  if (manifest.format !== 'zeus-read-only-validation-manifest' || ![2, 3, 4].includes(Number(manifest.formatVersion)) || manifest.mode !== 'read_only_validation') {
+  if (manifest.format !== 'astra-read-only-validation-manifest' || ![2, 3, 4].includes(Number(manifest.formatVersion)) || manifest.mode !== 'read_only_validation') {
     throw validationError('ASTRA_READ_ONLY_VALIDATION_MANIFEST_INVALID', '只读验证 manifest 格式或版本不受支持。');
   }
   const runId = requireString(manifest.runId, 'runId');
@@ -59,11 +59,11 @@ export function inspectReadOnlyValidationManifest(manifestPathInput: string, app
 
   const allowedApplication = requireRecord(manifest.allowedApplication, 'allowedApplication');
   requireExactKeys(allowedApplication, ['bundleId', 'executableName'], 'allowedApplication');
-  if (allowedApplication.bundleId !== 'dev.hypha.zeus.test' || allowedApplication.executableName !== 'Zeus Test') {
-    throw validationError('ASTRA_READ_ONLY_VALIDATION_APPLICATION_MISMATCH', '只读验证 manifest 只允许 Zeus Test 身份。');
+  if (allowedApplication.bundleId !== 'dev.hypha.astra.test' || allowedApplication.executableName !== 'Astra Test') {
+    throw validationError('ASTRA_READ_ONLY_VALIDATION_APPLICATION_MISMATCH', '只读验证 manifest 只允许 Astra Test 身份。');
   }
   if (applicationIdentity && (!applicationIdentity.packaged || applicationIdentity.bundleId !== allowedApplication.bundleId || applicationIdentity.executableName !== allowedApplication.executableName)) {
-    throw validationError('ASTRA_READ_ONLY_VALIDATION_APPLICATION_MISMATCH', '当前应用不是 manifest 授权的打包 Zeus Test。');
+    throw validationError('ASTRA_READ_ONLY_VALIDATION_APPLICATION_MISMATCH', '当前应用不是 manifest 授权的打包 Astra Test。');
   }
 
   const source = requireRecord(manifest.source, 'source');
@@ -122,7 +122,7 @@ export function inspectReadOnlyValidationManifest(manifestPathInput: string, app
     manifestPath,
     manifestHash,
     validationRoot,
-    allowedApplication: Object.freeze({ bundleId: 'dev.hypha.zeus.test', executableName: 'Zeus Test' }),
+    allowedApplication: Object.freeze({ bundleId: 'dev.hypha.astra.test', executableName: 'Astra Test' }),
     source: Object.freeze({
       path: sourcePath,
       inferredDataRoot: sourceDataRoot,

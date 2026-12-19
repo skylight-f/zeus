@@ -27,7 +27,7 @@ export function PaneSeparator(props: {
   const direction = props.reverse ? -1 : 1;
   const minimum = props.min ?? 15;
   const maximum = props.max ?? 65;
-  const storageKey = `zeus.git.panes.v1.${props.name}${unit === 'px' ? '.px' : ''}`;
+  const storageKey = `astra.git.panes.v1.${props.name}${unit === 'px' ? '.px' : ''}`;
   const container = () => (props.target ? element.current?.closest<HTMLElement>(props.target) : element.current?.parentElement);
   const apply = (next: number, save = false) => {
     value.current = Math.max(minimum, Math.min(maximum, next));

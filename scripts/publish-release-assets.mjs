@@ -24,7 +24,7 @@ async function publishReleaseAssets(directory, windowsOnly, checkOnly) {
   const groups = await waitForReleaseOperations(
     platforms.map(async (platform) => {
       /** 平台清单必须精确属于本次官方稳定候选。 */
-      const name = platform === 'win32' ? 'zeus-release-manifest-win32.json' : 'zeus-release-manifest.json';
+      const name = platform === 'win32' ? 'astra-release-manifest-win32.json' : 'astra-release-manifest.json';
       const manifest = JSON.parse(await readFile(join(directory, name), 'utf8'));
       const artifacts = validatePlatformManifest(manifest, platform, version, sourceCommit);
       const installers = await waitForReleaseOperations(

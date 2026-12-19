@@ -1699,10 +1699,10 @@ async function verifyWorkArtifactDelivery(db: AstraDatabase, projects: ProjectRe
   await unlink(fixedFile);
   const recovered = service.retryPending(new Date(Date.now() + 31_000));
   assertProbe(recovered.some((entry) => entry.taskId === task.id && entry.error === null) && publications.get(deliverable.id)?.exportError === null, '原调度入口必须从冻结对象重建并清除错误，无需重跑模型。');
-  db.execute('UPDATE tasks SET task_sequence=?,task_code=? WHERE id=?', [9891, 'ZEUS-9891', task.id]);
+  db.execute('UPDATE tasks SET task_sequence=?,task_code=? WHERE id=?', [9891, 'ASTRA-9891', task.id]);
   service.retryPending(new Date(Date.now() + 31_000));
   const moved = publications.location(task.id)!.root;
-  assertProbe(moved.endsWith('/ZEUS-9891') && (await pathExists(join(moved, 'README.md'))) && !(await pathExists(exported.root)), '任务重编号必须按稳定 ID 更新资料位置。');
+  assertProbe(moved.endsWith('/ASTRA-9891') && (await pathExists(join(moved, 'README.md'))) && !(await pathExists(exported.root)), '任务重编号必须按稳定 ID 更新资料位置。');
   assertProbe((await readFile(join(moved, 'README.md'), 'utf8')).includes(`../${encodeURIComponent(`${task.taskCode}.html`)}`), '任务重编号后仍必须索引旧编码的原位置资料。');
   await unlink(join(root, 'docs', `${task.taskCode}_旧任务文档.md`));
   service.rebuildTask(task.id);

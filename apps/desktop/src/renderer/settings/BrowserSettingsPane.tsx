@@ -325,7 +325,7 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
 
               onChange={(value) => save({ webLinkOpenTarget: value })}
               options={[
-                { value: 'zeus_browser', label: labels.astraBrowser },
+                { value: 'astra_browser', label: labels.astraBrowser },
                 { value: 'system_default', label: labels.externalBrowser },
               ]}
             />
@@ -338,7 +338,7 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
 
               onChange={(value) => save({ localWebOpenTarget: value })}
               options={[
-                { value: 'zeus_browser', label: labels.astraBrowser },
+                { value: 'astra_browser', label: labels.astraBrowser },
                 { value: 'system_default', label: labels.externalBrowser },
               ]}
             />
@@ -351,7 +351,7 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
 
               onChange={(value) => save({ fileOpenTarget: value })}
               options={[
-                { value: 'zeus_source', label: labels.astraPreview },
+                { value: 'astra_source', label: labels.astraPreview },
                 { value: 'system_default', label: labels.systemDefault },
                 { value: 'editor:vscode', label: 'Visual Studio Code' },
                 { value: 'editor:vscode-insiders', label: 'Visual Studio Code - Insiders' },

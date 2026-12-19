@@ -1111,7 +1111,7 @@ export class ConversationRepository {
       const existing = this.db.get<DbConversationMessageRow>(
         `SELECT ${selectConversationMessageFields} FROM conversation_messages
          WHERE conversation_id = ? AND role = 'user' AND client_message_id = ?
-         ORDER BY CASE WHEN source = 'zeus_local_submission' THEN 0 ELSE 1 END, created_at ASC, id ASC LIMIT 1`,
+         ORDER BY CASE WHEN source = 'astra_local_submission' THEN 0 ELSE 1 END, created_at ASC, id ASC LIMIT 1`,
         [record.conversationId, record.clientMessageId],
       );
       if (existing) {

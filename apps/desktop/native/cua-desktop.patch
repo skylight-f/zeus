@@ -1542,8 +1542,8 @@ index 84d48c7..63235ac 100644
                  cua_driver_core::window_inspection::BrowserChromeCaptureCoverage::MayBeIncomplete,
              ),
          );
-+        structured["zeus_control"] = crate::input::user_guard::state(pid);
-+        structured["zeus_control"]["sharing_active"] =
++        structured["astra_control"] = crate::input::user_guard::state(pid);
++        structured["astra_control"]["sharing_active"] =
 +            serde_json::json!(crate::window_sharing::is_active(pid, window_id));
 +        if screenshot.is_some() {
 +            // 帧的真实采集时间由共享流产生，不能沿用上一张图片或当前返回时间。

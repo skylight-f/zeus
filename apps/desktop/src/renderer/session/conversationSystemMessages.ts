@@ -20,7 +20,7 @@ export function isLocalNetworkOffline(error: unknown, offline = globalThis.navig
 }
 
 /** 仅保存尚未由 Core 接纳的记录；草稿和会话使用明确隔离的键。 */
-const storageKey = 'zeus.system-message-outbox';
+const storageKey = 'astra.system-message-outbox';
 /** 写入失败时仍保留内存副本，后续同步不得无声删除。 */
 const pendingByScope = new Map<string, ConversationSystemMessageInput[]>();
 /** 当前会话的最新持久位置供输入错误关联，草稿没有假消息身份。 */

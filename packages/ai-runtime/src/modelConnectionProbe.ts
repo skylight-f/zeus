@@ -54,7 +54,7 @@ interface ProbeObservation {
 }
 
 /** 探测用工具名，只在探测请求内出现，不与真实会话工具冲突。 */
-const probeToolName = 'zeus_capability_probe';
+const probeToolName = 'astra_capability_probe';
 /** 探测请求的输出预算：思考档位开启时思考内容会占用预算，留足空间再判断工具调用。 */
 const probeMaxTokens = 512;
 /** 连接检查只要求返回 ok，限制输出以减少用量。 */
@@ -70,7 +70,7 @@ const probeImageBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQV
  * 对单个已配置模型真实发送一次最小请求，用真实观测替换静态猜测。
  *
  * 判定口径：
- * - 工具调用：模型在本次响应里真的发起了 `zeus_capability_probe` 调用才算支持。
+ * - 工具调用：模型在本次响应里真的发起了 `astra_capability_probe` 调用才算支持。
  * - 流式输出：收到任意增量事件才算支持。
  * - 用量字段：响应带回了 token 统计才算支持。
  * - 图片输入：只有上游目录已经声明支持时才真的发一张图片去验证；失败只记“未验证”，

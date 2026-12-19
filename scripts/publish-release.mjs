@@ -322,7 +322,7 @@ export async function verifyPublishedRelease(input) {
   const downloadDirectory = mkdtempSync(join(tmpdir(), `astra-release-public-${input.releaseVersion}-`));
   /** 逐平台核对清单原文摘要，再对照 GitHub 服务端的安装包大小和摘要。 */
   async function verifyPlatform(platform) {
-    const name = platform === 'win32' ? 'zeus-release-manifest-win32.json' : 'zeus-release-manifest.json';
+    const name = platform === 'win32' ? 'astra-release-manifest-win32.json' : 'astra-release-manifest.json';
     const asset = actualAssets.find((entry) => entry.name === name);
     downloadReleaseAsset(input.tag, name, downloadDirectory, publicVerificationReadOptions(input));
     const path = join(downloadDirectory, name);

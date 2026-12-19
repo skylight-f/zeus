@@ -21,10 +21,10 @@ const nativePopover = parameters.get('nativePopover') === '1';
 const applicationName = parameters.get('applicationName')?.trim() || distributionAppName;
 
 const overviewRangeOrder: UsageOverviewRange[] = ['today', '7d', '30d', 'all'];
-const snapshotStorageKey = 'zeus.menu-bar-usage.snapshot';
-const selectionStorageKey = 'zeus.menu-bar-usage.selection';
+const snapshotStorageKey = 'astra.menu-bar-usage.snapshot';
+const selectionStorageKey = 'astra.menu-bar-usage.selection';
 /** 菜单栏独立保存供应商顺序，不改变供应商配置或后台统计顺序。 */
-const providerOrderStorageKey = 'zeus.menu-bar-usage.provider-order';
+const providerOrderStorageKey = 'astra.menu-bar-usage.provider-order';
 
 const copy = {
   'zh-CN': {

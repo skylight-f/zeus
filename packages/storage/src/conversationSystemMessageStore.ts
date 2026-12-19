@@ -4,7 +4,7 @@ import type { AstraDatabasePort } from './databasePort.js';
 import { ConversationTranscriptRepository, hashConversationTranscriptContent } from './conversationTranscriptStore.js';
 
 /** 系统消息沿用消息表，来源与模型确认历史明确分开。 */
-const systemMessageSource = 'zeus_system';
+const systemMessageSource = 'astra_system';
 /** 一页诊断大小有上限，长历史通过稳定身份向前读取。 */
 const systemMessagePageSize = 32;
 

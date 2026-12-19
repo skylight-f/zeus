@@ -50,7 +50,7 @@ export function createCodexServiceTierDowngrade(options: {
       conversationId,
       role: 'system',
       content,
-      source: 'zeus_service_tier',
+      source: 'astra_service_tier',
       metadata,
       createdAt,
       ...(conversation?.providerThreadId ? { providerThreadId: conversation.providerThreadId } : {}),

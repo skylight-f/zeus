@@ -29,10 +29,10 @@ export function createNativeAutomationHost(options: NativeAutomationHostOptions)
     if (surface === 'chrome' || surface === 'edge') {
       await options.beforeExternalBrowser?.();
       remainingBrowserAutomationTime(deadlineUnixMs);
-      if (options.externalBrowser) return options.externalBrowser.invoke({ ...input, namespace: 'zeus_browser' });
+      if (options.externalBrowser) return options.externalBrowser.invoke({ ...input, namespace: 'astra_browser' });
       return { contentItems: [{ type: 'inputText', text: `Astra ${surface} 扩展宿主当前不可用。` }], success: false };
     }
-    return options.browser.invoke({ ...input, namespace: 'zeus_browser' });
+    return options.browser.invoke({ ...input, namespace: 'astra_browser' });
   });
   return {
     ensureWechatApplication: options.ensureWechatApplication,
@@ -47,10 +47,10 @@ export function createNativeAutomationHost(options: NativeAutomationHostOptions)
     },
     async invoke(input: BrowserAutomationToolCall) {
       if (input.namespace === 'astra_computer') return options.computer.invoke(input);
-      if (input.namespace && input.namespace !== 'zeus_browser') {
+      if (input.namespace && input.namespace !== 'astra_browser') {
         return Promise.resolve({ contentItems: [{ type: 'inputText', text: `Astra 原生自动化命名空间不存在：${input.namespace}` }], success: false });
       }
-      return invokeBrowser({ ...input, namespace: 'zeus_browser' });
+      return invokeBrowser({ ...input, namespace: 'astra_browser' });
     },
   };
 }

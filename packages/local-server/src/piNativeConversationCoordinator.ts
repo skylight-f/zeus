@@ -2821,7 +2821,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
     if (!context || !run || run.providerThreadId !== input.nativeSessionId) {
       return { text: JSON.stringify({ code: 'ASTRA_PI_RUN_NOT_ACTIVE', message: 'Astra Computer Use 没有对应的活动轮次，未执行。' }), isError: true };
     }
-    if (nativeTool.namespace !== 'zeus_work' && context.permissionMode === 'read-only' && isAstraNativeToolMutation(nativeTool.namespace, nativeTool.tool, input.arguments)) {
+    if (nativeTool.namespace !== 'astra_work' && context.permissionMode === 'read-only' && isAstraNativeToolMutation(nativeTool.namespace, nativeTool.tool, input.arguments)) {
       return { text: JSON.stringify({ code: 'ASTRA_PI_TOOL_READ_ONLY', message: '当前轮次为只读模式，已拒绝该工具的写入操作。' }), isError: true };
     }
     try {
@@ -3039,7 +3039,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
     }
     if (options.plugins) {
       const catalog = await options.plugins.getCatalog(context.conversationId);
-      if (request.toolName === 'zeus_plugin_catalog') {
+      if (request.toolName === 'astra_plugin_catalog') {
         const requestedName = typeof request.args.name === 'string' ? request.args.name.trim() : '';
         const query = typeof request.args.query === 'string' ? request.args.query.trim().toLocaleLowerCase() : '';
         const selected = requestedName
@@ -3058,7 +3058,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
           details: { returned: selected.length, exact: Boolean(requestedName), connectionFailures: catalog.failures },
         };
       }
-      if (request.toolName === 'zeus_plugin_invoke') {
+      if (request.toolName === 'astra_plugin_invoke') {
         const pluginTool = catalog.tools.find((candidate) => candidate.name === stringArg(request.args.name, 'Plugin 工具名'));
         if (!pluginTool) throw piError('ASTRA_PLUGIN_MCP_TOOL_NOT_FOUND', '该 MCP 工具在当前 Plugin 状态下不可用。');
         return executePluginTool(context, { ...request, args: asRecord(request.args.arguments) }, pluginTool);
@@ -3070,15 +3070,15 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
     if (nativeTool) {
       const activeRun = [...runs.values()].reverse().find((candidate) => candidate.providerThreadId === request.session.nativeSessionId);
       if (!activeRun) throw piError('ASTRA_PI_RUN_NOT_ACTIVE', 'Pi 原生工具没有对应的活动轮次。');
-      if (nativeTool.namespace !== 'zeus_work' && context.permissionMode === 'read-only' && isAstraNativeToolMutation(nativeTool.namespace, nativeTool.tool, request.args)) {
+      if (nativeTool.namespace !== 'astra_work' && context.permissionMode === 'read-only' && isAstraNativeToolMutation(nativeTool.namespace, nativeTool.tool, request.args)) {
         throw piError('ASTRA_PI_TOOL_READ_ONLY', '当前轮次为只读模式，已拒绝该工具的写入操作。');
       }
-      if (nativeTool.namespace === 'zeus_conversation' && ['automation_create', 'automation_update'].includes(nativeTool.tool)) {
+      if (nativeTool.namespace === 'astra_conversation' && ['automation_create', 'automation_update'].includes(nativeTool.tool)) {
         const response = await requestInteraction(context, request, 'command', { ...automationChangeApproval(request.toolCallId, nativeTool.tool, request.args), availableDecisions: ['accept', 'decline', 'cancel'] });
         if (!readApprovalDecision(response)) throw piError('ASTRA_AUTOMATION_CHANGE_DECLINED', '未确认本次自动化变更。');
       }
       // 员工指派复用当前会话审批，但不能由自动权限审查代替用户决定。
-      if (nativeTool.namespace === 'zeus_work' && nativeTool.tool === 'assign') {
+      if (nativeTool.namespace === 'astra_work' && nativeTool.tool === 'assign') {
         const response = await requestInteraction(context, request, 'command', {
           ...taskWorkAssignmentApproval(request.toolCallId, request.args),
           availableDecisions: ['accept', 'decline', 'cancel'],
@@ -3349,7 +3349,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
 
   /** 审批只绑定本次操作参数；允许之后只执行原调用一次。 */
   async function requestApproval(context: PiConversationContext, request: PiAstraToolRequest): Promise<boolean> {
-    const pluginTool = request.toolName.startsWith('zeus_mcp_');
+    const pluginTool = request.toolName.startsWith('astra_mcp_');
     const kind = request.toolName === 'bash' || pluginTool ? 'command' : 'file';
     return readApprovalDecision(
       await requestInteraction(context, request, kind, {

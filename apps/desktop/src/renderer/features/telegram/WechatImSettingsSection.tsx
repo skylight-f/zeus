@@ -163,7 +163,7 @@ export function WechatImSettingsSection(props: WechatImSettingsSectionProps) {
     if (!props.client || !projectId) return;
     return execute(
       'create',
-      () => props.client!.createWechatImConnection({ projectId, agentPreset: { kind: 'zeus_default', digitalEmployeeId: null }, modelRef: modelRef || null }),
+      () => props.client!.createWechatImConnection({ projectId, agentPreset: { kind: 'astra_default', digitalEmployeeId: null }, modelRef: modelRef || null }),
       (created) => {
         setLogin(created);
         setQrCodeDataUrl(null);

@@ -12,7 +12,7 @@ interface PersistedCommandEnvelope {
   command: CommandEnvelope<DurableConversationCommandPayload>;
 }
 
-const storagePrefix = 'zeus.conversation-command-envelope:v1:';
+const storagePrefix = 'astra.conversation-command-envelope:v1:';
 const inMemoryCommands = new Map<string, Promise<CommandEnvelope<DurableConversationCommandPayload>>>();
 
 /**

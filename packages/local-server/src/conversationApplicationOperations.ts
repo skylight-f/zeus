@@ -2162,7 +2162,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     const resolvedSkills = astraSkillService ? await Promise.all(skillReferences.map((reference) => astraSkillService.resolve({ cwd: project.localPath, skillId: reference.id }))) : [];
 
     const automationFollowup = conversation.originKind === 'automation' && conversation.id.startsWith('conversation_automation_') && !idempotencyKey.startsWith('automation:');
-    const turnContent = automationFollowup ? '当前是自动化专属会话。需要查看规则、最近运行或调整排程时先调用 zeus_conversation.automation_inspect。只有用户明确要求才更新当前规则。用户本轮消息如下。\n' + content : content;
+    const turnContent = automationFollowup ? '当前是自动化专属会话。需要查看规则、最近运行或调整排程时先调用 astra_conversation.automation_inspect。只有用户明确要求才更新当前规则。用户本轮消息如下。\n' + content : content;
     const providerContent = resolvedSkills.length > 1 ? `${resolvedSkills.map((skill) => `$${skill.name}`).join(' ')}\n\n${turnContent}` : turnContent;
     if (body.computerUseRequested !== undefined && typeof body.computerUseRequested !== 'boolean') {
       throw nativeApiError('ASTRA_COMPUTER_USE_REQUEST_INVALID', 'computerUseRequested 必须是布尔值。');

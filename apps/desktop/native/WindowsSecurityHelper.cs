@@ -10,7 +10,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Win32.SafeHandles;
 
-namespace Zeus.Platform;
+namespace Astra.Platform;
 
 /// <summary>普通用户权限的 Windows 安全边界；秘密只经标准输入输出传输。</summary>
 internal static class WindowsSecurityHelper

@@ -438,14 +438,14 @@ declare global {
         opened: boolean;
         resourceId: string;
         target: ConversationOpenTarget;
-        mode?: 'zeus_source' | 'zeus_browser' | 'external' | 'file' | 'clipboard';
+        mode?: 'astra_source' | 'astra_browser' | 'external' | 'file' | 'clipboard';
         error?: string;
       }>;
       openTurnChangeFile: (request: { projectId: string; conversationId: string; turnId: string; changeSetId: string; fileId: string; target: ConversationOpenTarget; location?: ConversationFileLocation }) => Promise<{
         opened: boolean;
         resourceId: string;
         target: ConversationOpenTarget;
-        mode?: 'zeus_source' | 'zeus_browser' | 'external' | 'file' | 'clipboard';
+        mode?: 'astra_source' | 'astra_browser' | 'external' | 'file' | 'clipboard';
         error?: string;
       }>;
       notifyAppShellSettingsChanged: (settings: {

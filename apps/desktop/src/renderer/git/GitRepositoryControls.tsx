@@ -1055,8 +1055,8 @@ export function UpdateProjectDialog(props: { projectId: string; zh: boolean; act
         onSubmit={(event) => {
           event.preventDefault();
           if (props.busy !== null) return;
-          window.localStorage.setItem(`zeus.project-git-update-strategy:${props.projectId}`, strategy);
-          window.localStorage.setItem(`zeus.project-git-update-skip-dialog:${props.projectId}`, String(skipDialog));
+          window.localStorage.setItem(`astra.project-git-update-strategy:${props.projectId}`, strategy);
+          window.localStorage.setItem(`astra.project-git-update-skip-dialog:${props.projectId}`, String(skipDialog));
           return props.onUpdate(strategy);
         }}
       >
@@ -1401,13 +1401,13 @@ function branchKindLabel(kind: BranchKind, zh: boolean): string {
 /** 旧的重置偏好不用于快捷键更新，默认保留当前分支历史。 */
 export function readUpdateStrategy(projectId: string): ProjectGitUpdateStrategy {
   /** 仅变基需要显式保留，其余值使用合并。 */
-  const value = typeof window === 'undefined' ? null : window.localStorage.getItem(`zeus.project-git-update-strategy:${projectId}`);
+  const value = typeof window === 'undefined' ? null : window.localStorage.getItem(`astra.project-git-update-strategy:${projectId}`);
   return value === 'rebase' ? 'rebase' : 'merge';
 }
 
 /** 仅快捷键使用免提示偏好；分支菜单始终允许重新选择。 */
 export function readSkipUpdateDialog(projectId: string): boolean {
-  return typeof window !== 'undefined' && window.localStorage.getItem(`zeus.project-git-update-skip-dialog:${projectId}`) === 'true';
+  return typeof window !== 'undefined' && window.localStorage.getItem(`astra.project-git-update-skip-dialog:${projectId}`) === 'true';
 }
 
 export function BranchDirectoryTree(props: {

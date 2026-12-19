@@ -16,7 +16,7 @@ import {
 } from './contextCompiler.js';
 import { ContextSourceCatalog, type ProjectTaskDocumentCandidate } from './contextSourceCatalog.js';
 
-export const contextDispatchSchemaVersion = 'zeus-context-dispatch-v1' as const;
+export const contextDispatchSchemaVersion = 'astra-context-dispatch-v1' as const;
 
 export interface ContextDispatchProject {
   id: string;
@@ -310,7 +310,7 @@ export class ContextDispatchApplicationService {
         preflightTokenCount: { ...input.provider.preflightTokenCount },
         watermarks: compiled.watermarks,
         decisions: compiled.decisions,
-        actorType: identity?.actorType ?? 'zeus_context_compiler',
+        actorType: identity?.actorType ?? 'astra_context_compiler',
         actorRef: identity?.actorRef ?? null,
         conversationId: identity?.conversationId ?? null,
         submissionId: identity?.submissionId ?? null,

@@ -169,7 +169,7 @@ async function verifyConversationFileResources(): Promise<void> {
       conversationId: submission.conversationId,
       role: 'user' as const,
       content: '你在等什么？',
-      source: 'zeus_local_submission',
+      source: 'astra_local_submission',
       metadata: { submissionId: submission.id },
       createdAt: timestamp,
       clientMessageId: submission.clientMessageId,

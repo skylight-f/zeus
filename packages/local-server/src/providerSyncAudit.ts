@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-export const providerSyncAuditSchemaGeneration = 'zeus-provider-sync-audit-v1' as const;
+export const providerSyncAuditSchemaGeneration = 'astra-provider-sync-audit-v1' as const;
 
 export type ProviderSyncAuditOutcome = 'checkpoint_initialized' | 'checkpoint_rebound' | 'reconciled' | 'history_gap_budget_exceeded' | 'history_gap_boundary_missing';
 

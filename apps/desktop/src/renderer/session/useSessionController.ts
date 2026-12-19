@@ -71,7 +71,7 @@ export const pendingSendReconcileMaxDelayMs = 16_000 as const;
 // 同一个会话项的增量按一帧窗口合并，兼顾 Markdown 成本与首字可见延迟。
 const RENDER_DELTA_COALESCE_MS = 16;
 const CONVERSATION_SCHEMA_GENERATION = '2026-08-16-unified-conversation-segments' as const;
-const CONVERSATION_SYNC_STREAM_GENERATION = 'zeus-conversation-sync-v2' as const;
+const CONVERSATION_SYNC_STREAM_GENERATION = 'astra-conversation-sync-v2' as const;
 export const conversationHydrationTimeoutMs = 20_000;
 export const conversationRealtimeOpenTimeoutMs = 5_000;
 /** 单条消息等待接纳的上限，单位毫秒；超时仅触发只读核对。 */
@@ -4419,7 +4419,7 @@ function errorMessage(error: unknown): string {
 
 /** 输入框与后台建议共用草稿身份，不能另建一份草稿键规则。 */
 function conversationDraftStorageKey(projectId: string, conversationId: string): string {
-  return `zeus.native-session-draft:${projectId}:${conversationId}`;
+  return `astra.native-session-draft:${projectId}:${conversationId}`;
 }
 
 function browserStorage(): SessionDraftStorage | undefined {

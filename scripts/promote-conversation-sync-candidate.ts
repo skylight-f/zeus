@@ -40,7 +40,7 @@ if (resolve(arguments_.targetDatabasePath) !== formalDatabasePath) throw new Err
 const candidateDatabasePath = await requireSingleLinkRegularFile(arguments_.candidateDatabasePath, 'candidateDatabasePath');
 const targetDatabasePath = await requireSingleLinkRegularFile(arguments_.targetDatabasePath, 'targetDatabasePath');
 if (basename(candidateDatabasePath) !== 'astra.db' || basename(dirname(candidateDatabasePath)) !== 'database') {
-  throw new Error('候选数据库必须位于隔离候选根的 database/zeus.db。');
+  throw new Error('候选数据库必须位于隔离候选根的 database/astra.db。');
 }
 const candidateRoot = dirname(dirname(candidateDatabasePath));
 if (maintenancePathContains(resolve(join(homedir(), '.astra')), candidateRoot)) {
@@ -70,7 +70,7 @@ const expectedBackupId = `conversation-sync-${identity.businessSha256.slice(0, 1
 const expectedManifestSha256 = sha256(JSON.stringify(identity));
 const expectedPackageSha256 = sha256(`${expectedBackupId}\0${expectedManifestSha256}\0${candidateDigest.sha256}`);
 const marker = {
-  format: 'zeus-recovery-candidate',
+  format: 'astra-recovery-candidate',
   formatVersion: markerFormatVersion,
   backupId: expectedBackupId,
   packageSha256: expectedPackageSha256,
@@ -226,7 +226,7 @@ function parseArguments(values: string[]): Arguments {
     options: { 'candidate-db': { type: 'string' }, 'target-db': { type: 'string' }, 'rollback-dir': { type: 'string' }, apply: { type: 'boolean' }, confirmation: { type: 'string' } },
   }).values;
   if (!parsed['candidate-db'] || !parsed['target-db'] || !parsed['rollback-dir']) {
-    throw new Error('用法：tsx scripts/promote-conversation-sync-candidate.ts --candidate-db <候选根/database/zeus.db> --target-db ~/.astra/data/astra.db --rollback-dir <回退目录> [--apply --confirmation <确认>]');
+    throw new Error('用法：tsx scripts/promote-conversation-sync-candidate.ts --candidate-db <候选根/database/astra.db> --target-db ~/.astra/data/astra.db --rollback-dir <回退目录> [--apply --confirmation <确认>]');
   }
   return {
     candidateDatabasePath: resolve(parsed['candidate-db']),

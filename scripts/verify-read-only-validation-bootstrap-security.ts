@@ -66,7 +66,7 @@ try {
     manifestPath: `${layout.database}.read-only-validation.json`,
     manifestHash: '2'.repeat(64),
     validationRoot,
-    allowedApplication: { bundleId: 'dev.hypha.zeus.test', executableName: 'Zeus Test' },
+    allowedApplication: { bundleId: 'dev.hypha.astra.test', executableName: 'Astra Test' },
     source: {
       path: sourceDatabasePath,
       inferredDataRoot: sourceRoot,

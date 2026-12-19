@@ -4,14 +4,10 @@ import { basename, dirname, join } from 'node:path';
 import { release } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { gzip } from 'node:zlib';
-import { promisify } from 'node:util';
 import {
   faultReportContext,
   faultReportDetails,
   faultReportMaxBytes,
-  faultEvidenceCompressedMaxBytes,
-  faultReportServiceCapabilities,
   isFaultReportId,
   normalizeFaultReportInput,
   normalizeFaultReportPacket,
@@ -32,9 +28,6 @@ export interface FaultReportOptions {
   core?: { baseUrl: string; apiToken: string };
 }
 
-/** 异步压缩避免较大的转储阻塞恢复窗口和重启按钮。 */
-const compressEvidence = promisify(gzip);
-
 /** 完整刷新临时内容后原子发布，已有报告不覆盖，Windows 沿用写穿透移动。 */
 export async function writeFrozenFaultPacket(path: string, content: string): Promise<string> {
   const temporary = `${path}.${randomUUID()}.tmp`;
@@ -49,10 +42,7 @@ export async function writeFrozenFaultPacket(path: string, content: string): Pro
   return readFile(path, 'utf8');
 }
 
-/** 公共上报入口不包含凭据，所有 OSS 与 GitHub 授权留在 FC。 */
-const faultReportEndpoint = 'https://zeus-report.hyphatech.cn/reports';
-
-/** 每个进程只计算一次安装包 SHA-256，避免每次上报重复读取整个文件。 */
+/** 每个进程只计算一次安装包 SHA-256，避免每次保存重复读取整个文件。 */
 let archiveFingerprint: Promise<string> | undefined;
 
 /** 对完整 ASAR 原始字节计算指纹，便于维护者匹配同一客户端产物。 */
@@ -179,7 +169,7 @@ async function collectCoreDiagnostics(report: FaultReportInput, core: { baseUrl:
           snapshot.recentClosedTurns.slice(0, 3).forEach((turn, index) => {
             diagnostic.snapshots[`recentTurn${index + 1}`] = faultReportDetails(turn);
           });
-        diagnostic.notes.push('conversation: 快照为上报时刻状态；未采集消息正文、计划、工具输出和工作区文件。');
+        diagnostic.notes.push('conversation: 快照为保存时刻状态；未采集消息正文、计划、工具输出和工作区文件。');
       } catch (error) {
         diagnostic.notes.push(`conversation: ${error instanceof Error ? error.message : 'unavailable'}`);
       }
@@ -213,7 +203,7 @@ async function collectCoreDiagnostics(report: FaultReportInput, core: { baseUrl:
   ]);
 }
 
-/** 主包大小有界；省略旧记录时保留明确缺口，用户补充材料不能让上传永久失败。 */
+/** 主包大小有界；省略旧记录时保留明确缺口，用户补充材料不能让保存永久失败。 */
 function serializeFaultPacket(packet: FaultReportPacket): string {
   let omitted = 0;
   let snapshotsOmitted = 0;
@@ -328,13 +318,13 @@ export async function saveFaultReport(input: unknown, options: FaultReportOption
   return normalizeFaultReportPacket(JSON.parse(await writeFrozenFaultPacket(packetPath, serialized)));
 }
 
-/** 将用户补充和原始现场合成固定提交副本，保存本身不会联网。 */
+/** 将用户补充和原始现场合成固定保存副本，保存本身不联网。 */
 export async function prepareFaultSubmission(reportId: string, directory: string, reproduction?: string): Promise<{ content: string; packet: FaultReportPacket }> {
   if (!isFaultReportId(reportId)) throw new Error('Invalid fault report identity');
   let content = await readFile(join(directory, `${reportId}.json`), 'utf8');
   let packet = normalizeFaultReportPacket(JSON.parse(content));
   if (packet.reportId !== reportId) throw new Error('Fault report identity mismatch');
-  /** 首次上报冻结补充文字；重试使用同一提交内容，不覆盖原始采集现场。 */
+  /** 首次保存冻结补充文字；重试使用同一保存副本，不覆盖原始采集现场。 */
   const submissionPath = join(directory, `${reportId}.submission.json`);
   const existing = await readFile(submissionPath, 'utf8').catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error;
@@ -351,77 +341,19 @@ export async function prepareFaultSubmission(reportId: string, directory: string
   return { content, packet };
 }
 
-/** 点击上报才上传已保存的现场；主包和全部附件共用同一个网络期限。 */
-export async function uploadSavedFaultReport(reportId: string, directory: string, timeoutMs = 45_000, cancellation?: AbortSignal, reproduction?: string): Promise<FaultReportReceipt> {
-  const { content, packet } = await prepareFaultSubmission(reportId, directory, reproduction);
-  /** 用户选择立即重启时取消上传，不删除本机已保存的报告。 */
-  const signal = cancellation ? AbortSignal.any([cancellation, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
-  /** 主包接收和附件接收分开记录，不能把部分完成显示成完整上报。 */
-  let accepted = false;
-  /** 出错阶段只写本机诊断，不记录认证头或附件内容。 */
-  let stage = packet.diagnostics?.scene ? 'capabilities' : 'report';
-  try {
-    if (packet.diagnostics?.scene) {
-      const health = await fetch(new URL('/health', faultReportEndpoint), { signal, redirect: 'error' });
-      const capabilities = health.ok ? ((await health.json()) as { capabilities?: unknown }).capabilities : null;
-      if (!Array.isArray(capabilities) || !faultReportServiceCapabilities.every((capability) => capabilities.includes(capability))) throw new Error('Fault evidence service is not ready');
-    }
-    stage = 'report';
-    const response = await fetch(faultReportEndpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: content,
-      signal,
-      redirect: 'error',
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const receipt = (await response.json()) as FaultReportReceipt;
-    if (receipt.reportId !== reportId || !['received', 'submitted'].includes(receipt.status)) throw new Error('Invalid receipt');
-    if (receipt.status === 'submitted' && !/^https:\/\/github\.com\/imchenway\/zeus\/issues\/\d+$/u.test(receipt.issueUrl ?? '')) throw new Error('Invalid issue URL');
-    accepted = true;
-    stage = 'evidence';
-    for (const attachment of packet.diagnostics?.scene?.attachments ?? []) {
-      const bytes = await readFile(join(directory, `${reportId}.evidence`, attachment.name));
-      if (bytes.length !== attachment.bytes || createHash('sha256').update(bytes).digest('hex') !== attachment.sha256) throw new Error('Fault evidence identity mismatch');
-      const compressed = await compressEvidence(bytes);
-      if (compressed.length > faultEvidenceCompressedMaxBytes) throw new Error('Fault evidence exceeds upload limit');
-      signal.throwIfAborted();
-      const evidenceResponse = await fetch(`${faultReportEndpoint}/${reportId}/evidence/${attachment.sha256}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal,
-        redirect: 'error',
-        body: JSON.stringify({ name: attachment.name, bytes: attachment.bytes, sha256: attachment.sha256, gzip: compressed.toString('base64') }),
-      });
-      if (!evidenceResponse.ok) throw new Error(`Evidence HTTP ${evidenceResponse.status}`);
-      const evidenceReceipt = (await evidenceResponse.json()) as { reportId?: string; sha256?: string };
-      if (evidenceReceipt.reportId !== reportId || evidenceReceipt.sha256 !== attachment.sha256) throw new Error('Invalid evidence receipt');
-    }
-    stage = 'receipt';
-    await writeFrozenFaultPacket(join(directory, `${reportId}.receipt.json`), JSON.stringify(receipt));
-    await rm(join(directory, `${reportId}.pending.json`), { force: true });
-    return receipt;
-  } catch (error) {
-    void writeFile(join(directory, `${reportId}.delivery.json`), JSON.stringify({ failedAt: new Date().toISOString(), stage, accepted, detail: redactFaultReportText(error instanceof Error ? error.message : String(error), 1000) }), {
-      mode: 0o600,
-    }).catch(() => undefined);
-    throw new Error(
-      stage === 'receipt'
-        ? '故障报告已接收，但本机回执保存失败；请保留本机报告并稍后核对。'
-        : accepted
-          ? '故障摘要已接收，现场附件尚未完整确认；本机报告已保留，可稍后重试。'
-          : stage === 'capabilities'
-            ? '当前无法确认上报服务支持故障现场；报告已保存在本机，可稍后重试。'
-            : '暂时无法确认上报结果，请稍后重试。',
-      { cause: error },
-    );
-  }
+/** 保存已冻结的提交副本并写入本机回执；不联网。 */
+export async function finalizeSavedFaultReport(reportId: string, directory: string, reproduction?: string): Promise<FaultReportReceipt> {
+  await prepareFaultSubmission(reportId, directory, reproduction);
+  const receipt: FaultReportReceipt = { reportId, status: 'saved' };
+  await writeFrozenFaultPacket(join(directory, `${reportId}.receipt.json`), JSON.stringify(receipt));
+  await rm(join(directory, `${reportId}.pending.json`), { force: true });
+  return receipt;
 }
 
-/** 普通错误弹窗保留原入口，保存成功后才开始联网。 */
+/** 普通错误弹窗保留原入口，本机保存成功后返回回执。 */
 export async function submitFaultReport(input: unknown, options: FaultReportOptions): Promise<FaultReportReceipt> {
   const packet = await saveFaultReport(input, options);
-  return uploadSavedFaultReport(packet.reportId, options.directory);
+  return finalizeSavedFaultReport(packet.reportId, options.directory);
 }
 
 /** 只允许导出已采集的报告，不接受 Renderer 提供文件路径。 */

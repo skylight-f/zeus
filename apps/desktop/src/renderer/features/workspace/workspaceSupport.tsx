@@ -779,7 +779,7 @@ export const PROJECT_SIDEBAR_MIN_WIDTH = 174;
 export const PROJECT_SIDEBAR_MAX_WIDTH = 420;
 export const PROJECT_SIDEBAR_MIN_WORKSPACE_WIDTH = 520;
 export const PROJECT_SIDEBAR_SEPARATOR_WIDTH = 1;
-export const PROJECT_SIDEBAR_WIDTH_STORAGE_KEY = 'zeus.shell.project-sidebar-width:v1';
+export const PROJECT_SIDEBAR_WIDTH_STORAGE_KEY = 'astra.shell.project-sidebar-width:v1';
 
 export interface ProjectSidebarWidthStorage {
   getItem(key: string): string | null;
@@ -882,7 +882,7 @@ export function isDefinitiveNativeConversationStartRejection(error: unknown): er
   return error instanceof AstraApiError && error.status >= 400 && error.status < 500 && !error.recoveryRequired;
 }
 
-export const codexConfigImportPromptStorageKey = 'zeus.codex-config-import-prompt';
+export const codexConfigImportPromptStorageKey = 'astra.codex-config-import-prompt';
 export type CodexConfigImportPromptPreference = 'answered' | 'activation-required';
 
 export function readCodexConfigImportPromptPreference(storage: Pick<NativeConversationStartStorage, 'getItem'> | undefined): CodexConfigImportPromptPreference | null {

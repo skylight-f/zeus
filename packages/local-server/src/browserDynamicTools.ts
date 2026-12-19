@@ -26,7 +26,7 @@ export function astraBrowserDynamicTools(): CodexDynamicToolSpec[] {
   return [
     {
       type: 'namespace',
-      name: 'zeus_browser',
+      name: 'astra_browser',
       description: 'Default browser automation in Astra: inspect pages, interact with tabs, and use advanced browser methods. Supports the built-in browser, Chrome and Edge.',
       tools: [
         {

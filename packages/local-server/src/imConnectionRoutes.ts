@@ -148,7 +148,7 @@ function parseAgentPreset(value: unknown): ImAgentPresetRef {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw routeError('ASTRA_IM_AGENT_PRESET_INVALID', 'Agent Preset 无效。', 400);
   const record = value as Record<string, unknown>;
   assertExactKeys(record, ['digitalEmployeeId', 'kind']);
-  if (record.kind === 'zeus_default' && record.digitalEmployeeId === null) return { kind: 'zeus_default', digitalEmployeeId: null };
+  if (record.kind === 'astra_default' && record.digitalEmployeeId === null) return { kind: 'astra_default', digitalEmployeeId: null };
   if (record.kind === 'digital_employee' && typeof record.digitalEmployeeId === 'string' && record.digitalEmployeeId.trim()) return { kind: 'digital_employee', digitalEmployeeId: record.digitalEmployeeId.trim() };
   throw routeError('ASTRA_IM_AGENT_PRESET_INVALID', 'Agent Preset 无效。', 400);
 }

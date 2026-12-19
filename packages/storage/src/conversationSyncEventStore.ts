@@ -3,7 +3,7 @@ import type { AstraDatabasePort } from './databasePort.js';
 
 export const conversationSyncEventSchemaMigrationId = '20260821_0315_conversation_sync_events_v3';
 export const conversationSyncProtocolV2MigrationId = '20260826_0001_conversation_sync_protocol_v2';
-export const conversationSyncProtocolV2Generation = 'zeus-conversation-sync-v2';
+export const conversationSyncProtocolV2Generation = 'astra-conversation-sync-v2';
 export const defaultConversationSyncEventPageLimit = 100;
 export const maximumConversationSyncEventPageLimit = 1_000;
 export const defaultConversationSyncEventPageBytes = 256 * 1024;

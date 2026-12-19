@@ -4,7 +4,7 @@ import type { AstraDatabasePort } from './databasePort.js';
 export const digitalEmployeeStageHandoffMigrationId = '20260828_0373_digital_employee_stage_handoff_v1';
 
 /**
- * ZEUS-0373 只做前向加列；既有数字员工和阶段迁移的 checksum 必须保持不变。
+ * ASTRA-0373 只做前向加列；既有数字员工和阶段迁移的 checksum 必须保持不变。
  * 旧执行通过默认值明确保留为单会话模式，不凭空补造阶段、员工快照或交付物。
  */
 export function migrateDigitalEmployeeStageHandoffSchema(db: AstraDatabasePort): void {

@@ -580,7 +580,7 @@ export function createCodexApiClient(transport: LocalApiTransport): CodexApiClie
         commandType: codexPublicClientCommandTypes.skillInstall,
         scopeKind: 'provider_configuration',
         scopeId: codexPublicClientScopeIds.skills,
-        operationPrefix: 'zeus_skill_install',
+        operationPrefix: 'astra_skill_install',
         value,
       });
       return transport.request<SkillInstallResult>('/api/skills/install', { method: 'POST', body: JSON.stringify(body) });
@@ -591,7 +591,7 @@ export function createCodexApiClient(transport: LocalApiTransport): CodexApiClie
         commandType: codexPublicClientCommandTypes.skillRemove,
         scopeKind: 'provider_configuration',
         scopeId: codexPublicClientScopeIds.skills,
-        operationPrefix: 'zeus_skill_remove',
+        operationPrefix: 'astra_skill_remove',
         value,
       });
       return transport.request<{ removed: true; skillId: string; name: string }>(`/api/skills/${encodeURIComponent(skillId)}`, { method: 'DELETE', body: JSON.stringify(body) });

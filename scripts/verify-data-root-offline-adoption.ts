@@ -16,7 +16,7 @@ import {
 import { resolveDesktopKeychainService } from '../apps/desktop/src/main/secretServiceIdentity.js';
 
 const repositoryRoot = resolve(import.meta.dirname, '..');
-const probeRoot = await realpath(await mkdtemp(join(tmpdir(), 'zeus-data-root-offline-adoption-')));
+const probeRoot = await realpath(await mkdtemp(join(tmpdir(), 'astra-data-root-offline-adoption-')));
 const observed: Record<string, unknown> = {};
 
 try {
@@ -60,7 +60,7 @@ try {
   assert.equal(testPlan.layoutKind, 'legacy-flat');
   const testMarker = adoptAstraDataRootOffline({ ...testRequest, confirmationToken: testPlan.confirmationToken });
   assert.equal(testMarker.profile, 'test');
-  assert.equal(testMarker.bundleId, 'dev.hypha.zeus.test');
+  assert.equal(testMarker.bundleId, 'dev.hypha.astra.test');
   observed.testSuccess = {
     profile: testMarker.profile,
     distributionLabel: testMarker.bundleId,
@@ -189,7 +189,7 @@ async function verifyNoArgumentCli(root: string): Promise<Record<string, unknown
   const cases = [
     { name: 'no-arguments', args: [], expectedStatus: 2 },
     { name: 'help', args: ['--help'], expectedStatus: 0 },
-    { name: 'missing-root', args: ['--profile', 'production', '--distribution-label', 'dev.hypha.zeus', '--plan'], expectedStatus: 1 },
+    { name: 'missing-root', args: ['--profile', 'production', '--distribution-label', 'dev.hypha.astra', '--plan'], expectedStatus: 1 },
     { name: 'unknown', args: ['--unknown'], expectedStatus: 1 },
   ];
   const results = cases.map((item) => {

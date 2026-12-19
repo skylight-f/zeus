@@ -2,11 +2,11 @@
 
 ## 本次更新
 
-本版本汇总发行分支中通过检查的改动。[查看完整变更](https://github.com/skylight-f/zeus/compare/skylight-v0.1.21...183a45258febfc31dff458e9f892a0204b1590e9)。
+本版本汇总发行分支中通过检查的改动。[查看完整变更](https://github.com/skylight-f/astra/compare/skylight-v0.1.21...183a45258febfc31dff458e9f892a0204b1590e9)。
 
 ## 如何升级
 
-从 [Astra 发布页](https://github.com/skylight-f/zeus/releases/tag/skylight-v0.1.22) 下载 Astra-0.1.22-arm64.dmg，退出 Astra 后安装。
+从 [Astra 发布页](https://github.com/skylight-f/astra/releases/tag/skylight-v0.1.22) 下载 Astra-0.1.22-arm64.dmg，退出 Astra 后安装。
 Homebrew：`brew upgrade --cask skylight-f/tap/astra`。
 
 ## 系统要求与已知限制

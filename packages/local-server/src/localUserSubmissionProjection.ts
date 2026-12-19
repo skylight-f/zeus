@@ -29,9 +29,9 @@ export function projectLocallyAcceptedUserMessage(input: {
     conversationId: input.submission.conversationId,
     role: 'user',
     content: displayText || text,
-    source: 'zeus_local_submission',
+    source: 'astra_local_submission',
     metadata: {
-      inputOrigin: 'zeus_local',
+      inputOrigin: 'astra_local',
       submissionId: input.submission.id,
       clientUserMessageId: input.submission.clientMessageId,
       ...(Array.isArray(submissionInput.attachments) && submissionInput.attachments.length ? { attachments: submissionInput.attachments } : {}),

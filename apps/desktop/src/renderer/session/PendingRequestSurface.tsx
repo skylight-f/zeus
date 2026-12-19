@@ -1232,7 +1232,7 @@ function requestRemainingMs(request: Pick<NativePendingRequest, 'expiresAt'>): n
 }
 
 function ruiDraftStorageKey(requestId: string): string {
-  return `zeus.request-user-input-draft:v1:${requestId}`;
+  return `astra.request-user-input-draft:v1:${requestId}`;
 }
 
 function restoreRuiDraft(

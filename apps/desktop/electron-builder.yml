@@ -1,4 +1,4 @@
-appId: dev.hypha.zeus
+appId: dev.hypha.astra
 productName: Astra
 artifactName: Astra-${version}-${arch}.${ext}
 # Electron 版本由根 package.json 指定，打包入口显式传递，避免产物继续使用旧版本。

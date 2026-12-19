@@ -8,7 +8,7 @@
 
 ## 如何升级
 
-退出 Astra 后，从[发布页](https://github.com/skylight-f/zeus/releases/tag/skylight-v0.1.54)下载适用于本机的安装包。Apple Silicon Mac 使用 Astra-0.1.54-arm64.dmg。
+退出 Astra 后，从[发布页](https://github.com/skylight-f/astra/releases/tag/skylight-v0.1.54)下载适用于本机的安装包。Apple Silicon Mac 使用 Astra-0.1.54-arm64.dmg。
 
 通过 Homebrew 安装的用户可以运行 `brew update && brew upgrade --cask skylight-f/tap/astra`。
 
@@ -18,4 +18,4 @@ CodeBuddy 接入需要先安装并登录官方 CLI。Hy4 flash 的限免资格�
 
 ## 发布验证
 
-安装包与产物校验结果见[发行流水线](https://github.com/skylight-f/zeus/actions/workflows/release.yml)。
+安装包与产物校验结果见[发行流水线](https://github.com/skylight-f/astra/actions/workflows/release.yml)。

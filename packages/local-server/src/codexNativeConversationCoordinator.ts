@@ -1697,7 +1697,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       source: 'codex_native',
       metadata: {
         ...stableMetadata,
-        inputOrigin: submission ? 'zeus_local' : 'remote_device',
+        inputOrigin: submission ? 'astra_local' : 'remote_device',
         ...(clientMessageId ? { clientUserMessageId: clientMessageId } : {}),
         ...(submission ? { attachments: submissionAttachments(submission) } : {}),
         ...(taskPushLayout ? { taskPushLayout } : {}),
@@ -1830,7 +1830,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     if (!submission) return { inputOrigin: 'remote_device' };
     const input = parseJsonRecord(submission.inputJson);
     return {
-      inputOrigin: 'zeus_local',
+      inputOrigin: 'astra_local',
       ...(typeof input.displayText === 'string' && input.displayText.trim() ? { displayText: input.displayText } : {}),
       ...(isRecord(input.taskPushLayout) && input.taskPushLayout.kind === 'task_push' ? { taskPushLayout: input.taskPushLayout } : {}),
       ...(input.origin === 'implement_plan' ? { origin: input.origin } : {}),

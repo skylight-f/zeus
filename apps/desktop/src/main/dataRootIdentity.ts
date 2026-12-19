@@ -1,5 +1,5 @@
 import { assertOwnedPathSync, ensurePrivatePathSync, openRegularFileNoFollowSync, publishFileSync, readPrivateFileInOwnedDirectorySync, windowsSecurityRequest } from '@astra/storage/platform-security';
-import { astraDataRootIdentityPath, usesLegacyAstraDataNames } from '@astra/local-server/astra-data-layout';
+import { astraDataRootIdentityPath } from '@astra/local-server/astra-data-layout';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { closeSync, constants as fsConstants, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, unlinkSync, writeFileSync, type BigIntStats } from 'node:fs';
@@ -13,13 +13,13 @@ import { canonicalizeAstraDataRootPath } from './astraDataRootPath.js';
 export { astraDataRootIdentityFileName, astraDataRootIdentityPath } from '@astra/local-server/astra-data-layout';
 export const astraDataRootIdentitySchemaGeneration = 1;
 
-const markerFormat = 'zeus-data-root-identity';
+const markerFormat = 'astra-data-root-identity';
 const markerFormatVersion = 1;
 const maximumMarkerBytes = 32 * 1024;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const sha256Pattern = /^[0-9a-f]{64}$/u;
 const sqliteHeader = Buffer.from('SQLite format 3\0', 'binary');
-const offlineAdoptionConfirmationVersion = 'zeus-data-root-offline-adoption-v1';
+const offlineAdoptionConfirmationVersion = 'astra-data-root-offline-adoption-v1';
 const dataRootPreparationTimeoutMs = 15_000;
 const dataRootPreparationWaitBuffer = new Int32Array(new SharedArrayBuffer(4));
 /** 进程内缓存已完整校验的不可变身份 marker；文件身份或时间戳变化时失效重新走原生读取。 */
@@ -87,7 +87,7 @@ export interface AstraDataRootOfflineAdoptionRequest {
 }
 
 export interface AstraDataRootOfflineAdoptionPlan {
-  format: 'zeus-data-root-offline-adoption-plan';
+  format: 'astra-data-root-offline-adoption-plan';
   formatVersion: 1;
   canonicalRoot: string;
   profile: AstraDataRootOfflineAdoptionProfile;
@@ -122,11 +122,11 @@ interface OfflineAdoptionInspection {
 }
 
 export function expectedBundleIdForDataRootProfile(profile: AstraDataRootProfile): string {
-  if (profile === 'production') return 'dev.hypha.zeus';
-  if (profile === 'test') return 'dev.hypha.zeus.test';
+  if (profile === 'production') return 'dev.hypha.astra';
+  if (profile === 'test') return 'dev.hypha.astra.test';
   // 开发态通常运行于共享 Electron.app，没有 Astra 独立 code-sign bundle ID。
   // 该值只是一项显式 distribution label，marker 的 bundleIdentityKind 会防止把它误述为签名身份。
-  return 'dev.hypha.zeus.development';
+  return 'dev.hypha.astra.development';
 }
 
 export function bundleIdentityKindForDataRootProfile(profile: AstraDataRootProfile): AstraDataRootBundleIdentityKind {
@@ -386,7 +386,7 @@ function assertOfflineAdoptionProfilePathIsolation(root: string, profile: AstraD
     assertTestDataRootIsolation({ requestedRoot: root, homeDirectory, appDataDirectory });
     return;
   }
-  const protectedNonProductionRoots = ['.astra-test', '.astra-development', '.zeus-test', '.zeus-development'].map((name) => canonicalizePotentialPathForComparison(join(homeDirectory, name)));
+  const protectedNonProductionRoots = ['.astra-test', '.astra-development'].map((name) => canonicalizePotentialPathForComparison(join(homeDirectory, name)));
   const conflicting = protectedNonProductionRoots.find((candidate) => pathsOverlap(root, candidate));
   if (conflicting) {
     throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_PROFILE_PATH_MISMATCH', `production adoption 不能认领 Test/development 路径或其父子目录：${conflicting}`);
@@ -560,7 +560,7 @@ function createOfflineAdoptionPlan(normalized: NormalizedOfflineAdoptionRequest,
     inventorySha256: inspection.inventorySha256,
   };
   return Object.freeze({
-    format: 'zeus-data-root-offline-adoption-plan',
+    format: 'astra-data-root-offline-adoption-plan',
     formatVersion: 1,
     canonicalRoot: normalized.root,
     profile: normalized.profile,
@@ -580,8 +580,7 @@ function createOfflineAdoptionPlan(normalized: NormalizedOfflineAdoptionRequest,
 }
 
 function acquireDataRootPreparationLock(root: string): () => void {
-  const appName = usesLegacyAstraDataNames(root) ? 'zeus' : 'astra';
-  const lockPath = join(dirname(root), `.${basename(root)}.${appName}-data-preparation-lock.sqlite`);
+  const lockPath = join(dirname(root), `.${basename(root)}.astra-data-preparation-lock.sqlite`);
   mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 });
   const deadline = Date.now() + dataRootPreparationTimeoutMs;
 

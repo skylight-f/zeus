@@ -1,6 +1,6 @@
 @import './selectionComment.css';
 
-/* ZEUS-0074：会话右上角只汇总真实执行现场与既有 Git 能力，不在 Renderer 猜测工作区状态。 */
+/* ASTRA-0074：会话右上角只汇总真实执行现场与既有 Git 能力，不在 Renderer 猜测工作区状态。 */
 /* 屏幕画面独立悬浮在来源卡下方，控制身份仍属于当前会话。 */
 .session-computer-preview {
   flex: 0 0 auto;
@@ -216,7 +216,7 @@
   flex: 0 0 auto;
 }
 
-/* ZEUS-0160：宽屏空闲区直接承载环境卡；右侧工作面或窄窗口继续使用顶部按钮。 */
+/* ASTRA-0160：宽屏空闲区直接承载环境卡；右侧工作面或窄窗口继续使用顶部按钮。 */
 .session-codex-parity-v1 .session-quick-actions-surface[data-presentation='persistent'] {
   inline-size: 300px;
   /* 顶部对齐会话主面板上沿，与左侧导航面板顶部保持同一水平线。 */
@@ -626,7 +626,7 @@
   }
 }
 
-/* ZEUS-0176：代码审查只在确认后创建独立会话；权限沿用当前会话并保持只读展示。 */
+/* ASTRA-0176：代码审查只在确认后创建独立会话；权限沿用当前会话并保持只读展示。 */
 .session-code-review-portal-root.macos-ai-app {
   position: fixed;
   inset: 0;
@@ -792,7 +792,7 @@
   }
 }
 
-/* ZEUS-0215：会话标题状态复用任务状态下拉，颜色和选项继续来自项目配置。 */
+/* ASTRA-0215：会话标题状态复用任务状态下拉，颜色和选项继续来自项目配置。 */
 .session-codex-parity-v1 .session-thread-task-status.astra-select,
 .session-codex-parity-v1 .session-thread-task-status.task-status-chip {
   flex: 0 0 auto;
@@ -2688,7 +2688,7 @@
   position: relative;
 }
 
-/* ZEUS-0367：会话 Markdown 由 markstream-react 增量挂载，外层会话视口继续负责虚拟化。 */
+/* ASTRA-0367：会话 Markdown 由 markstream-react 增量挂载，外层会话视口继续负责虚拟化。 */
 .session-codex-parity-v1 .session-conversation-markdown > .markstream-react.markdown-renderer {
   /* 新增文字快速显现，避免淡入时间叠加流式缓冲；减少动态效果仍由下方媒体规则接管。 */
   --stream-update-fade-duration: 140ms;
@@ -6328,7 +6328,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   z-index: 5;
 }
 
-/* ZEUS-0732：排队卡片与输入框共用底部列宽，队列更新不重建编辑器。 */
+/* ASTRA-0732：排队卡片与输入框共用底部列宽，队列更新不重建编辑器。 */
 .session-codex-parity-v1 .session-composer-stack {
   display: grid;
   /* 队列和编辑器始终以当前会话栏的可用宽度排版。 */
@@ -10336,7 +10336,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   }
 }
 
-/* ZEUS-0240：统一选项行对齐，并把询问操作收进当前内容的行尾。 */
+/* ASTRA-0240：统一选项行对齐，并把询问操作收进当前内容的行尾。 */
 .session-codex-parity-v1 .session-rui-request .session-question-options {
   column-gap: 8px;
   grid-template-columns: 32px fit-content(15rem) minmax(0, 1fr) auto;
@@ -10720,7 +10720,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   }
 }
 
-/* ZEUS-0117：文件编辑审批对齐参考图，同时保留真实权限模式和安全决策边界。 */
+/* ASTRA-0117：文件编辑审批对齐参考图，同时保留真实权限模式和安全决策边界。 */
 .session-codex-parity-v1 .session-approval-request.is-compact-approval {
   border-radius: 18px;
   padding: 18px 24px 16px;
@@ -11454,7 +11454,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   }
 }
 
-/* ZEUS-0181：完全访问属于会话级高风险切换，使用居中弹窗完整说明真实能力与风险。 */
+/* ASTRA-0181：完全访问属于会话级高风险切换，使用居中弹窗完整说明真实能力与风险。 */
 .session-permission-dialog-portal-root.macos-ai-app {
   background: transparent;
 }
@@ -11953,7 +11953,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   }
 }
 
-/* ZEUS-0171：两个会话入口共用可读正文尺寸，过程内容保留次要色，普通答复单独增强清晰度。 */
+/* ASTRA-0171：两个会话入口共用可读正文尺寸，过程内容保留次要色，普通答复单独增强清晰度。 */
 .session-codex-parity-v1 {
   --session-answer-text: rgb(29 31 34);
   --session-process-text: var(--session-text-muted);
@@ -11974,7 +11974,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   color: var(--session-process-text);
 }
 
-/* ZEUS-0274：过程说明与顶层过程行共用正文尺寸，活动状态不得改变阅读层级。 */
+/* ASTRA-0274：过程说明与顶层过程行共用正文尺寸，活动状态不得改变阅读层级。 */
 .session-codex-parity-v1 .session-commentary-flow .session-markdown,
 .session-codex-parity-v1 .session-reasoning-summary,
 .session-codex-parity-v1 .session-activity-live,
@@ -12020,7 +12020,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   }
 }
 
-/* ZEUS-0212：输入优先，左侧保留权限与计划，右侧承载上下文占用、速度、完整模型名与推理强度。 */
+/* ASTRA-0212：输入优先，左侧保留权限与计划，右侧承载上下文占用、速度、完整模型名与推理强度。 */
 .session-codex-parity-v1 .session-composer-input-frame > textarea {
   /* 保持原自动测量函数为目标输入设置的最小高度。 */
   min-block-size: 48px;
@@ -12523,7 +12523,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   opacity: 1;
 }
 
-/* ZEUS-0294：会话页只定义触发器布局，浮层、搜索、选项和滚动统一复用 AstraSelect。 */
+/* ASTRA-0294：会话页只定义触发器布局，浮层、搜索、选项和滚动统一复用 AstraSelect。 */
 .session-codex-parity-v1 .session-new-conversation-context-select.astra-select,
 .session-codex-parity-v1 .session-composer-dropdown.astra-select {
   display: inline-grid;
@@ -12857,7 +12857,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
     inline-size: 28px;
   }
 }
-/* ZEUS-0327：环境弹层打开时让标题栏越过右侧工作面；原生网页仍由 suspended 通道单独隐藏。 */
+/* ASTRA-0327：环境弹层打开时让标题栏越过右侧工作面；原生网页仍由 suspended 通道单独隐藏。 */
 .session-codex-parity-v1 .session-thread-header[data-quick-actions-popover-open='true'] {
   z-index: 35;
 }
@@ -13176,14 +13176,14 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   }
 }
 
-/* ZEUS-0306：队列靠近输入区完整呈现。 */
+/* ASTRA-0306：队列靠近输入区完整呈现。 */
 .session-codex-parity-v1 .session-queued-message-reference span {
   overflow-wrap: anywhere;
   text-overflow: clip;
   white-space: pre-wrap;
 }
 
-/* ZEUS-0307、ZEUS-0338：会话工作态共享低饱和蓝灰；正文流焦点与工具状态各自保持连续反馈。 */
+/* ASTRA-0307、ASTRA-0338：会话工作态共享低饱和蓝灰；正文流焦点与工具状态各自保持连续反馈。 */
 .session-codex-parity-v1 {
   --session-working-color: color-mix(in oklab, var(--session-accent) 38%, var(--session-text-muted));
   --session-working-halo: color-mix(in oklab, var(--session-working-color) 15%, transparent);

@@ -1613,7 +1613,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
       /** 环境根与最近存在的父目录均复验，拒绝通过符号链接写入原项目或其他任务。 */
       const root = await realpath(environment.rootPath);
       /** 任务目录必须位于项目约定的隔离根内。 */
-      const container = await realpath(managedWorktreeContainer(project.localPath, environment.rootPath));
+      const container = await realpath(managedWorktreeContainer(project.localPath));
       /** 按项目相对布局定位新增任务工作目录。 */
       const target = resolve(root, repository.relativePath);
       if (!isPathInsideRoot(root, container) || (target !== root && !isPathInsideRoot(target, root))) workspaceGitReject(409, 'ASTRA_TASK_WORKTREE_PATH_INVALID', '新增仓库必须位于当前隔离环境内部。');

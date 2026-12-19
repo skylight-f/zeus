@@ -68,7 +68,7 @@ export function conversationUsedResources(items: Array<{ type: string; payload: 
     const namespace = informationString(payload.server ?? payload.namespace);
     /** 不同供应商的工具名归为同一展示字段。 */
     const name = informationString(payload.tool ?? payload.toolName ?? payload.name);
-    if (type === 'mcptoolcall' || (toolCall && (namespace?.startsWith('zeus_mcp_') || name?.startsWith('mcp__') || name?.startsWith('zeus_mcp_')))) {
+    if (type === 'mcptoolcall' || (toolCall && (namespace?.startsWith('astra_mcp_') || name?.startsWith('mcp__') || name?.startsWith('astra_mcp_')))) {
       /** 缺少工具名称时仍保留已确认的服务器。 */
       const label = [namespace, name].filter(Boolean).join(' / ');
       if (label) mcp.add(label);

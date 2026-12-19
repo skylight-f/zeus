@@ -695,7 +695,7 @@ export function parseMainCommandRequest<TBody>(value: unknown, expectedCommandTy
 export function createSystemMainCommandEnvelope(commandType: string, scopeId: string, now = new Date().toISOString()): CommandEnvelope {
   const commandId = randomUUID();
   return parseCommandEnvelope({
-    schemaGeneration: 'zeus-command-envelope-v1',
+    schemaGeneration: 'astra-command-envelope-v1',
     commandId,
     commandType,
     actor: { kind: 'user', id: 'desktop-native-user' },

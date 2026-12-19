@@ -25,7 +25,7 @@ export function automationAgentDynamicTools(): CodexDynamicToolSpec[] {
   return [
     {
       type: 'namespace',
-      name: 'zeus_automation',
+      name: 'astra_automation',
       description:
         'Delegate browser or computer work to the configured operation model. Tasks run asynchronously as ordinary Astra subagents and remain visible in the current conversation. After delegation, finish the current turn without a user-facing answer. Astra shows task progress and automatically resumes the parent with the result. Give the user one consolidated answer after the result arrives. Do not poll or wait unless the user asks. Before operating, read settings; follow-conversation mode uses the normal tools directly. Use followup for corrections and stop for cancellation.',
       tools: [

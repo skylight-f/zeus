@@ -1,26 +1,9 @@
-import { lstatSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
 export const astraDataRootIdentityFileName = '.astra-root-identity.json';
-export const legacyAstraDataRootIdentityFileName = '.zeus-root-identity.json';
 
 export function astraDataRootIdentityPath(rootPath: string): string {
-  return existingDataPath(normalizeRoot(rootPath), astraDataRootIdentityFileName, legacyAstraDataRootIdentityFileName);
-}
-
-export function usesLegacyAstraDataNames(rootPath: string): boolean {
-  const root = normalizeRoot(rootPath);
-  return [join(root, legacyAstraDataRootIdentityFileName), join(root, 'data', 'zeus.db'), join(root, 'zeus.db'), join(root, 'data', 'zeus.config.json'), join(root, 'zeus.config.json')].some(
-    (path) => lstatSync(path, { throwIfNoEntry: false }) !== undefined,
-  );
-}
-
-/** An existing profile stays at its original paths so stored absolute resource links remain valid. */
-function existingDataPath(directory: string, current: string, legacy: string, flatDirectory?: string): string {
-  const currentPath = join(directory, current);
-  const legacyPath = join(directory, legacy);
-  const hasLegacy = lstatSync(legacyPath, { throwIfNoEntry: false }) || (flatDirectory && lstatSync(join(flatDirectory, legacy), { throwIfNoEntry: false }));
-  return !lstatSync(currentPath, { throwIfNoEntry: false }) && hasLegacy ? legacyPath : currentPath;
+  return join(normalizeRoot(rootPath), astraDataRootIdentityFileName);
 }
 
 export type AstraDataOwner = 'astra' | 'electron' | 'browser' | 'provider';
@@ -134,7 +117,7 @@ export function createAstraDataLayout(rootPath: string): AstraDataLayout {
   const runtimeDirectory = join(root, 'runtime');
   const profileDirectory = join(root, 'profile');
   const electronUserData = join(profileDirectory, 'electron');
-  const database = existingDataPath(dataDirectory, 'astra.db', 'zeus.db', root);
+  const database = join(dataDirectory, 'astra.db');
   return finalizeLayout({
     kind: 'layered',
     root,
@@ -149,7 +132,7 @@ export function createAstraDataLayout(rootPath: string): AstraDataLayout {
     migrationQuarantine: join(runtimeDirectory, 'quarantine'),
     rootIdentity: astraDataRootIdentityPath(root),
     database,
-    localConfig: existingDataPath(dataDirectory, 'astra.config.json', 'zeus.config.json', root),
+    localConfig: join(dataDirectory, 'astra.config.json'),
     agentRules: join(dataDirectory, 'agent-rules'),
     localLogs: join(dataDirectory, 'logs', 'local-server'),
     taskAttachments: join(artifactsDirectory, 'task-attachments'),
@@ -175,7 +158,7 @@ export function createAstraDataLayout(rootPath: string): AstraDataLayout {
     codexLegacyImports: join(backupsDirectory, 'imports', 'codex-legacy'),
     codexConfigImportBackups: join(backupsDirectory, 'imports', 'codex'),
     databaseBackups: join(backupsDirectory, 'database'),
-    databaseMigrationBackup: existingDataPath(join(backupsDirectory, 'database'), 'astra.db.pre-native-sqlite.bak', 'zeus.db.pre-native-sqlite.bak'),
+    databaseMigrationBackup: join(backupsDirectory, 'database', 'astra.db.pre-native-sqlite.bak'),
     executionHost: join(runtimeDirectory, 'execution-host'),
     browserExtensionRuntime: join(runtimeDirectory, 'browser-extension'),
     releaseUpdates: join(runtimeDirectory, 'updates'),
@@ -189,7 +172,7 @@ export function createAstraDataLayout(rootPath: string): AstraDataLayout {
  */
 export function createLegacyFlatAstraDataLayout(rootPath: string): AstraDataLayout {
   const root = normalizeRoot(rootPath);
-  const database = existingDataPath(root, 'astra.db', 'zeus.db');
+  const database = join(root, 'astra.db');
   return finalizeLayout({
     kind: 'legacy-flat',
     root,
@@ -204,7 +187,7 @@ export function createLegacyFlatAstraDataLayout(rootPath: string): AstraDataLayo
     migrationQuarantine: join(root, '.layout-quarantine'),
     rootIdentity: astraDataRootIdentityPath(root),
     database,
-    localConfig: existingDataPath(root, 'astra.config.json', 'zeus.config.json'),
+    localConfig: join(root, 'astra.config.json'),
     // 旧平铺布局没有规则真源目录，给出迁移搬运用的确定路径即可。
     agentRules: join(root, 'agent-rules'),
     localLogs: `${database}.logs`,
@@ -231,7 +214,7 @@ export function createLegacyFlatAstraDataLayout(rootPath: string): AstraDataLayo
     codexLegacyImports: join(root, 'codex-legacy-import'),
     codexConfigImportBackups: join(root, 'imports', 'codex'),
     databaseBackups: root,
-    databaseMigrationBackup: existingDataPath(root, 'astra.db.pre-native-sqlite.bak', 'zeus.db.pre-native-sqlite.bak'),
+    databaseMigrationBackup: join(root, 'astra.db.pre-native-sqlite.bak'),
     executionHost: join(root, 'execution-host'),
     browserExtensionRuntime: join(root, 'browser-extension-runtime'),
     releaseUpdates: join(root, 'updates'),

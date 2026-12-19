@@ -118,5 +118,5 @@ function parseOutput(value: string | Buffer | null): Record<string, unknown> {
 }
 
 function assertProbe(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Error(`Zeus Test 启动快照行为验证失败：${message}`);
+  if (!condition) throw new Error(`Astra Test 启动快照行为验证失败：${message}`);
 }

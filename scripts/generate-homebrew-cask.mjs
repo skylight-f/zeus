@@ -38,13 +38,13 @@ export function renderHomebrewCask({ version, arch, sha256 }) {
 
   app "${distributionAppName}.app"
 
-  uninstall quit: "dev.hypha.zeus"
+  uninstall quit: "dev.hypha.astra"
 
   zap trash: [
     "~/Library/Application Support/Astra",
-    "~/Library/Caches/dev.hypha.zeus",
+    "~/Library/Caches/dev.hypha.astra",
     "~/Library/Logs/Astra",
-    "~/Library/Preferences/dev.hypha.zeus.plist",
+    "~/Library/Preferences/dev.hypha.astra.plist",
   ]
 end
 `;

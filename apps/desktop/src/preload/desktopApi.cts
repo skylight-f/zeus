@@ -65,7 +65,7 @@ export function createDesktopApi(transport: DesktopTransport) {
   async function invokeMainCommand(channel: string, commandType: string, scopeKind: MainCommandScopeKind, scopeId: string, body: unknown = null): Promise<unknown> {
     const commandId = globalThis.crypto.randomUUID();
     const envelope = Object.freeze({
-      schemaGeneration: 'zeus-command-envelope-v1',
+      schemaGeneration: 'astra-command-envelope-v1',
       commandId,
       commandType,
       actor: Object.freeze({ kind: 'user', id: 'desktop-renderer-user' }),
