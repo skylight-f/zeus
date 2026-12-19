@@ -291,10 +291,15 @@ export function registerGitWorkbenchHost(trusted: (win: BrowserWindow) => boolea
       const runtime = await starting;
       requireValid(!win.isDestroyed() && value.entry === entry() && !sessions.has(id));
       retain(runtime);
+      const contents = event.sender;
       const dispose = () => close(id);
+      // did-start-loading 会因子框架（例如工作台 iframe 或文件预览）加载触发，只撤销主框架跨文档导航。
+      const disposeOnNavigation = (_event: Electron.Event, _url: string, isInPlace: boolean, isMainFrame: boolean) => {
+        if (isMainFrame && !isInPlace) dispose();
+      };
       win.once('closed', dispose);
-      event.sender.once('did-start-loading', dispose);
-      event.sender.once('render-process-gone', dispose);
+      contents.on('did-start-navigation', disposeOnNavigation);
+      contents.once('render-process-gone', dispose);
       sessions.set(id, {
         win,
         projectId: project.id,
@@ -304,9 +309,9 @@ export function registerGitWorkbenchHost(trusted: (win: BrowserWindow) => boolea
         pending: new Map(),
         dispose: () => {
           win.off('closed', dispose);
-          if (!event.sender.isDestroyed()) {
-            event.sender.off('did-start-loading', dispose);
-            event.sender.off('render-process-gone', dispose);
+          if (!contents.isDestroyed()) {
+            contents.off('did-start-navigation', disposeOnNavigation);
+            contents.off('render-process-gone', dispose);
           }
         },
       });
