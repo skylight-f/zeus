@@ -81,6 +81,8 @@ interface CommandDraft {
   enabled: boolean;
   riskFlags: CommandRiskFlags;
   parameters: CommandParameterDefinition[];
+  /** 编辑时选择的目标作用域：global 或目标项目 ID。 */
+  scopeTarget: string;
 }
 
 interface CommandPermissionRequest {
@@ -101,6 +103,7 @@ const emptyDraft: CommandDraft = {
   enabled: true,
   riskFlags: { gitWrite: false, outsideProjectWrite: false, externalServiceWrite: false },
   parameters: [],
+  scopeTarget: 'global',
 };
 
 const COMMAND_RUN_LOG_PAGE_SIZE = 1_000;
@@ -493,8 +496,15 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
   const settings = props.mode === 'settings';
   const [createScope, setCreateScope] = useState('global');
   const scopeLabels = new Map<string, string>([['global', zh ? '全局' : 'Global'], ...(props.projects ?? []).map((project) => [project.id, project.name] as const)]);
+  /** 项目弹窗只展示全局和当前项目两个可迁移目标。 */
+  const editScopeLabels = props.project
+    ? new Map<string, string>([
+        ['global', zh ? '全局' : 'Global'],
+        [props.project.id, props.project.name],
+      ])
+    : scopeLabels;
 
-  const scopeLabel = (command: CommandDefinition) => scopeLabels.get(command.projectId ?? 'global') ?? command.projectId;
+  const scopeLabel = (command: CommandDefinition) => scopeLabels.get(command.projectId ?? 'global') ?? command.projectId ?? 'global';
   const commands = useMemo(() => {
     const items = definitionsSnapshot.value ?? [];
     if (!settings) return items;
@@ -767,8 +777,8 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
   }
 
   function openCreate(): void {
-    setDraft({ ...emptyDraft, riskFlags: { ...emptyDraft.riskFlags }, parameters: [] });
-    setCreateScope('global');
+    setDraft({ ...emptyDraft, riskFlags: { ...emptyDraft.riskFlags }, parameters: [], scopeTarget: settings ? 'global' : (props.project?.id ?? 'global') });
+    setCreateScope(settings ? 'global' : (props.project?.id ?? 'global'));
     setEditing('new');
     setError(null);
   }
@@ -786,6 +796,7 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
       enabled: command.enabled,
       riskFlags: { ...command.riskFlags },
       parameters: command.parameters.map((parameter) => ({ ...parameter })),
+      scopeTarget: command.projectId ?? 'global',
     });
     setEditing(command);
     setError(null);
@@ -801,13 +812,15 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
       /** 保存回执已包含定义，目录补读不再阻塞编辑器关闭。 */
       let saved: CommandDefinition | undefined;
       if (editing === 'new') {
-        const target = settings ? createScope : props.project?.id;
+        const target = createScope;
         if (target === 'global') saved = await props.client.createGlobalCommand(input);
         else if (target) saved = await props.client.createProjectCommand(target, input);
-      } else if (editing.scope === 'global') {
-        saved = await props.client.updateGlobalCommand(editing.id, input, editing.revision);
-      } else if (editing.projectId) {
-        saved = await props.client.updateProjectCommand(editing.projectId, editing.id, input, editing.revision);
+      } else {
+        const targetScope: CommandDefinition['scope'] = draft.scopeTarget === 'global' ? 'global' : 'project';
+        const targetProjectId = targetScope === 'global' ? null : draft.scopeTarget;
+        const patch = { ...input, scope: targetScope, projectId: targetProjectId };
+        if (editing.scope === 'global') saved = await props.client.updateGlobalCommand(editing.id, patch, editing.revision);
+        else if (editing.projectId) saved = await props.client.updateProjectCommand(editing.projectId, editing.id, patch, editing.revision);
       }
       if (!saved) throw new Error(zh ? '请选择命令所属项目。' : 'Select a project for this command.');
       invalidateCommandDefinitions(props.client);
@@ -1084,10 +1097,20 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
               language={errorLanguage}
               title={editing === 'new' ? (zh ? '新建命令' : 'New command') : (zh ? '编辑命令' : 'Edit command') + (settings ? ' · ' + scopeLabel(editing) : '')}
               scopePicker={
-                settings && editing === 'new' ? (
+                (settings && editing === 'new') || editing !== null ? (
                   <div className="wide">
                     <span>{zh ? '适用范围' : 'Scope'}</span>
-                    <AstraSelect<string> ariaLabel={zh ? '适用范围' : 'Scope'} size="regular" value={createScope} options={Array.from(scopeLabels, ([value, label]) => ({ value, label }))} onChange={setCreateScope} disabled={busy} />
+                    <AstraSelect<string>
+                      ariaLabel={zh ? '适用范围' : 'Scope'}
+                      size="regular"
+                      value={editing === 'new' ? createScope : draft.scopeTarget}
+                      options={Array.from(editing === 'new' && settings ? scopeLabels : editScopeLabels, ([value, label]) => ({ value, label }))}
+                      onChange={(value) => {
+                        if (editing === 'new') setCreateScope(value);
+                        else setDraft((current) => ({ ...current, scopeTarget: value }));
+                      }}
+                      disabled={busy}
+                    />
                   </div>
                 ) : null
               }

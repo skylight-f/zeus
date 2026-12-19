@@ -85,6 +85,9 @@ export interface CreateStoredCommandInput extends CommandDefinitionInput {
 
 export interface UpdateStoredCommandInput extends CommandDefinitionInput {
   revision: number;
+  /** 省略时保留原作用域；项目命令需要配套的 projectId。 */
+  scope?: CommandScope;
+  projectId?: string | null;
 }
 
 export interface CommandTokenConflict {
@@ -311,11 +314,13 @@ export class CommandDefinitionRepository {
     this.db.transaction(() => {
       this.db.execute(
         `UPDATE command_definitions
-         SET name = ?, normalized_name = ?, title = ?, description = ?, command_text = ?, command_shell = ?, command_kind = ?,
+         SET scope = ?, project_id = ?, name = ?, normalized_name = ?, title = ?, description = ?, command_text = ?, command_shell = ?, command_kind = ?,
              parameters_json = ?, timeout_seconds = ?, enabled = ?,
              risk_flags_json = ?, revision = ?, updated_at = ?
          WHERE id = ? AND deleted_at IS NULL`,
         [
+          input.scope ?? existing.scope,
+          input.projectId === undefined ? existing.projectId : input.projectId,
           input.name.trim(),
           normalizeCommandToken(input.name),
           input.title.trim(),

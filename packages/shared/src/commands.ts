@@ -75,6 +75,12 @@ export interface CommandDefinitionInput {
   riskFlags?: Partial<CommandRiskFlags>;
 }
 
+/** 更新命令时可同时迁移作用域；省略时保持原作用域。 */
+export interface CommandDefinitionUpdateInput extends Partial<CommandDefinitionInput> {
+  scope?: CommandScope;
+  projectId?: string | null;
+}
+
 export type CommandRunStatus = 'pending_confirmation' | 'starting' | 'running' | 'stopping' | 'succeeded' | 'failed' | 'timed_out' | 'cancelled' | 'rejected';
 export type CommandRunTrigger = 'desktop' | 'telegram'; // 'telegram' 仅用于兼容历史记录，不再产生
 

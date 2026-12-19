@@ -18,6 +18,7 @@ import {
   type CommandConfirmation,
   type CommandDefinition,
   type CommandDefinitionInput,
+  type CommandDefinitionUpdateInput,
   type CommandParameterDefinition,
   type CommandRun,
   type CommandRunTrigger,
@@ -131,7 +132,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
 
   options.server.post('/api/commands/global', async (request: FastifyRequest<{ Body: CommandCenterMutationRequest<CommandDefinitionInput> }>, reply) => runCommandRoute(reply, () => createDefinition('global', null, request.body, reply)));
 
-  options.server.patch('/api/commands/global/:commandId', async (request: FastifyRequest<{ Params: { commandId: string }; Body: CommandCenterMutationRequest<Partial<CommandDefinitionInput>> }>, reply) =>
+  options.server.patch('/api/commands/global/:commandId', async (request: FastifyRequest<{ Params: { commandId: string }; Body: CommandCenterMutationRequest<CommandDefinitionUpdateInput> }>, reply) =>
     runCommandRoute(reply, () => updateDefinition('global', null, request.params.commandId, request.body, reply)),
   );
 
@@ -149,7 +150,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     return runCommandRoute(reply, () => createDefinition('project', request.params.projectId, request.body, reply));
   });
 
-  options.server.patch('/api/projects/:projectId/commands/:commandId', async (request: FastifyRequest<{ Params: { projectId: string; commandId: string }; Body: CommandCenterMutationRequest<Partial<CommandDefinitionInput>> }>, reply) => {
+  options.server.patch('/api/projects/:projectId/commands/:commandId', async (request: FastifyRequest<{ Params: { projectId: string; commandId: string }; Body: CommandCenterMutationRequest<CommandDefinitionUpdateInput> }>, reply) => {
     if (!requireProject(request.params.projectId, reply)) return;
     return runCommandRoute(reply, () => updateDefinition('project', request.params.projectId, request.params.commandId, request.body, reply));
   });
@@ -302,10 +303,10 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     expectedScope: CommandScope,
     expectedProjectId: string | null,
     commandId: string,
-    request: CommandCenterMutationRequest<Partial<CommandDefinitionInput>>,
+    request: CommandCenterMutationRequest<CommandDefinitionUpdateInput>,
     reply: FastifyReply,
   ): Promise<CommandDefinition | unknown> {
-    const parsed = commandApplication.parse<Partial<CommandDefinitionInput>>({
+    const parsed = commandApplication.parse<CommandDefinitionUpdateInput>({
       value: request,
       commandType: commandCenterCommandTypes.definitionUpdate,
       scopeKind: 'command_definition',
@@ -319,6 +320,8 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     }
     assertExpectedRevision(existing.revision, parsed.command.expectedRevision, parsed.command.scope);
     const patch = parsed.input;
+    const target = resolveTargetScope(existing, patch);
+    if ('issues' in target) return invalidDefinition(reply, target.issues);
     const input = normalizeDefinitionInput({
       kind: patch.kind ?? existing.kind ?? 'shell',
       name: patch.name ?? existing.name,
@@ -335,8 +338,8 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     if (!input) return invalidDefinition(reply, [{ field: 'body', message: '命令定义格式无效。' }]);
     const issues = validateCommandDefinitionInput(input);
     const conflicts = definitions.findTokenConflicts({
-      scope: existing.scope,
-      projectId: existing.projectId,
+      scope: target.scope,
+      projectId: target.projectId,
       tokens: [input.name, ...(input.aliases ?? [])],
       excludeCommandId: existing.id,
     });
@@ -353,13 +356,13 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       destinationId: 'command-center-definition-application',
       resourceId: existing.id,
       mutateBusinessState: () => {
-        const updated = definitions.update(existing.id, { ...input, revision: existing.revision + 1 });
+        const updated = definitions.update(existing.id, { ...input, scope: target.scope, projectId: target.projectId, revision: existing.revision + 1 });
         options.appendAuditLog({
           ...commandAuditActor(parsed),
           action: 'command.definition.updated',
           resourceType: 'command_definition',
           resourceId: updated.id,
-          payload: definitionAuditPayload(updated),
+          payload: { ...definitionAuditPayload(updated), previousScope: existing.scope, previousProjectId: existing.projectId },
         });
         return updated;
       },
@@ -1082,6 +1085,20 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       return undefined;
     }
     return project;
+  }
+
+  /** 更新可迁移命令作用域：全局命令不绑定项目，项目命令必须指向存在的项目。 */
+  function resolveTargetScope(existing: CommandDefinition, patch: CommandDefinitionUpdateInput): { scope: CommandScope; projectId: string | null } | { issues: Array<{ field: string; message: string }> } {
+    const scope = patch.scope ?? existing.scope;
+    if (scope !== 'global' && scope !== 'project') return { issues: [{ field: 'scope', message: '命令作用域无效。' }] };
+    if (scope === 'global') {
+      if (patch.projectId !== undefined && patch.projectId !== null) return { issues: [{ field: 'projectId', message: '全局命令不能绑定项目。' }] };
+      return { scope, projectId: null };
+    }
+    const projectId = patch.projectId === undefined ? existing.projectId : patch.projectId;
+    if (typeof projectId !== 'string' || !projectId) return { issues: [{ field: 'projectId', message: '项目命令必须指定项目。' }] };
+    if (!options.projects.getById(projectId)) return { issues: [{ field: 'projectId', message: '目标项目不存在。' }] };
+    return { scope, projectId };
   }
 
   function commandPermissionError(projectId: string, command: CommandDefinition): { error: string; message: string } | null {

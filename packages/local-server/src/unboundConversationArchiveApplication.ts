@@ -42,7 +42,9 @@ export function hasUnwrittenSubmissionEvidence(deliveries: CommandDeliveryReposi
   if (submission.providerTurnId || submission.targetProviderTurnId || submission.acceptedAt || submission.submissionOutcome === 'outcome_unknown' || submission.pausedReason === 'outcome_unknown') return false;
   /** 派发租约也会写 dispatchedAt，必须用对应提交的真实命令回执区分发送前失败。 */
   const writeStatus = deliveries.providerWriteStatus(submission.id, scope);
-  if (writeStatus === 'written_or_unknown' || (submission.dispatchedAt && writeStatus !== 'unwritten')) return false;
+  /** 旧版 Pi 在准备 Provider 命令前就写入 dispatchedAt；没有任何命令记录时仍是确定的写前失败。 */
+  const legacyPreflightFailure = writeStatus === 'absent' && submission.status === 'paused' && submission.pausedReason === 'preflight_failed';
+  if (writeStatus === 'written_or_unknown' || (submission.dispatchedAt && writeStatus !== 'unwritten' && !legacyPreflightFailure)) return false;
   return ['queued', 'paused', 'failed', 'cancelled', 'deleted'].includes(submission.status);
 }
 

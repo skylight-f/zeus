@@ -116,6 +116,7 @@ export function WorkspaceTerminal(props: {
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [connections, setConnections] = useState<Record<string, number>>({});
+  const [newTabRequested, setNewTabRequested] = useState(false);
   const selected = sessions.find((session) => session.id === selectedId);
   const [bodyHost, setBodyHost] = useState<HTMLDivElement | null>(null);
   const loadRevisionRef = useRef(0);
@@ -133,6 +134,8 @@ export function WorkspaceTerminal(props: {
   openRef.current = open;
   const onOpenChangeRef = useRef(props.onOpenChange);
   onOpenChangeRef.current = props.onOpenChange;
+  const terminalReturnFocusRef = useRef<HTMLElement | null>(null);
+  const hideRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     const savedState = readTerminalPanelState(props.project.id);
@@ -303,11 +306,17 @@ export function WorkspaceTerminal(props: {
   }
 
   useEffect(() => {
-    if (!open || phase.kind !== 'ready' || sessions.length > 0 || startInFlightRef.current || autoStartAttemptRef.current === props.project.id) return;
+    if (!open || phase.kind !== 'ready' || startInFlightRef.current) return;
+    if (newTabRequested) {
+      setNewTabRequested(false);
+      if (sessions.length < maximumTerminalTabs) void start();
+      return;
+    }
+    if (sessions.length > 0 || autoStartAttemptRef.current === props.project.id) return;
     autoStartAttemptRef.current = props.project.id;
     void start();
-    // start 的闭包随会话列表与阶段变化，这里只由首次打开和空列表触发。
-  }, [open, phase, sessions.length, props.project.id]);
+    // start 的闭包随会话列表与阶段变化，这里只由首次打开、空列表和新建快捷键触发。
+  }, [open, phase, sessions.length, newTabRequested, props.project.id]);
 
   useEffect(() => {
     if (open) setFocusRequest((current) => current + 1);
@@ -315,11 +324,16 @@ export function WorkspaceTerminal(props: {
 
   function hide(): void {
     props.onOpenChange(false);
-    entryRef.current?.focus();
+    const target = terminalReturnFocusRef.current;
+    terminalReturnFocusRef.current = null;
+    if (target?.isConnected && target.getClientRects().length && !target.closest('[inert], [hidden], [aria-hidden="true"]')) target.focus({ preventScroll: true });
+    else entryRef.current?.focus();
   }
+  hideRef.current = hide;
 
   function show(): void {
     if (phase.kind === 'loading' || started) return;
+    terminalReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setOpened(true);
     props.onOpenChange(true);
   }
@@ -396,31 +410,42 @@ export function WorkspaceTerminal(props: {
   }
 
   useEffect(() => {
-    if (!open) return;
     function toggleFromKeyboard(event: KeyboardEvent): void {
-      if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.shiftKey) return;
+      if (event.defaultPrevented || event.isComposing || event.altKey) return;
       if (document.querySelector('[aria-modal="true"]:not([aria-hidden="true"])')) return;
-      const primary = isMacOSPlatform() ? event.metaKey : event.ctrlKey;
-      const projectShortcut = primary && event.key === '5';
+      /** 数字快捷键与按钮使用同一入口及忙碌保护，不把按键传给 Shell。 */
+      const projectShortcut = isMacOSPlatform() ? event.metaKey && !event.ctrlKey && !event.shiftKey && event.key === '5' : event.ctrlKey && !event.metaKey && !event.shiftKey && event.key === '5';
       const sessionShortcut = event.ctrlKey && !event.metaKey && (event.code === 'Backquote' || event.key === '`');
       if (!projectShortcut && !sessionShortcut) return;
-      event.preventDefault();
-      event.stopPropagation();
       if (projectShortcut) {
+        if (event.repeat) return;
+        event.preventDefault();
+        event.stopPropagation();
         entryRef.current?.click();
         return;
       }
       const inside = event.target instanceof Element && Boolean(event.target.closest('.project-terminal'));
+      /** 面板内的新建标签组合键交给 TerminalTabs 处理。 */
+      if (inside && event.shiftKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat) return;
       if (openRef.current) {
-        if (inside) onOpenChangeRef.current(false);
-        else setFocusRequest((current) => current + 1);
+        if (inside) {
+          hideRef.current();
+          return;
+        }
+        if (event.shiftKey) setNewTabRequested(true);
+        setFocusRequest((current) => current + 1);
         return;
       }
+      terminalReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (event.shiftKey) setNewTabRequested(true);
       onOpenChangeRef.current(true);
     }
     window.addEventListener('keydown', toggleFromKeyboard, true);
     return () => window.removeEventListener('keydown', toggleFromKeyboard, true);
-  }, [open]);
+  }, []);
 
   const panelStyle = { height: open ? `${heightShare}%` : 0 } as CSSProperties;
   const newDisabled = started || Boolean(closingId) || stopping || phase.kind !== 'ready' || sessions.length >= maximumTerminalTabs;

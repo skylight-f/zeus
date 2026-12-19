@@ -1,7 +1,8 @@
-/* 底栏覆盖工作区，不参与主页面尺寸分配。 */
+/* 主内容与底部终端/工具共用纵向空间，终端展开时页面内容随之上移。 */
 .project-tools-layout {
   position: relative;
   display: flex;
+  flex-direction: column;
   flex: 1;
   width: 100%;
   min-width: 0;
@@ -128,19 +129,22 @@
   width: 100%;
 }
 
-/* 终端使用同一工作区边界，空覆盖层不拦截页面操作。 */
+/* 终端门户不生成布局盒，终端本体作为工作区纵向弹性项参与真实高度分配。 */
 .project-terminal-overlay-host {
-  position: absolute;
-  inset: 0;
-  z-index: 11;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
+  display: contents;
   pointer-events: none;
 }
 .project-terminal-overlay-host > .project-terminal {
   pointer-events: auto;
+  width: 100%;
+  z-index: 11;
   box-shadow: 0 -8px 28px rgb(0 0 0 / 10%);
+}
+/* 收起后彻底退出布局流，不保留主题样式的最小高度，也不挤压上方内容。 */
+.project-terminal-overlay-host > .project-terminal[data-open='false'] {
+  block-size: 0;
+  min-block-size: 0;
+  border-block-start-width: 0;
 }
 
 /* 非全屏的 Git 面板与终端一致占用真实布局空间，会话等内容向上收缩而不是被覆盖。 */

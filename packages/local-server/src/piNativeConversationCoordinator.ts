@@ -1445,7 +1445,8 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
     context.pluginSkillRoots = uniquePaths([...skillCatalog, ...(pluginPreparation?.skills ?? [])].map((skill) => dirname(skill.path)));
     context.writableRoots = writableRoots;
     if (isQueueMemberStatus(submission.status)) {
-      submission = options.submissions.updateStatus(submission.id, 'dispatching', { dispatchedAt: createdAt, updatedAt: createdAt });
+      /** 先占住派发态防止并发选中；真实发送时间在 Provider 命令账本建立后再记录。 */
+      submission = options.submissions.updateStatus(submission.id, 'dispatching', { updatedAt: createdAt });
     }
     let compiledDispatchContext: ContextDispatchEnvelope | null = null;
     let acceptedTurnId: string | undefined;
@@ -1525,6 +1526,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
         providerGenerationId: context.session.runtimeInstanceId,
       });
       input.segmentLifecycle?.bindCommandDelivery({ outboxId: runCommand.outboxId, providerId: runtimeKind, providerGenerationId: context.session.runtimeInstanceId });
+      submission = options.submissions.updateStatus(submission.id, 'dispatching', { dispatchedAt: createdAt, updatedAt: createdAt });
       run = await driver.startRun({
         contextCapacityTokens,
         session: context.session,

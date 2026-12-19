@@ -1,4 +1,4 @@
-import type { CommandDefinition, CommandDefinitionInput, CommandRun, CommandRunHistoryPage } from '@astra/shared';
+import type { CommandDefinition, CommandDefinitionInput, CommandDefinitionUpdateInput, CommandRun, CommandRunHistoryPage } from '@astra/shared';
 import type { CommandConfirmationResponse, CommandRunDetail, CommandRunTerminalOutput, CreateCommandConfirmationRequest, LoadCommandRunOptions, StartCommandRunRequest } from '../runtime/runtimeContracts.js';
 import { buildCommandCenterCommandRequest, commandCenterClientCommandTypes } from './commandCenterCommandClient.js';
 import type { LocalApiTransport } from '../../transport/localApiTransport.js';
@@ -7,11 +7,11 @@ export interface CommandCenterApiClient {
   loadAllCommands: () => Promise<CommandDefinition[]>;
   loadGlobalCommands: () => Promise<CommandDefinition[]>;
   createGlobalCommand: (input: CommandDefinitionInput) => Promise<CommandDefinition>;
-  updateGlobalCommand: (commandId: string, input: Partial<CommandDefinitionInput>, expectedRevision: number) => Promise<CommandDefinition>;
+  updateGlobalCommand: (commandId: string, input: CommandDefinitionUpdateInput, expectedRevision: number) => Promise<CommandDefinition>;
   deleteGlobalCommand: (commandId: string, expectedRevision: number) => Promise<CommandDefinition>;
   loadProjectCommands: (projectId: string) => Promise<CommandDefinition[]>;
   createProjectCommand: (projectId: string, input: CommandDefinitionInput) => Promise<CommandDefinition>;
-  updateProjectCommand: (projectId: string, commandId: string, input: Partial<CommandDefinitionInput>, expectedRevision: number) => Promise<CommandDefinition>;
+  updateProjectCommand: (projectId: string, commandId: string, input: CommandDefinitionUpdateInput, expectedRevision: number) => Promise<CommandDefinition>;
   deleteProjectCommand: (projectId: string, commandId: string, expectedRevision: number) => Promise<CommandDefinition>;
   createCommandConfirmation: (projectId: string, commandId: string, input: CreateCommandConfirmationRequest) => Promise<CommandConfirmationResponse>;
   startCommandRun: (projectId: string, commandId: string, input: StartCommandRunRequest) => Promise<CommandRun>;
