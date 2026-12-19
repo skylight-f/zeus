@@ -595,8 +595,8 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
               <div className="conversation-rename-dialog-body">
                 <p>
                   {zh
-                    ? '这些会话及本机保存的全部内容（附件、图片、工具结果、Skill 快照与变更记录）将被永久删除，无法恢复。源目录文件和用量记录会保留。'
-                    : 'These conversations and all their locally stored content (attachments, images, tool results, skill snapshots and change records) will be permanently deleted. Source project files and usage records are kept.'}
+                    ? '这些会话及 Astra 保存的本地内容（附件、图片、工具结果、Skill 快照与变更记录）将被永久删除，无法恢复。源目录文件和用量记录会保留。关联的 Codex 线程会归档，仍可在 Codex 中恢复。'
+                    : 'These conversations and their local Astra data (attachments, images, tool results, skill snapshots and change records) will be permanently deleted. Source project files and usage records are kept. Linked Codex threads are archived and can be restored in Codex.'}
                 </p>
               </div>
               <footer className="conversation-rename-dialog-footer">

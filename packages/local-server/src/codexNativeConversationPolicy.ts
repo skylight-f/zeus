@@ -1285,12 +1285,9 @@ export function isProviderThreadAlreadyAvailableError(error: unknown): boolean {
   return /\bno archived rollout found for thread id\b/i.test(error instanceof Error ? error.message : String(error));
 }
 
-/**
- * Provider 线程缺失（含外部删除后的 "thread not loaded" 与找不到 rollout 回包），
- * 删除命令按幂等成功处理。
- */
+/** 未加载不代表线程不存在，不能据此删除本地记录。 */
 export function isProviderThreadMissingError(error: unknown): boolean {
-  return /\bthread (is )?(not loaded|not found|missing)\b|\bno such thread\b|\bno rollout found for thread id\b/i.test(error instanceof Error ? error.message : String(error));
+  return /\bthread (is )?(not found|missing)\b|\bno such thread\b|\bno rollout found for thread id\b/i.test(error instanceof Error ? error.message : String(error));
 }
 
 /** 线程生命周期命令被 Provider 明确拒绝：写入者占用或 JSON-RPC 直接拒绝，均未执行外部写入。 */

@@ -19,7 +19,7 @@ import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGl
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
 import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn.js';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppShellSettings } from '../features/settings/settingsContracts.js';
 import { TLDesignScope } from '../ui/TLDesignScope.js';
 import { PopoverSurface } from '../ui/MotionPresence.js';
@@ -32,9 +32,9 @@ import { buildPlanItems, formatPlanRange, planPeriod, todayForPlan, type PlanIte
 import { resolveTaskManagementStatus } from './taskWorkspaceModel.js';
 import { useZentaoPlanFeed, type ZentaoPlanClient } from './useZentaoPlanFeed.js';
 import { usePlanTasks } from './usePlanTasks.js';
-import { buildScheduleItems, localScheduleItemId, scheduleIdentity, syncConversationScheduleSplits, usePersonalSchedule } from './personalScheduleModel.js';
+import { buildScheduleItems, localScheduleItemId, scheduleIdentity, splitProjectsFor, usePersonalSchedule } from './personalScheduleModel.js';
 import { PersonalSchedule } from './PersonalSchedule.js';
-import { TaskProjectSplitSelect } from './TaskProjectSplitSelect.js';
+import { ScheduleProjectSelect, TaskProjectSplitSelect } from './TaskProjectSplitSelect.js';
 import './task-plan.css';
 
 type Language = 'zh-CN' | 'en-US';
@@ -155,26 +155,31 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
     () => buildScheduleItems(items, feed.items, identity, feed.instanceId, projectNames, directory, props.completedStatusId, schedule.data, zh, feed.confirmedKinds),
     [items, feed.items, identity, feed.instanceId, projectNames, directory, props.completedStatusId, schedule.data, zh, feed.confirmedKinds],
   );
-  /** 会话归属事项后，把会话所在代码项目同步拆入该事项的计划工作（支持跨项目关联）。 */
-  useEffect(() => {
-    const conversationsByTask = props.conversationsByTask;
-    if (!conversationsByTask?.size) return;
-    const requirements: { itemId: string; projectIds: string[] }[] = [];
+  const projectedItems = useMemo(() => {
+    const related = new Map<string, Set<string>>();
     for (const item of items) {
-      const conversations = conversationsByTask.get(item.task.id);
-      if (!conversations?.length) continue;
-      const projectIds = [...new Set(conversations.map((conversation) => conversation.projectId).filter((projectId) => projectNames.has(projectId)))];
-      if (projectIds.length) requirements.push({ itemId: localScheduleItemId(item, identity), projectIds });
+      const id = localScheduleItemId(item, identity);
+      for (const conversation of props.conversationsByTask?.get(item.task.id) ?? []) {
+        if (!projectNames.has(conversation.projectId)) continue;
+        const ids = related.get(id) ?? new Set<string>();
+        ids.add(conversation.projectId);
+        related.set(id, ids);
+      }
     }
-    if (!requirements.length) return;
-    const next = syncConversationScheduleSplits(schedule.data, scheduleItems, requirements);
-    if (next) schedule.save(next);
-  }, [identity, items, projectNames, props.conversationsByTask, schedule.data, scheduleItems]);
-  const scheduleItemsById = useMemo(() => new Map(scheduleItems.map((item) => [item.id, item])), [scheduleItems]);
-  const excluded = new Set(scheduleItems.filter((i) => schedule.data.ignored[i.group]).map((i) => i.id));
-  const scopedItems = items.filter((i) => (!scope || i.task.projectId === scope) && !excluded.has(i.source ? identity.issue(i.source.instanceId, i.source.kind, i.source.objectId) : 'local:' + i.task.id));
+    return scheduleItems.map((item) => ({ ...item, relatedProjects: [...new Set([...(item.relatedProjects ?? []), ...(related.get(item.id) ?? [])])] }));
+  }, [identity, items, projectNames, props.conversationsByTask, scheduleItems]);
+  const scheduleItemsById = useMemo(() => new Map(projectedItems.map((item) => [item.id, item])), [projectedItems]);
+  const excluded = new Set(projectedItems.filter((i) => schedule.data.ignored[i.group]).map((i) => i.id));
+  const matchesProject = (id: string, project: string) => {
+    const item = scheduleItemsById.get(id);
+    return !project || (!!item && splitProjectsFor(item, schedule.data).includes(project));
+  };
+  const scopedItems = items.filter((i) => {
+    const id = localScheduleItemId(i, identity);
+    return matchesProject(id, scope) && !excluded.has(id);
+  });
   const remoteKeyOf = (item: PlanItem) => (item.source?.instanceId === feed.instanceId ? zentaoPlanKey(item.source) : '');
-  const linkedKeys = new Set(scopedItems.map(remoteKeyOf));
+  const linkedKeys = new Set(items.map(remoteKeyOf));
   const snapshotOf = (item: PlanItem) => (item.kind === 'requirement' && !item.fromZentao ? undefined : remoteItems.get(remoteKeyOf(item)));
   // 按编号导入的需求已归入 Astra 项目，即使禅道当前范围未返回原单也要保留。
   const isInZentaoScope = (item: PlanItem) => view === 'gantt' || sourceFilter === 'imported' || feed.scope === 'project' || !item.fromZentao || item.source?.kind === 'story' || Boolean(snapshotOf(item));
@@ -211,6 +216,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
     });
   const remoteList = [...remoteItems.values()].filter(
     (item) =>
+      matchesProject(identity.issue(feed.instanceId, item.kind, item.objectId), scope) &&
       !excluded.has(identity.issue(feed.instanceId, item.kind, item.objectId)) &&
       !linkedKeys.has(zentaoPlanKey(item)) &&
       (view !== 'requirement' || requirementFilter === 'all' || !item.schedule) &&
@@ -260,24 +266,28 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
     }
     for (const item of filtered) timelineItems.push(timelineById.get(item.task.id)!);
     for (const item of remoteList) {
-      if (item.kind === 'story') continue;
+      if (item.kind === 'story') linkedStories.set(item.objectId, 'zentao:' + zentaoPlanKey(item));
+    }
+    for (const item of remoteList) {
       // 禅道只给出一端日期时，在该日显示事项。
       const schedule = item.schedule ?? normalizeTaskSchedule({ startDate: item.startDate ?? item.deadline, endDate: item.deadline ?? item.startDate });
-      timelineItems.push({
+      const row: PlanTimelineItem = {
         id: 'zentao:' + zentaoPlanKey(item),
         title: item.title,
         code: `#${item.objectId}`,
         kind: planKindsByZentao[item.kind],
-        parentId: item.storyId ? linkedStories.get(item.storyId) : undefined,
+        parentId: item.kind !== 'story' && item.storyId ? linkedStories.get(item.storyId) : undefined,
         schedule,
-        complete: ['done', 'closed', 'cancel'].includes(item.status),
+        complete: ['done', 'closed', 'cancel', 'resolved'].includes(item.status),
         status: zentaoStatusLabel(item, lang),
         sourceUrl: item.sourceUrl,
         onOpen: () => void openSource(item.sourceUrl),
-      });
+      };
+      timelineById.set(row.id, row);
+      timelineItems.push(row);
     }
   }
-  const awaiting = timelineItems.filter((item) => !item.schedule);
+  const awaiting = timelineItems.filter((item) => !item.complete && !item.schedule);
   let fitFirst: number | null = null;
   for (const item of timelineItems) {
     if (!item.schedule || item.complete) continue;
@@ -372,7 +382,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
   const columnDefinitions: { key: PlanColumn; title: string; width?: number | string }[] = [
     { key: 'title', title: zh ? '事项' : 'Item' },
     { key: 'source', title: zh ? '来源' : 'Source', width: 80 },
-    { key: 'project', title: zh ? '项目' : 'Project', width: 'clamp(104px, 14vw, 204px)' },
+    { key: 'project', title: zh ? '代码项目' : 'Code project', width: 'clamp(104px, 14vw, 204px)' },
     { key: 'requirement', title: zh ? '关联需求' : 'Requirement', width: 'clamp(104px, 13vw, 208px)' },
     { key: 'severity', title: zh ? '严重程度' : 'Severity', width: 82 },
     { key: 'status', title: zh ? '状态' : 'Status', width: 94 },
@@ -461,6 +471,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
       });
     }
     for (const item of remoteRows.slice(0, remoteLimit)) {
+      const allocation = scheduleItemsById.get(identity.issue(feed.instanceId, item.kind, item.objectId));
       rows.push({
         key: 'zentao:' + zentaoPlanKey(item),
         indented: grouped,
@@ -480,7 +491,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
           </div>
         ),
         source: <PlanSourceTag zentao language={lang} />,
-        project: item.projectName || feed.project?.name || '—',
+        project: allocation ? <ScheduleProjectSelect item={allocation} projects={projects} language={lang} className="task-plan-project-select" /> : '—',
         requirement: zentaoStoryLabel(item),
         severity: item.bugSeverity ?? '—',
         status: (
@@ -563,12 +574,12 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
             />
           )}
           <PlanFilterSelect
-            aria-label={zh ? 'Astra 项目' : 'Astra project'}
+            aria-label={zh ? '代码项目' : 'Code project'}
             value={scope}
-            options={[{ value: '', label: zh ? '全部 Astra 项目' : 'All Astra projects' }, ...projects.map((project) => ({ value: project.id, label: project.name }))]}
+            options={[{ value: '', label: zh ? '全部代码项目' : 'All code projects' }, ...projects.map((project) => ({ value: project.id, label: project.name }))]}
             onChange={(value) => {
               setProjectFilter(value);
-              if (value && selected?.task.projectId !== value) closeDetails();
+              if (selected && !matchesProject(localScheduleItemId(selected, identity), value)) closeDetails();
             }}
           />
           <PlanFilterSelect<PlanSource>
@@ -598,7 +609,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
           {view === 'gantt' ? (
             <>
               <Button aria-pressed={onlyUnscheduled} onClick={() => setOnlyUnscheduled(!onlyUnscheduled)}>
-                {zh ? '未排期' : 'Unscheduled'} {awaiting.length}
+                {zh ? '未设置项目日期' : 'No project dates'} {awaiting.length}
               </Button>
               <div className="task-plan-period">
                 <Button onClick={() => setPeriod(planPeriod(todayForPlan(), scale))}>{zh ? '今天' : 'Today'}</Button>
@@ -667,7 +678,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
         {personal ? (
           <PersonalSchedule
             zh={zh}
-            items={scheduleItems}
+            items={projectedItems}
             projects={projects}
             schedule={schedule}
             directory={directory}

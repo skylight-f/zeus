@@ -552,6 +552,7 @@ export interface RestoreArchivedConversationInput {
 
 /** 只在本地会话与原生线程仍一致时应用外部回执。 */
 export interface CodexThreadBinding {
+  archivedThreadPath?: string;
   conversationId: string;
   providerThreadId: string;
 }
@@ -563,7 +564,7 @@ export interface ArchiveConversationInput {
   beforeExternalWrite?: () => void;
 }
 
-/** 删除是独立的外部动作：直接删除 Provider 线程，不先归档。 */
+/** 删除 Astra 记录前先归档共享线程。 */
 export interface DeleteConversationInput {
   conversationId: string;
   /** 第一次实际外部动作前记录父命令写出标记。 */

@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, realpathSync } from 'node:fs';
-import { basename, isAbsolute, join, sep, resolve } from 'node:path';
+import { basename, isAbsolute, join, relative, sep, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { ConversationExecutionRepository, ConversationProviderSyncCheckpointRepository, ConversationRepository, ProjectRepository, AstraConversationRecord, AstraDatabase } from '@astra/storage';
 import type { CodexThreadBinding } from './codexNativeConversationContracts.js';
@@ -37,26 +37,59 @@ function rolloutMissing(path: string): boolean {
 }
 
 /** 项目、标题、来源和文件过滤只用于新增。删除必须单独按原始线程身份核对。 */
-function readRemovedThreads(index: DatabaseSync, sessions: string, options: DiscoveryOptions): CodexThreadBinding[] {
-  const lookup = index.prepare('SELECT archived FROM threads WHERE id = ?');
+function readThreadChanges(index: DatabaseSync, sessions: string, options: Pick<DiscoveryOptions, 'home' | 'managedHome' | 'execution' | 'conversations'>) {
+  const lookup = index.prepare('SELECT archived, rollout_path FROM threads WHERE id = ?');
   // 索引重建期间缺行没有删除含义。旧版没有回填进度时仍可接纳明确的归档。
   const hasBackfill = index.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='backfill_state'").get();
   const complete = hasBackfill && index.prepare("SELECT 1 FROM backfill_state WHERE id=1 AND status='complete' AND EXISTS (SELECT 1 FROM threads)").get();
+  const archiveRoot = canonicalPath(join(options.home, 'archived_sessions'));
+  const managedHome = options.managedHome && canonicalPath(options.managedHome);
   const removed: CodexThreadBinding[] = [];
-  for (const conversation of options.conversations.listNativeBoundRecords('codex')) {
+  const restored: (CodexThreadBinding & { activeThreadPath: string })[] = [];
+  for (const conversation of options.conversations.listProviderThreadPathCandidates()) {
+    if (conversation.agentKind !== 'codex' || conversation.providerState === 'closed' || conversation.providerState === 'failed') continue;
     const { providerThreadId, providerThreadPath } = conversation;
     if (conversation.workItemId || conversation.originKind !== 'ordinary' || conversation.listingScope !== 'ordinary') continue;
     if (!providerThreadId || !nativeThreadId.test(providerThreadId) || !providerThreadPath || !isAbsolute(providerThreadPath)) continue;
-    if (!resolve(providerThreadPath).startsWith(sessions + sep) || !basename(providerThreadPath).endsWith(`${providerThreadId}.jsonl`)) continue;
+    const filename = basename(providerThreadPath);
+    if (!filename.endsWith(`${providerThreadId}.jsonl`)) continue;
     const row = lookup.get(providerThreadId);
+    if (conversation.archived) {
+      // 仅恢复原来的官方线程，不接管其他目录中的同名文件，也不在后台获取写锁。
+      if (conversation.providerState !== 'archived' || row?.archived !== 0 || typeof row.rollout_path !== 'string') continue;
+      const activeThreadPath = canonicalPath(row.rollout_path);
+      if (!activeThreadPath?.startsWith(sessions + sep) || basename(activeThreadPath) !== filename) continue;
+      if (providerThreadPath !== activeThreadPath && (!archiveRoot || providerThreadPath !== join(archiveRoot, filename) || !rolloutMissing(providerThreadPath))) continue;
+      const segment = options.execution.segmentByNativeSession(providerThreadId, conversation.id);
+      if (segment?.state !== 'current' || segment.runtimeKind !== 'codex' || (segment.nativeSessionPath !== activeThreadPath && segment.nativeSessionPath !== providerThreadPath)) continue;
+      restored.push({ conversationId: conversation.id, providerThreadId, activeThreadPath });
+      continue;
+    }
     if (row ? row.archived !== 1 : !complete) continue;
-    // 只处理 attachExistingCodexThread 接入的当前分段。Astra 派发创建的线程可能另有受管副本。
     const segment = options.execution.segmentByNativeSession(providerThreadId, conversation.id);
-    if (segment?.state !== 'current' || segment.runtimeKind !== 'codex' || segment.provisionalForSubmissionId || segment.nativeSessionPath !== providerThreadPath) continue;
+    if (segment?.state !== 'current' || segment.runtimeKind !== 'codex') continue;
+    // Astra 创建的分段仍保留首次提交身份。仅凭官方索引、归档文件和原始路径三者一致接纳跨端归档。
+    if (row && archiveRoot && typeof row.rollout_path === 'string') {
+      const archivedThreadPath = canonicalPath(row.rollout_path);
+      if (
+        archivedThreadPath === join(archiveRoot, filename) &&
+        segment.nativeSessionPath &&
+        [segment.nativeSessionPath, providerThreadPath].every((path) => path === archivedThreadPath || (resolve(path).startsWith(sessions + sep) && basename(path) === filename && rolloutMissing(path)))
+      ) {
+        removed.push({ conversationId: conversation.id, providerThreadId, archivedThreadPath });
+        continue;
+      }
+    }
+    if (!resolve(providerThreadPath).startsWith(sessions + sep) || segment.nativeSessionPath !== providerThreadPath) continue;
     if (!row && !rolloutMissing(providerThreadPath)) continue;
+    // 自建线程迁移后可能仍有受管副本。必须同时排除活动文件、归档文件和受管副本，才接纳完整索引中的缺行。
+    if (segment.provisionalForSubmissionId) {
+      if (row || !managedHome || !rolloutMissing(join(options.home, 'archived_sessions', filename))) continue;
+      if (!rolloutMissing(join(managedHome, 'sessions', relative(sessions, providerThreadPath))) || !rolloutMissing(join(managedHome, 'archived_sessions', filename))) continue;
+    }
     removed.push({ conversationId: conversation.id, providerThreadId });
   }
-  return removed;
+  return { removed, restored };
 }
 
 /** 只读取官方目录的会话索引，不启动第二个写入者，也不读取正文。 */
@@ -103,19 +136,21 @@ function readOfficialCodexIndex(home: string, projects: ReturnType<ProjectReposi
       if (!title || !createdAt || !Number.isFinite(createdAt.getTime())) continue;
       result.push({ id: row.id, path, model: row.model.trim(), title, createdAt: createdAt.toISOString(), projectId: project.id, projectRoot: resolve(project.localPath) });
     }
-    return { threads: result, removed: options ? readRemovedThreads(index, sessions, options) : [] };
+    return { threads: result, ...(options ? readThreadChanges(index, sessions, options) : { removed: [], restored: [] }) };
   } finally {
     index.close();
   }
 }
 
 interface DiscoveryOptions {
+  managedHome?: string;
   home: string;
   db: Pick<AstraDatabase, 'transaction' | 'save'>;
   projects: Pick<ProjectRepository, 'list'>;
-  conversations: Pick<ConversationRepository, 'create' | 'getRecordByProviderThreadId' | 'listNativeBoundRecords'>;
+  conversations: Pick<ConversationRepository, 'create' | 'getRecordByProviderThreadId' | 'listProviderThreadPathCandidates'>;
   execution: Pick<ConversationExecutionRepository, 'segmentByNativeSession' | 'createExecutionSnapshot' | 'attachExistingCodexThread'>;
   checkpoints: Pick<ConversationProviderSyncCheckpointRepository, 'initialize'>;
+  restoreAvailableThread(input: CodexThreadBinding & { activeThreadPath: string }): Promise<void>;
   archiveRemovedThread(input: CodexThreadBinding): Promise<void>;
   publish(conversation: AstraConversationRecord): void;
   reportFailure(error: unknown): void;
@@ -182,6 +217,10 @@ export function createOfficialCodexConversationDiscovery(options: DiscoveryOptio
       const added = attachThreads(unbound);
       await options.db.save();
       if (!closed) added.forEach(options.publish);
+    }
+    for (const restoration of snapshot.restored) {
+      if (closed) return;
+      await options.restoreAvailableThread(restoration);
     }
     for (const removal of removed) {
       if (closed) return;

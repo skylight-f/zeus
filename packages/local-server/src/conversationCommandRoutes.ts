@@ -133,7 +133,7 @@ export function registerConversationCommandRoutes(options: {
   archiveNativeConversation(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void>;
   /** Provider 归档前完成目录检查，归档确认后执行同一清理计划。 */
   prepareConversationArchive(conversation: AstraConversationRecord, confirmed: boolean): Promise<(beforeExternalWrite?: () => void) => Promise<void>>;
-  /** 删除前直接删除 Provider 线程；本地记录由路由在资源清理完成后删除。 */
+  /** 删除前归档 Provider 线程；本地记录由路由在资源清理完成后删除。 */
   deleteNativeConversationForDeletion(conversation: AstraConversationRecord, beforeExternalWrite?: () => void, operationIdentity?: string): Promise<void>;
   /** 会话本地存储清理：删除前收集计划，DB 删除后尽力删除文件。 */
   diskCleanup: {

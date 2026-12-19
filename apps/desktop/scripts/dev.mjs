@@ -8,6 +8,7 @@ import console from 'node:console';
 import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { createServer } from 'vite';
+import { devGitWorkbench } from './devGitWorkbench.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const desktop = resolve(root, 'apps/desktop');
@@ -115,6 +116,7 @@ try {
       mode,
       envDir: root,
       plugins: [
+        ...(process.env.ASTRA_DEV_GIT_PLUGIN ? [await devGitWorkbench(process.env.ASTRA_DEV_GIT_PLUGIN)] : []),
         {
           name: 'astra-dev-refresh-csp',
           // React Refresh 注入内联前导脚本；仅开发服务放行，生产 HTML 保持严格策略。

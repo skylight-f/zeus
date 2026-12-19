@@ -342,16 +342,50 @@
   box-shadow: inset 0 0 0 1px var(--astra-control-focus);
 }
 
-/* 导航和内容区域不绘制卡片外框，分区尺寸由已有拖拽手柄调整。 */
+/* 左侧导航按 AstraGit 分为仓库和分支与引用两个面板，各自滚动并可拖动高度。 */
 .macos-ai-app.astra-shell .project-git-workbench .project-git-navigator {
-  background: var(--astra-product-panel);
+  display: grid;
+  grid-template-rows: minmax(0, var(--git-navigation-repositories, 44%)) 8px minmax(0, 1fr);
+  overflow: hidden;
+  padding: 8px;
+  background: var(--astra-product-canvas);
   border: 0;
   border-radius: 0;
-  padding: 6px 0;
 }
-/* 内边距属于分组内容，分支与文件状态的分隔线贯穿导航宽度。 */
-.macos-ai-app.astra-shell .project-git-workbench .project-git-navigator > :is(.git-toolbar-identity, .git-workspace-navigation, details) {
-  padding-inline: 8px;
+.macos-ai-app.astra-shell .project-git-workbench .project-git-navigator > :is(.git-history-repositories, .git-history-branches) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--astra-product-line);
+  border-radius: 8px;
+  background: var(--astra-product-panel);
+}
+.macos-ai-app.astra-shell .project-git-workbench .project-git-navigator > .git-history-repositories:has(> .project-git-navigator-branch-actions) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.macos-ai-app.astra-shell .project-git-workbench .project-git-navigator > .git-pane-separator {
+  background: transparent;
+}
+.macos-ai-app.astra-shell .project-git-workbench .project-git-navigator .git-history-pane-heading {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--astra-product-line);
+  background: var(--astra-product-panel-muted);
+  color: var(--astra-product-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.macos-ai-app.astra-shell .project-git-workbench .project-git-navigator .git-history-navigation-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  scrollbar-gutter: stable;
+}
+.macos-ai-app.astra-shell .project-git-workbench .project-git-navigator .git-history-navigation-scroll > details + details {
+  margin-block-start: 4px;
 }
 .macos-ai-app.astra-shell .project-git-workbench .project-git-browser-content {
   background: var(--astra-product-panel);
@@ -360,10 +394,6 @@
 }
 .macos-ai-app.astra-shell .project-git-workbench .project-git-browser-layout {
   grid-template-columns: minmax(140px, var(--git-navigation, 20%)) 8px minmax(0, 1fr);
-}
-/* 分组间距只留在导航顶层，嵌套分支目录不插入额外空行。 */
-.macos-ai-app.astra-shell .project-git-workbench .project-git-navigator > details + details {
-  margin-block-start: 6px;
 }
 .macos-ai-app.astra-shell .project-git-workbench .project-git-navigator button {
   min-height: 28px;
@@ -716,8 +746,9 @@
 }
 .macos-ai-app.astra-shell .project-git-workbench .project-git-browser-layout[data-single-pane='true'] {
   grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'content';
 }
-.project-git-browser-layout[data-single-pane='true'] > :is(.project-git-navigator, .git-separator-navigation) {
+.macos-ai-app.astra-shell .project-git-browser-layout[data-single-pane='true'] > :is(.project-git-navigator, .git-separator-navigation) {
   display: none;
 }
 
@@ -1205,29 +1236,10 @@
 }
 
 /* 左侧导航仓库区与分支区按 AstraGit 分层，当前分支由分支树自身高亮。 */
-.macos-ai-app.astra-shell .project-git-navigator .project-git-navigator-branch-actions {
-  padding: 0 8px 10px;
+.macos-ai-app.astra-shell .project-git-workbench .project-git-navigator .project-git-navigator-branch-actions {
+  padding: 8px 8px 0;
 }
-.macos-ai-app.astra-shell .project-git-navigator .git-navigation-repositories,
-.macos-ai-app.astra-shell .project-git-navigator .git-navigation-submodules {
-  padding-inline: 8px;
-}
-.macos-ai-app.astra-shell .project-git-navigator .project-git-navigation-heading {
-  margin: 10px 8px 4px;
-  padding: 8px 8px 4px;
-  border-top: 1px solid var(--astra-product-line);
-  color: var(--astra-product-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-/* Git 导航按 AstraGit 分区：顶部仓库面板、分组计数和当前分支状态。 */
-.macos-ai-app.astra-shell .project-git-navigator .project-git-navigation-heading.is-first {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
-}
-.macos-ai-app.astra-shell .project-git-navigator .project-git-navigator-branch-actions .project-git-branch-trigger.is-field {
+.macos-ai-app.astra-shell .project-git-workbench .project-git-navigator .project-git-navigator-branch-actions .project-git-branch-trigger.is-field {
   width: 100%;
   margin: 0;
   min-height: 34px;
@@ -1240,25 +1252,32 @@
 .macos-ai-app.astra-shell .project-git-navigator .project-git-reference-section-heading::after {
   order: 1;
 }
-.macos-ai-app.astra-shell .project-git-navigator .project-git-reference-section-heading > .project-git-submodule-settings {
-  order: 2;
+.macos-ai-app.astra-shell .project-git-navigator .project-git-submodule-group {
+  position: relative;
+  margin-block-start: 4px;
+}
+.macos-ai-app.astra-shell .project-git-navigator .project-git-submodule-group .git-navigation-submodules > summary {
+  padding-inline-end: 32px;
+}
+.macos-ai-app.astra-shell .project-git-navigator .project-git-submodule-manage {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
   display: inline-grid;
   place-items: center;
-  flex: 0 0 22px;
-  width: 22px;
-  min-height: 22px;
-  padding: 2px;
-  margin: 0;
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: 5px;
   background: transparent;
   color: var(--astra-product-muted);
 }
-.macos-ai-app.astra-shell .project-git-navigator .project-git-reference-section-heading > .project-git-submodule-settings:hover {
+.macos-ai-app.astra-shell .project-git-navigator .project-git-submodule-manage:hover {
   background: var(--astra-interaction-hover);
   color: var(--astra-product-text);
 }
-.macos-ai-app.astra-shell .project-git-navigator .project-git-reference-section-heading > .project-git-submodule-settings svg {
+.macos-ai-app.astra-shell .project-git-navigator .project-git-submodule-manage svg {
   width: 14px;
   height: 14px;
 }
@@ -1355,4 +1374,85 @@
 .macos-ai-app.astra-shell .project-git-workbench .git-command-toolbar > button:focus-visible {
   outline: 2px solid var(--astra-product-accent);
   outline-offset: -2px;
+}
+
+.git-project-commits[hidden] {
+  display: none;
+}
+.git-project-commits {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.git-project-commits > .task-git-merge-content {
+  flex: 1;
+}
+.macos-ai-app .git-project-commits .task-git-delivery-layout {
+  grid-template-columns: clamp(240px, var(--git-source-sidebar, 320px), max(240px, calc(100% - 288px))) 8px minmax(280px, 1fr);
+  grid-template-rows: minmax(100px, min(var(--git-source-files, 72%), calc(100% - 200px))) 8px minmax(192px, 1fr);
+  grid-template-areas: 'files width-separator diff' 'separator width-separator diff' 'actions width-separator diff';
+  overflow: auto;
+
+  &.has-no-actions {
+    grid-template-areas: 'files width-separator diff';
+    grid-template-rows: minmax(0, 1fr);
+  }
+  & > .git-separator-source-sidebar {
+    grid-area: width-separator;
+  }
+  & > .git-separator-source-files {
+    grid-area: separator;
+  }
+  & > .task-git-delivery-file-browser {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  & .git-content-toolbar input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+.macos-ai-app.astra-shell .project-git-browser-layout[data-view='local'] > .project-git-browser-content {
+  container: git-changes / inline-size;
+}
+@container git-changes (min-width: 860px) {
+  .macos-ai-app.astra-shell .project-git-workbench .project-git-browser-content > .project-git-changes-layout {
+    grid-template-areas: 'tree resize diff' 'tree resize commit-resize' 'tree resize commit';
+  }
+  .macos-ai-app.astra-shell .project-git-workbench .project-git-browser-content > .project-git-changes-layout[data-commit-active='false'] {
+    grid-template-areas: 'tree resize diff' 'tree resize commit';
+  }
+}
+.macos-ai-app.astra-shell .project-git-browser-layout[data-view='log'] .project-git-log-layout {
+  display: grid;
+  flex: 1;
+  min-height: 280px;
+  grid-template-columns: minmax(164px, var(--git-history-columns, 65%)) 8px minmax(175px, 1fr);
+  grid-template-rows: 0 0 auto minmax(100px, 1fr);
+
+  &:has(> .git-history-preview-pane) {
+    grid-template-rows: minmax(100px, var(--git-history-preview, 44%)) 8px auto minmax(100px, 1fr);
+  }
+  & > .git-history-preview-pane {
+    grid-area: 1 / 1 / 2 / -1;
+    min-height: 0;
+    overflow: hidden;
+  }
+  & > .git-separator-history-preview {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  & > .git-log-toolbar {
+    grid-area: 3 / 1;
+    font-size: 12px;
+  }
+  & > .project-git-commit-list {
+    grid-area: 4 / 1;
+  }
+  & > .git-separator-history-columns {
+    grid-area: 3 / 2 / 5 / 3;
+  }
+  & > .project-git-inspector {
+    grid-area: 3 / 3 / 5 / 4;
+  }
 }

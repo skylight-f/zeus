@@ -241,6 +241,7 @@ export function GitLogControls(props: {
   const pathCount = Object.values(scope.paths).reduce((count, paths) => count + paths.length, 0);
   return (
     <div className="git-log-toolbar">
+      <strong>{label('提交历史', 'Commit history')}</strong>
       <label className="git-branch-tree-search">
         <Search aria-hidden="true" />
         <input

@@ -15,9 +15,10 @@ export type ScheduleItem = {
   complete: boolean;
   priority: string;
   codeProject?: string;
+  relatedProjects?: string[];
 };
 export type Work = { project: string; hours: Record<number, number>; start?: number; end?: number };
-export type Allocation = { item: ScheduleItem; work: Work[] };
+export type Allocation = { item: ScheduleItem; work: Work[]; manual?: boolean };
 export type ScheduleData = { limit: number; ignored: Record<string, string>; entries: Record<string, Allocation> };
 export const sharedWork = ':integration';
 const key = 'astra:personal-schedule:v1';
@@ -31,8 +32,15 @@ function readSchedule(): ScheduleData {
   for (const [id, { item, work }] of Object.entries(state.entries)) {
     if (item.id !== id || ![item.title, item.code, item.group, item.groupName, item.priority].every((x) => typeof x === 'string') || !['requirement', 'task', 'defect'].includes(item.kind) || !Array.isArray(work) || !work.length)
       throw Error();
+    if (new Set(work.map((w) => w.project)).size !== work.length) throw Error();
+    if (item.relatedProjects != null && (!Array.isArray(item.relatedProjects) || item.relatedProjects.some((project) => typeof project !== 'string'))) throw Error();
     for (const w of work) {
       if (typeof w.project !== 'string' || !dictionary(w.hours) || Object.entries(w.hours).some(([day, h]) => !Number.isSafeInteger(Number(day)) || !Number.isFinite(h) || h <= 0 || h > 24)) throw Error();
+      const days = Object.keys(w.hours).map(Number);
+      if (days.length && w.start == null && w.end == null) {
+        w.start = Math.min(...days);
+        w.end = Math.max(...days);
+      }
       if (w.start != null || w.end != null) {
         if (!Number.isSafeInteger(w.start) || !Number.isSafeInteger(w.end) || w.start! > w.end!) throw Error();
       }
@@ -142,8 +150,17 @@ export function scheduleItemForTask(task: PlanItem['task'], identity: Identity, 
   const source = taskSourceLink(task);
   const id = scheduleItemIdForTask(task, identity);
   const sourceProject = source ? identity.project(source.instanceId, source.projectId) : '';
-  const group = sourceProject && sourceProject !== 'unknown' ? sourceProject : 'astra:' + task.projectId;
-  const groupName = group.startsWith('astra:') ? (projectNames.get(task.projectId) ?? (zh ? '未命名项目' : 'Unnamed project')) : zh ? '禅道 #' + group.split(':').at(-1) : 'ZenTao #' + group.split(':').at(-1);
+  const group = sourceProject || 'astra:' + task.projectId;
+  const groupName =
+    group === 'unknown'
+      ? zh
+        ? '未关联禅道项目'
+        : 'No linked ZenTao project'
+      : group.startsWith('astra:')
+        ? (projectNames.get(task.projectId) ?? (zh ? '未命名项目' : 'Unnamed project'))
+        : zh
+          ? '禅道 #' + group.split(':').at(-1)
+          : 'ZenTao #' + group.split(':').at(-1);
   const kind: PlanKind = task.taskType === 'defect' ? 'defect' : task.taskType === 'requirement' ? 'requirement' : source?.kind === 'bug' ? 'defect' : source?.kind === 'story' ? 'requirement' : 'task';
   const day = (date?: string) => (date ? (taskScheduleDay(date) ?? undefined) : undefined);
   return {
@@ -160,69 +177,66 @@ export function scheduleItemForTask(task: PlanItem['task'], identity: Identity, 
     complete: task.status === 'completed',
   };
 }
-/** 当前拆分的项目；尚未单独拆分时沿用任务所属项目。 */
+/** 会话只提供默认拆分，打开页面不写入本地数据，手动选择后以用户决定为准。 */
+export function workFor(item: ScheduleItem, data: ScheduleData): Work[] {
+  const saved = data.entries[item.id];
+  const rows = saved?.work ?? [];
+  const assigned = rows.filter((w) => w.project);
+  const projects = new Set(assigned.map((w) => w.project));
+  if (!saved?.manual) {
+    if (!projects.size && item.codeProject) projects.add(item.codeProject);
+    for (const id of item.relatedProjects ?? []) projects.add(id);
+  }
+  const work = [...projects].map((project) => assigned.find((w) => w.project === project) ?? { project, hours: {} });
+  const original = rows.find((w) => !w.project);
+  if (!work.length) return [original ?? { project: '', hours: {} }];
+  if (original && hasPlannedWork(original)) {
+    // 旧数据仅在唯一代码项目没有独立投入时继承，其他情况等待显式归属。
+    if (work.length === 1 && work[0].project !== sharedWork && !hasPlannedWork(work[0])) return [{ ...original, project: work[0].project }];
+    work.push(original);
+  }
+  return work;
+}
 export function splitProjectsFor(item: ScheduleItem, data: ScheduleData): string[] {
-  const configured = data.entries[item.id]?.work.map((work) => work.project).filter(Boolean) ?? [];
-  if (configured.length > 0) return [...new Set(configured)];
-  return item.codeProject ? [item.codeProject] : [];
+  return workFor(item, data)
+    .map((w) => w.project)
+    .filter(Boolean);
 }
-/** 不含工时的占位工作移除后，只保留真实投入，避免拆分编辑丢掉已记录工时。 */
-function isPlaceholderWork(work: Work): boolean {
-  return !work.project && work.start == null && Object.keys(work.hours).length === 0;
-}
-/** 已安排日期或工时的项目仍属于真实投入，取消勾选时不能直接移除。 */
-function hasPlannedWork(work: Work): boolean {
+export function hasPlannedWork(work: Work): boolean {
   return work.start != null || Object.keys(work.hours).length > 0;
 }
-/** 按勾选项目更新排期拆分，保留已有工时并禁止移除已安排投入的项目。 */
-export function updateScheduleItemProjects(data: ScheduleData, item: ScheduleItem, projectIds: readonly string[]): ScheduleData | null {
-  const work = data.entries[item.id]?.work ?? [{ project: '', hours: {} }];
-  const wanted = [...new Set(projectIds.filter(Boolean))];
-  const target = wanted.length > 0 ? wanted : item.codeProject ? [item.codeProject] : [];
-  const active = work.find((entry) => !entry.project && !isPlaceholderWork(entry));
-  const existingByProject = new Map(work.filter((entry) => entry.project).map((entry) => [entry.project, entry]));
-  const next: Work[] = [];
-  let activeUsed = false;
-  for (const project of target) {
-    const existing = existingByProject.get(project);
-    if (existing) next.push(existing);
-    else if (active && !activeUsed) {
-      next.push({ ...active, project });
-      activeUsed = true;
-    } else next.push({ project, hours: {} });
-  }
-  if (active && !activeUsed) next.push(active);
-  for (const entry of work) {
-    if (entry.project && !target.includes(entry.project) && hasPlannedWork(entry)) next.push(entry);
-  }
-  if (next.length === 0) next.push({ project: '', hours: {} });
-  const unchanged = next.length === work.length && next.every((entry, index) => entry === work[index]);
-  if (unchanged) return null;
-  // 保留计划页生成的完整事项投影，详情入口只在首次写入拆分时补建记录。
-  const storedItem = data.entries[item.id]?.item ?? item;
-  return { ...data, entries: { ...data.entries, [item.id]: { item: storedItem, work: next } } };
+export function pendingWork(item: ScheduleItem, rows: Work[]) {
+  return item.complete ? [] : rows.filter((w) => !hasPlannedWork(w));
 }
-/** 把已归属事项的会话所在项目补入计划拆分，保留既有工时与手动拆分。 */
-export function syncConversationScheduleSplits(data: ScheduleData, items: readonly ScheduleItem[], requirements: readonly { itemId: string; projectIds: readonly string[] }[]): ScheduleData | null {
-  const byId = new Map(items.map((item) => [item.id, item]));
-  let changed = false;
-  const entries = { ...data.entries };
-  for (const { itemId, projectIds } of requirements) {
-    const item = byId.get(itemId);
-    if (!item || !projectIds.length) continue;
-    /** 尚未单独拆分时，事项所属项目本就是默认勾选项目，补入新项目不能把它覆盖掉。 */
-    const work = entries[itemId]?.work ?? (item.codeProject ? [{ project: item.codeProject, hours: {} }] : [{ project: '', hours: {} }]);
-    if (projectIds.every((project) => work.some((entry) => entry.project === project))) continue;
-    const kept = work.filter((entry) => entry.project || entry.start != null || Object.keys(entry.hours).length > 0);
-    const assigned = kept.filter((entry) => entry.project);
-    const unassigned = kept.filter((entry) => !entry.project);
-    const next = [...assigned];
-    for (const project of projectIds) if (!next.some((entry) => entry.project === project)) next.push({ project, hours: {} });
-    next.push(...unassigned);
-    entries[itemId] = { item, work: next };
-    changed = true;
+export function scheduleGroupName(item: ScheduleItem, zh: boolean) {
+  if (item.group === 'unknown') return zh ? '未关联禅道项目' : 'No linked ZenTao project';
+  if (item.group.startsWith('astra:')) return (zh ? '来源项目 · ' : 'Source project · ') + item.groupName;
+  if (/^(禅道|ZenTao) #/.test(item.groupName)) return item.groupName;
+  return (zh ? '禅道项目 · ' : 'ZenTao project · ') + item.groupName;
+}
+/** 调整已有归属时保留日期范围，同日投入累加。超出单日上限时拒绝整次写入。 */
+function combineWork(target: Work, original: Work): Work {
+  const hours = { ...target.hours };
+  for (const [day, value] of Object.entries(original.hours)) hours[+day] = (hours[+day] ?? 0) + value;
+  return { project: target.project, hours, ...span([target, original]) };
+}
+export function validHours(rows: Work[]) {
+  return rows.every((w) => Object.values(w.hours).every((h) => Number.isFinite(h) && h > 0 && h <= 24));
+}
+export function updateScheduleItemProjects(data: ScheduleData, item: ScheduleItem, projectIds: readonly string[], destination?: string): ScheduleData | null {
+  const work = workFor(item, data);
+  const wanted = new Set(projectIds.filter(Boolean));
+  for (const w of work) if (w.project && hasPlannedWork(w)) wanted.add(w.project);
+  const next: Work[] = [...wanted].map((project) => work.find((w) => w.project === project) ?? { project, hours: {} });
+  const active = work.find((w) => !w.project && hasPlannedWork(w));
+  if (active) {
+    const target = next.findIndex((w) => w.project === destination || (!destination && next.length === 1 && w.project !== sharedWork && !hasPlannedWork(w)));
+    if (target < 0) next.push(active);
+    else next[target] = combineWork(next[target], active);
   }
-  return changed ? { ...data, entries } : null;
+  if (!validHours(next)) return null;
+  if (!next.length) next.push({ project: '', hours: {} });
+  return { ...data, entries: { ...data.entries, [item.id]: { item, work: next, manual: true } } };
 }
 export function buildScheduleItems(
   local: readonly PlanItem[],
@@ -238,12 +252,13 @@ export function buildScheduleItems(
 ) {
   const result = new Map<string, ScheduleItem>();
   const day = (date?: string) => (date ? (taskScheduleDay(date) ?? undefined) : undefined);
-  const unknown = zh ? '项目待确认' : 'Unassigned project';
+  const unknown = zh ? '未关联禅道项目' : 'No linked ZenTao project';
   const localKey = (i: PlanItem) => localScheduleItemId(i, identity);
   const localGroups = new Map(local.map((i) => [i.task.id, i.source ? identity.project(i.source.instanceId, i.source.projectId) : undefined]));
   for (const i of local) {
     const { source, task } = i;
     const id = localKey(i);
+    const previous = result.get(id);
     let group = localGroups.get(task.id);
     if (!group || group === 'unknown') group = (i.requirementId && localGroups.get(i.requirementId)) || data.entries[id]?.item.group || group || 'astra:' + task.projectId;
     const groupName =
@@ -259,10 +274,11 @@ export function buildScheduleItems(
       priority: task.priority?.toUpperCase() ?? '',
       group,
       groupName,
-      codeProject: task.projectId,
+      codeProject: previous?.codeProject ?? task.projectId,
+      relatedProjects: previous ? [...new Set([...(previous.relatedProjects ?? []), task.projectId])] : [],
       start: day(i.schedule?.startDate),
       end: day(i.schedule?.endDate),
-      complete: task.managementStatus === completed,
+      complete: (previous?.complete ?? true) && task.managementStatus === completed,
     });
   }
   const stories = new Map(remote.filter((i) => i.kind === 'story').map((i) => [i.objectId, i]));
@@ -270,7 +286,7 @@ export function buildScheduleItems(
     const id = identity.issue(instance, r.kind, r.objectId);
     const existing = result.get(id);
     const story = r.storyId ? stories.get(r.storyId) : undefined;
-    const original = identity.project(instance, r.projectId || story?.projectId);
+    const original = identity.project(instance, r.projectId && r.projectId !== '0' ? r.projectId : story?.projectId);
     const saved = data.entries[id]?.item;
     const group = original === 'unknown' ? (existing?.group ?? saved?.group ?? original) : original;
     const groupName =
@@ -298,9 +314,6 @@ export function buildScheduleItems(
   }
   return [...result.values()];
 }
-export function workFor(item: ScheduleItem, data: ScheduleData): Work[] {
-  return data.entries[item.id]?.work ?? [{ project: '', hours: {} }];
-}
 export function span(work: Work[]) {
   const planned = work.filter((w) => w.start != null && w.end != null);
   if (!planned.length) return null;
@@ -309,7 +322,7 @@ export function span(work: Work[]) {
 export function setHours(w: Work, day: number, value: number, from?: number): Work {
   const hours = { ...w.hours };
   if (from != null) delete hours[from];
-  if (value) hours[day] = value;
+  if (value) hours[day] = (hours[day] ?? 0) + value;
   const days = Object.keys(hours).map(Number);
   const start = days.length ? Math.min(...days) : undefined,
     end = days.length ? Math.max(...days) : undefined;

@@ -1,3 +1,4 @@
+import { RepositoryGitDeliveryContent } from './RepositoryGitDeliveryContent.js';
 import { formatAstraDateTime } from '@astra/shared';
 import { PushDialog } from './GitPushDialog.js';
 import { GitCherryPickIcon, GitLogControls, GitToolbarMenu, gitLogRefName, initialGitLogPresentation, initialGitLogScope, readGitLogInfo, repositoryHasHistoryRef, type GitLogPresentation, type GitLogScope } from './GitLogControls.js';
@@ -87,7 +88,7 @@ import { loadGitCommitModelOptions, readGitCommitGenerationSettings, saveGitComm
 import type { GitCommitModelOption } from '../features/git/gitApiClient.js';
 
 /** Git 工作区保留浏览页面，代码交付通过共用弹窗打开。 */
-type GitTab = 'local' | 'shelf' | 'stash' | 'log' | 'console' | 'update';
+type GitTab = 'source' | 'local' | 'shelf' | 'stash' | 'log' | 'console' | 'update';
 interface GitContextTarget {
   kind: 'file' | 'directory' | 'stage' | 'local' | 'remote' | 'tag' | 'commit' | 'stash' | 'repository';
   repositoryId: string;
@@ -140,12 +141,11 @@ export interface ProjectGitWorkbenchProps {
   /** 文件编辑区负责标签生命周期，Git 工作台继续提供实际菜单和仓库操作。 */
   onOpenGitEditor?(target: GitSourceEditorTarget): void;
   comparisonEditors?: readonly GitBranchComparisonEditor[];
-  /** 将工作台快照同步给源码文件树，保持状态标记一致。 */
-  onSnapshot?(snapshot: ProjectGitWorkbenchSnapshot | null): void;
   conversationScope?: boolean;
   project: ProjectRecord;
   client: Pick<
     DashboardClient,
+    | 'subscribeEvents'
     | 'loadConversationGitHistory'
     | 'loadProjectGitWorkbench'
     | 'loadProjectGitOperations'
@@ -204,6 +204,11 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
   /** 有可用快照时在原状态区域说明遗漏的仓库。 */
   const unavailableNotice = unavailableGitRepositoriesNotice(snapshot, zh);
   const [tab, setTab] = useState<GitTab>(() => (props.conversationScope ? 'log' : readRememberedTab(props.project.id)));
+  /** 首次打开才加载跨仓库变更，切换标签时保留文件勾选和提交草稿。 */
+  const [sourceMounted, setSourceMounted] = useState(false);
+  useEffect(() => {
+    if (tab === 'source') setSourceMounted(true);
+  }, [tab]);
   const [selectedRepositoryId, setSelectedRepositoryId] = useState(() => projectGitViewPreferences.get(props.project.id)?.repositoryId ?? '');
   /** 只有用户点选才建立提交选择，并绑定仓库，避免初始加载或换仓库产生伪选中。 */
   const [selectedCommit, setSelectedCommit] = useState<{ repositoryId: string; ref: string } | null>(null);
@@ -518,8 +523,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
       const cache = projectGitWorkbenchCacheEntry(props.client, props.project.id);
       if (cache.getSnapshot().value !== snapshot) cache.set(snapshot);
     }
-    props.onSnapshot?.(snapshot);
-  }, [props.client, props.project.id, props.onSnapshot, snapshot]);
+  }, [props.client, props.project.id, snapshot]);
 
   useEffect(() => {
     window.localStorage.setItem(`zeus.project-git-tab-v2:${props.project.id}`, tab);
@@ -1872,11 +1876,13 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
               next?.click();
             }}
           >
-            {(['local', 'shelf', 'stash'] as const).map((name) => (
-              <GitTlButton key={name} role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>
-                {{ local: label('本地变更', 'Local Changes'), shelf: label('搁置', 'Shelf'), stash: label('贮藏', 'Stash') }[name]}
-              </GitTlButton>
-            ))}
+            {(['source', 'local', 'shelf', 'stash'] as const).map((name) =>
+              name === 'source' && props.conversationScope ? null : (
+                <GitTlButton key={name} role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>
+                  {{ source: label('项目提交', 'Project commits'), local: label('本地变更', 'Local Changes'), shelf: label('搁置', 'Shelf'), stash: label('贮藏', 'Stash') }[name]}
+                </GitTlButton>
+              ),
+            )}
             {logTabs.map((id) => {
               const view = id === activeLog ? { ref: historyRef, scope: logScope } : logTabViews.current.get(id);
               return (
@@ -1940,6 +1946,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
             label={label('Git 视图', 'Git Views')}
             icon={<CaretDown aria-hidden="true" />}
             items={[
+              ...(!props.conversationScope ? [{ label: label('项目提交', 'Project commits'), run: () => setTab('source') }] : []),
               { label: label('本地变更', 'Local Changes'), run: () => setTab('local') },
               { label: label('搁置', 'Shelf'), run: () => setTab('shelf') },
               { label: label('贮藏', 'Stash'), run: () => setTab('stash') },
@@ -1955,157 +1962,168 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
             ]}
           />
         </nav>
-        <div className="project-git-browser-layout" data-single-pane={tab === 'console' || tab === 'update' || undefined}>
+        <div className="project-git-browser-layout" data-view={tab} data-single-pane={tab === 'source' || tab === 'console' || tab === 'update' || undefined}>
           <aside className="project-git-navigator" aria-label={zh ? 'Git 导航' : 'Git navigation'}>
-            <header className="project-git-navigation-heading is-first">{label('仓库', 'Repositories')}</header>
-            {selectedRepository ? (
-              <div className="project-git-navigator-branch-actions">
-                <BranchSwitcher
-                  zh={zh}
-                  field
-                  cascadeRepositories
-                  repositories={repositories}
-                  selectedRepository={selectedRepository}
-                  busy={busy}
-                  onSelectRepository={setSelectedRepositoryId}
-                  onExecute={execute}
-                  onOpenDiff={openDiffWindow}
-                  onOpenCommit={openCommit}
-                  onOpenPush={() => openPush()}
-                  onOpenNewBranch={(baseRef) => {
-                    setNewBranchBase(baseRef ?? '');
-                    setNewBranchOpen(true);
-                  }}
-                  onOpenRevision={() => setRevisionOpen(true)}
-                />
-              </div>
-            ) : null}
-            <details open className="git-navigation-repositories">
-              <summary className="project-git-reference-section-heading">
-                <span>{label('仓库', 'Repositories')}</span>
-                <small>{repositories.length}</small>
-              </summary>
-              {repositories.map((repository) => {
-                const current = selectedRepository?.id === repository.id;
-                return (
-                  <Button
-                    key={repository.id}
-                    unstyled
-                    type="button"
-                    className="project-git-navigation-repository"
-                    aria-current={current ? 'true' : undefined}
-                    data-git-context={JSON.stringify({ kind: 'repository', repositoryId: repository.id, ref: repository.name })}
-                    data-icon-tooltip={repository.relativePath}
-                    onClick={() => {
-                      setSelectedRepositoryId(repository.id);
-                      setSelectedFilePath('');
-                      setSelectedCommit(null);
-                      setHistoryRef('');
-                      setLogScope((scope) => ({ ...scope, roots: [repository.id], paths: {} }));
+            <section className="git-history-repositories" aria-label={label('仓库导航', 'Repository navigation')}>
+              <header className="git-history-pane-heading">{label('仓库', 'Repositories')}</header>
+              {selectedRepository ? (
+                <div className="project-git-navigator-branch-actions">
+                  <BranchSwitcher
+                    zh={zh}
+                    field
+                    cascadeRepositories
+                    repositories={repositories}
+                    selectedRepository={selectedRepository}
+                    busy={busy}
+                    onSelectRepository={setSelectedRepositoryId}
+                    onExecute={execute}
+                    onOpenDiff={openDiffWindow}
+                    onOpenCommit={openCommit}
+                    onOpenPush={() => openPush()}
+                    onOpenNewBranch={(baseRef) => {
+                      setNewBranchBase(baseRef ?? '');
+                      setNewBranchOpen(true);
                     }}
-                    onContextMenu={(event) => showGitContextMenu(event, { kind: 'repository', repositoryId: repository.id, ref: repository.name })}
-                  >
-                    <i className="project-git-navigation-repository-color" style={{ background: repositoryColor(repository.id) }} />
-                    <span className="project-git-navigation-repository-label">
-                      <strong>{repository.name}</strong>
-                      <small>{repository.snapshot.detached ? 'HEAD' : repository.snapshot.branch}</small>
-                    </span>
-                  </Button>
-                );
-              })}
-            </details>
-            <details open={Boolean(selectedRepository?.snapshot.submodules?.length)} className="git-navigation-submodules">
-              <summary className="project-git-reference-section-heading">
-                <span>{label('子模块', 'Submodules')}</span>
-                <small>{selectedRepository?.snapshot.submodules?.length ?? 0}</small>
-                {selectedRepository ? (
-                  <button
-                    type="button"
-                    className="project-git-submodule-settings"
-                    aria-label={label('子模块操作', 'Submodule actions')}
-                    title={label('子模块操作', 'Submodule actions')}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      showGitContextMenu(event, { kind: 'repository', repositoryId: selectedRepository.id, ref: selectedRepository.name });
-                    }}
-                  >
-                    <GearSix aria-hidden="true" />
-                  </button>
-                ) : null}
-              </summary>
-              {(selectedRepository?.snapshot.submodules ?? []).map((module) => (
-                <Button
-                  key={module.path}
-                  unstyled
-                  type="button"
-                  className="project-git-navigation-repository"
-                  disabled={busy !== null}
-                  data-icon-tooltip={module.initialized ? module.path : label(`${module.path} · 未初始化`, `${module.path} · Not initialized`)}
-                  onClick={() => {
-                    if (selectedRepository) void execute(selectedRepository, { type: 'submodule_update', path: module.path }, module.initialized ? label('更新子模块', 'Update submodule') : label('初始化子模块', 'Initialize submodule'));
-                  }}
-                >
-                  <Folder aria-hidden="true" />
-                  <span className="project-git-navigation-repository-label">
-                    <strong>{module.path}</strong>
-                    <small>{module.initialized ? label('已初始化', 'Initialized') : label('未初始化', 'Not initialized')}</small>
-                  </span>
-                </Button>
-              ))}
-            </details>
-            {selectedRepository ? (
-              <>
-                <header className="project-git-navigation-heading">{label('分支与引用', 'Branches and refs')}</header>
-                {renderBranchGroups()}
-                <details
-                  open={tab === 'stash' || stashExpanded}
-                  onToggle={(event) => {
-                    if (tab !== 'stash') setStashExpanded(event.currentTarget.open);
-                  }}
-                >
+                    onOpenRevision={() => setRevisionOpen(true)}
+                  />
+                </div>
+              ) : null}
+              <div className="git-history-navigation-scroll">
+                <details open className="git-navigation-repositories">
                   <summary className="project-git-reference-section-heading">
-                    <span>{label('贮藏区', 'Stashes')}</span>
-                    <small>{selectedRepository.snapshot.stashes.length}</small>
+                    <span>{label('仓库', 'Repositories')}</span>
+                    <small>{repositories.length}</small>
                   </summary>
-                  {selectedRepository.snapshot.stashes.map((stash) => (
-                    <Button
-                      key={stash.ref}
-                      unstyled
+                  {repositories.map((repository) => {
+                    const current = selectedRepository?.id === repository.id;
+                    return (
+                      <Button
+                        key={repository.id}
+                        unstyled
+                        type="button"
+                        className="project-git-navigation-repository"
+                        aria-current={current ? 'true' : undefined}
+                        data-git-context={JSON.stringify({ kind: 'repository', repositoryId: repository.id, ref: repository.name })}
+                        data-icon-tooltip={repository.relativePath}
+                        onClick={() => {
+                          setSelectedRepositoryId(repository.id);
+                          setSelectedFilePath('');
+                          setSelectedCommit(null);
+                          setHistoryRef('');
+                          setLogScope((scope) => ({ ...scope, roots: [repository.id], paths: {} }));
+                        }}
+                        onContextMenu={(event) => showGitContextMenu(event, { kind: 'repository', repositoryId: repository.id, ref: repository.name })}
+                      >
+                        <i className="project-git-navigation-repository-color" style={{ background: repositoryColor(repository.id) }} />
+                        <span className="project-git-navigation-repository-label">
+                          <strong>{repository.name}</strong>
+                          <small>{repository.snapshot.detached ? 'HEAD' : repository.snapshot.branch}</small>
+                        </span>
+                      </Button>
+                    );
+                  })}
+                </details>
+                <div className="project-git-submodule-group">
+                  <details open className="git-navigation-submodules">
+                    <summary className="project-git-reference-section-heading">
+                      <span>{label('子模块', 'Submodules')}</span>
+                      <small>{selectedRepository?.snapshot.submodules?.length ?? 0}</small>
+                    </summary>
+                    {(selectedRepository?.snapshot.submodules ?? []).map((module) => (
+                      <Button
+                        key={module.path}
+                        unstyled
+                        type="button"
+                        className="project-git-navigation-repository"
+                        disabled={busy !== null}
+                        data-icon-tooltip={module.initialized ? module.path : label(`${module.path} · 未初始化`, `${module.path} · Not initialized`)}
+                        onClick={() => {
+                          if (selectedRepository)
+                            void execute(selectedRepository, { type: 'submodule_update', path: module.path }, module.initialized ? label('更新子模块', 'Update submodule') : label('初始化子模块', 'Initialize submodule'));
+                        }}
+                      >
+                        <Folder aria-hidden="true" />
+                        <span className="project-git-navigation-repository-label">
+                          <strong>{module.path}</strong>
+                          <small>{module.initialized ? label('已初始化', 'Initialized') : label('未初始化', 'Not initialized')}</small>
+                        </span>
+                      </Button>
+                    ))}
+                  </details>
+                  {selectedRepository ? (
+                    <button
                       type="button"
-                      className="project-git-navigation-stash"
-                      aria-current={tab === 'stash' && activeStashRef === stash.ref ? 'true' : undefined}
-                      data-git-context={JSON.stringify({ kind: 'stash', repositoryId: selectedRepository.id, ref: stash.ref })}
-                      data-icon-tooltip={stash.subject}
-                      onClick={() => {
-                        setSelectedStashRef(stash.ref);
-                        setTab('stash');
+                      className="project-git-submodule-manage"
+                      aria-label={label('子模块操作', 'Submodule actions')}
+                      title={label('子模块操作', 'Submodule actions')}
+                      onClick={(event) => showGitContextMenu(event, { kind: 'repository', repositoryId: selectedRepository.id, ref: selectedRepository.name })}
+                    >
+                      <GearSix aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </section>
+            <GitPaneSeparator name="navigation-repositories" label={label('调整仓库与分支面板高度', 'Resize repository and branch panels')} zh={zh} axis="y" initial={44} min={20} max={80} />
+            <section className="git-history-branches" aria-label={label('分支与引用', 'Branches and refs')}>
+              <header className="git-history-pane-heading">{label('分支与引用', 'Branches and refs')}</header>
+              <div className="git-history-navigation-scroll">
+                {selectedRepository ? (
+                  <>
+                    {renderBranchGroups()}
+                    <details
+                      open={tab === 'stash' || stashExpanded}
+                      onToggle={(event) => {
+                        if (tab !== 'stash') setStashExpanded(event.currentTarget.open);
                       }}
                     >
-                      <Archive aria-hidden="true" />
-                      <span>{stash.subject}</span>
-                    </Button>
-                  ))}
-                </details>
-                <details className="git-navigation-subtrees">
-                  <summary className="project-git-reference-section-heading">
-                    <span>{label('子树', 'Subtrees')}</span>
-                    {selectedRepository.subtreePaths?.length ? <small>{selectedRepository.subtreePaths.length}</small> : null}
-                  </summary>
-                  {(selectedRepository.subtreePaths ?? []).map((path) => (
-                    <Button key={path} unstyled type="button" className="project-git-navigation-repository" data-icon-tooltip={path} onClick={() => openDelivery(selectedRepository.id, path)}>
-                      <TreeStructure aria-hidden="true" />
-                      <span className="project-git-navigation-repository-label">
-                        <strong>{path}</strong>
-                      </span>
-                    </Button>
-                  ))}
-                </details>
-              </>
-            ) : null}
+                      <summary className="project-git-reference-section-heading">
+                        <span>{label('贮藏区', 'Stashes')}</span>
+                        <small>{selectedRepository.snapshot.stashes.length}</small>
+                      </summary>
+                      {selectedRepository.snapshot.stashes.map((stash) => (
+                        <Button
+                          key={stash.ref}
+                          unstyled
+                          type="button"
+                          className="project-git-navigation-stash"
+                          aria-current={tab === 'stash' && activeStashRef === stash.ref ? 'true' : undefined}
+                          data-git-context={JSON.stringify({ kind: 'stash', repositoryId: selectedRepository.id, ref: stash.ref })}
+                          data-icon-tooltip={stash.subject}
+                          onClick={() => {
+                            setSelectedStashRef(stash.ref);
+                            setTab('stash');
+                          }}
+                        >
+                          <Archive aria-hidden="true" />
+                          <span>{stash.subject}</span>
+                        </Button>
+                      ))}
+                    </details>
+                    <details className="git-navigation-subtrees">
+                      <summary className="project-git-reference-section-heading">
+                        <span>{label('子树', 'Subtrees')}</span>
+                        {selectedRepository.subtreePaths?.length ? <small>{selectedRepository.subtreePaths.length}</small> : null}
+                      </summary>
+                      {(selectedRepository.subtreePaths ?? []).map((path) => (
+                        <Button key={path} unstyled type="button" className="project-git-navigation-repository" data-icon-tooltip={path} onClick={() => openDelivery(selectedRepository.id, path)}>
+                          <TreeStructure aria-hidden="true" />
+                          <span className="project-git-navigation-repository-label">
+                            <strong>{path}</strong>
+                          </span>
+                        </Button>
+                      ))}
+                    </details>
+                  </>
+                ) : null}
+              </div>
+            </section>
           </aside>
           <GitPaneSeparator name="navigation" label={zh ? '调整 Git 导航宽度' : 'Resize Git navigation'} zh={zh} initial={20} min={12} max={40} />
           <div className="project-git-browser-content">
+            {!props.conversationScope && (sourceMounted || tab === 'source') ? (
+              <RepositoryGitDeliveryContent key={props.project.id} embedded hidden={tab !== 'source'} project={props.project} client={props.client} language={props.language} />
+            ) : null}
             {tab === 'local' ? (
               <div className="git-content-toolbar">
                 <strong>{zh ? '文件状态' : 'File Status'}</strong>
@@ -2119,42 +2137,42 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
               </div>
             ) : null}
             {tab === 'log' ? (
-              <GitLogControls
-                key={activeLog}
-                zh={zh}
-                projectId={props.project.id}
-                repositories={repositories}
-                repository={selectedRepository}
-                refName={historyRef}
-                scope={logScope}
-                presentation={logPresentation}
-                text={searchQuery}
-                onText={setSearchQuery}
-                onRef={setHistoryRef}
-                onScope={setLogScope}
-                onPresentation={setLogPresentation}
-                onRefresh={() => void loadWorkbench(true)}
-                canCherryPick={Boolean(
-                  selectedRepository &&
-                  selectedCommitHash &&
-                  !busy &&
-                  selectedRepository.snapshot.headSha !== selectedCommitHash &&
-                  !selectedRepository.snapshot.detached &&
-                  !selectedRepository.snapshot.integrationState &&
-                  !commitDetail?.containingBranches?.includes('refs/heads/' + selectedRepository.snapshot.branch),
-                )}
-                onCherryPick={() => {
-                  if (selectedRepository)
-                    return gitContextItems({ kind: 'commit', repositoryId: selectedRepository.id, ref: commitDetail?.commit.hash ?? selectedCommitHash })
-                      .find((item) => item.label === 'Cherry-Pick' && !item.disabled)
-                      ?.run();
-                }}
-                onJump={jumpToLogCommit}
-                refreshShortcut={macShortcuts ? '⌘R' : 'Ctrl+R'}
-              />
-            ) : null}
-            {tab === 'log' ? (
               <GitLogSurface
+                toolbar={
+                  <GitLogControls
+                    key={activeLog}
+                    zh={zh}
+                    projectId={props.project.id}
+                    repositories={repositories}
+                    repository={selectedRepository}
+                    refName={historyRef}
+                    scope={logScope}
+                    presentation={logPresentation}
+                    text={searchQuery}
+                    onText={setSearchQuery}
+                    onRef={setHistoryRef}
+                    onScope={setLogScope}
+                    onPresentation={setLogPresentation}
+                    onRefresh={() => void loadWorkbench(true)}
+                    canCherryPick={Boolean(
+                      selectedRepository &&
+                      selectedCommitHash &&
+                      !busy &&
+                      selectedRepository.snapshot.headSha !== selectedCommitHash &&
+                      !selectedRepository.snapshot.detached &&
+                      !selectedRepository.snapshot.integrationState &&
+                      !commitDetail?.containingBranches?.includes('refs/heads/' + selectedRepository.snapshot.branch),
+                    )}
+                    onCherryPick={() => {
+                      if (selectedRepository)
+                        return gitContextItems({ kind: 'commit', repositoryId: selectedRepository.id, ref: commitDetail?.commit.hash ?? selectedCommitHash })
+                          .find((item) => item.label === 'Cherry-Pick' && !item.disabled)
+                          ?.run();
+                    }}
+                    onJump={jumpToLogCommit}
+                    refreshShortcut={macShortcuts ? '⌘R' : 'Ctrl+R'}
+                  />
+                }
                 projectId={props.project.id}
                 projectName={props.project.name}
                 projectRoot={props.project.localPath ?? undefined}
@@ -2264,7 +2282,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
                   })
                 }
               />
-            ) : tab === 'update' && updateInfo ? (
+            ) : tab === 'source' ? null : tab === 'update' && updateInfo ? (
               <GitUpdateSurface projectId={props.project.id} info={updateInfo} onCommit={jumpToLogCommit} />
             ) : (
               <ConsoleSurface history={operationHistory} repositories={repositories} rootPath={props.project.localPath} view={consoleView} onView={setConsoleView} />
@@ -2733,6 +2751,7 @@ const gitHistoryRowHeight = 28;
 
 /** Log 逐根合并 Git 顺序，图谱行、选择和文件检查器引用相同提交身份。 */
 function GitLogSurface(props: {
+  toolbar?: ReactNode;
   projectId: string;
   projectName: string;
   projectRoot?: string;
@@ -2850,8 +2869,30 @@ function GitLogSurface(props: {
   }, [props.commits, props.repositories]);
   const repository = props.selectedRepository;
   const detail = props.commitDetail;
+  const [preview, setPreview] = useState(!props.comparison);
+  const path = props.selectedFilePath;
+  const previewFile = preview && detail?.diff.fileDiffs.find((file) => file.newPath === path || file.oldPath === path);
   return (
     <div className="project-git-log-layout" style={{ '--git-history-row-height': gitHistoryRowHeight + 'px' } as React.CSSProperties}>
+      {props.toolbar && preview ? (
+        <>
+          <section className="git-history-preview-pane" aria-label={label('差异预览', 'Diff preview')}>
+            {previewFile && detail && repository && !props.commitLoading ? (
+              <SideBySideDiff
+                diff={{ ...detail.diff, files: [path], fileDiffs: [previewFile] }}
+                previewRequest={{ kind: 'project-git', projectId: props.projectId, repositoryId: repository.id, path, commitHash: detail.commit.hash }}
+                zh={props.zh}
+                title={path}
+                fill
+              />
+            ) : (
+              <p className="project-git-empty-copy">{props.commitLoading ? label('正在加载提交…', 'Loading commit…') : label('选择提交和文件以预览差异', 'Select a commit and file to preview changes')}</p>
+            )}
+          </section>
+          <GitPaneSeparator name="history-preview" label={label('调整差异预览高度', 'Resize diff preview')} axis="y" initial={44} min={15} max={75} />
+        </>
+      ) : null}
+      {props.toolbar}
       <main className="project-git-commit-list">
         {props.header}
         {!props.comparison ? (
@@ -2982,6 +3023,9 @@ function GitLogSurface(props: {
         </aside>
       ) : (
         <GitCommitInspector
+          preview={preview}
+          setPreview={setPreview}
+          inlinePreview={!props.toolbar}
           projectId={props.projectId}
           projectName={props.projectName}
           projectRoot={props.projectRoot}
@@ -3045,6 +3089,9 @@ function logGraphRows(commits: GitLogCommit[], collapseAll: boolean, expanded: s
 
 /** 文件操作与提交元数据共用当前选中的不可变提交。 */
 function GitCommitInspector(props: {
+  inlinePreview: boolean;
+  preview: boolean;
+  setPreview(value: boolean): void;
   projectId: string;
   projectName: string;
   projectRoot?: string;
@@ -3062,7 +3109,7 @@ function GitCommitInspector(props: {
   const [directories, setDirectories] = useState(true);
   const [modules, setModules] = useState(true);
   const [showDetails, setShowDetails] = useState(true);
-  const [preview, setPreview] = useState(false);
+  const { preview, setPreview } = props;
   /** 展开分支归属始终针对当前提交。 */
   const [expandedBranches, setExpandedBranches] = useState<ProjectGitCommitDetail>();
   const files = useRef<HTMLDivElement>(null);
@@ -3192,7 +3239,7 @@ function GitCommitInspector(props: {
             fileTree
           )}
         </div>
-        {preview && file ? (
+        {props.inlinePreview && preview && file ? (
           <SideBySideDiff
             diff={{ ...detail.diff, files: [path], fileDiffs: [file] }}
             previewRequest={{ kind: 'project-git', projectId: props.projectId, repositoryId: repository.id, path, commitHash: commit.hash }}
@@ -4001,7 +4048,7 @@ function OperationsMenu(props: {
 
 function readRememberedTab(projectId: string): GitTab {
   const value = typeof window === 'undefined' ? null : window.localStorage.getItem(`zeus.project-git-tab-v2:${projectId}`);
-  return value === 'local' || value === 'shelf' || value === 'stash' || value === 'log' || value === 'console' ? value : 'log';
+  return value === 'source' || value === 'local' || value === 'shelf' || value === 'stash' || value === 'log' || value === 'console' ? value : 'log';
 }
 
 function displayStashSubject(subject: string, zh: boolean): string {

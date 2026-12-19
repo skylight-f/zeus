@@ -1426,7 +1426,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     await codexNativeCoordinator.archiveConversation({ conversationId: conversation.id, beforeExternalWrite });
   }
 
-  /** 删除前直接删除 Provider 线程（不归档、不降级）；本地记录由路由在资源清理完成后删除。 */
+  /** 删除前归档 Provider 线程；本地记录由路由在资源清理完成后删除。 */
   async function deleteNativeConversationForDeletion(conversation: AstraConversationRecord, beforeExternalWrite?: () => void, operationIdentity?: string): Promise<void> {
     if (isManagedAgentKind(conversation.agentKind)) {
       await sdkCoordinator(conversation.agentKind).archiveConversation({ conversationId: conversation.id, beforeExternalWrite });

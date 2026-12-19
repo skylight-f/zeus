@@ -1093,7 +1093,8 @@ export const languageCopy = {
         archivedConversationSelectionAria: (title: string) => `选择归档会话：${title}`,
         archivedSelectedCount: (count: number) => `已选 ${count} 条`,
         archivedDeleteDialogTitle: '删除归档会话',
-        archivedDeleteDialogDescription: (count: number) => `将彻底删除 ${count} 条归档会话及本机保存的全部内容（附件、图片、工具结果、Skill 快照与变更记录），无法恢复。源目录文件和用量记录会保留。`,
+        archivedDeleteDialogDescription: (count: number) =>
+          `将彻底删除 ${count} 条归档会话及 Astra 保存的本地内容（附件、图片、工具结果、Skill 快照与变更记录），无法恢复。源目录文件和用量记录会保留。关联的 Codex 线程会归档，仍可在 Codex 中恢复。`,
         archivedDeleteDialogCancel: '取消',
         archivedDeleteDialogConfirm: (count: number) => `确认删除 ${count} 条`,
         archivedDeleteDialogBusy: '正在删除…',
@@ -2297,7 +2298,7 @@ export const languageCopy = {
         archivedSelectedCount: (count: number) => `${count} selected`,
         archivedDeleteDialogTitle: 'Delete archived conversations',
         archivedDeleteDialogDescription: (count: number) =>
-          `This will permanently delete ${count} archived conversation(s) and all their locally stored content (attachments, images, tool results, skill snapshots and change records). This cannot be undone. Source project files and usage records are kept.`,
+          `This will permanently delete ${count} archived conversation(s) and their local Astra data (attachments, images, tool results, skill snapshots and change records). This cannot be undone. Source project files and usage records are kept. Linked Codex threads are archived and can be restored in Codex.`,
         archivedDeleteDialogCancel: 'Cancel',
         archivedDeleteDialogConfirm: (count: number) => `Delete ${count}`,
         archivedDeleteDialogBusy: 'Deleting…',

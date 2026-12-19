@@ -7,7 +7,9 @@ import type { ProjectRecord } from '../../apiClient.js';
 import type { ProjectGitWorkbenchProps } from '../../git/ProjectGitWorkbench.js';
 import type { GitBranchComparisonEditor, GitSourceEditorTarget } from '../../git/gitWorkbenchTypes.js';
 import type { ProjectGitWorkbenchSnapshot } from '../git/gitContracts.js';
-import { GitPaneSeparator } from '../../git/GitPaneSeparator.js';
+import { PaneSeparator } from '../../ui/PaneSeparator.js';
+import { DevelopmentGitFrame, developmentGitEntry } from '../git/DevelopmentGitFrame.js';
+import { observeProjectGitStatus } from '../git/observeProjectGitStatus.js';
 import { ProjectToolContext } from './projectToolContext.js';
 import './projectToolsWorkspace.css';
 import { Button } from '../../ui/Button.js';
@@ -25,9 +27,9 @@ interface ProjectToolsWorkspaceProps {
   project?: ProjectRecord;
   /** Git 底栏覆盖当前页面，源码和命令保留原展示方式。 */
   open: boolean;
-  /** 源码可见时加载 Git，为项目目录提供文件状态。 */
+  /** 源码可见时按需读取项目状态。 */
   sourceVisible: boolean;
-  /** 全文搜索也需要文件状态，复用同一 Git 实例和刷新订阅。 */
+  /** 全文搜索与源码共用项目状态，不依赖工具面板。 */
   fileSearchOpen: boolean;
   /** Git 能力复用现有项目工作台接口。 */
   gitClient?: ProjectGitWorkbenchProps['client'];
@@ -64,6 +66,9 @@ export function ProjectToolsWorkspace(props: ProjectToolsWorkspaceProps) {
   const closingToolRef = useRef(false);
   /** 默认全屏展开；展开只改变覆盖高度，不重建工作台。 */
   const [expanded, setExpanded] = useState(true);
+  const [previewProject, setPreviewProject] = useState<string>();
+  const preview = Boolean(developmentGitEntry && props.gitClient && props.project && previewProject === props.project.id);
+  useEffect(() => setPreviewProject(undefined), [props.project?.id]);
   /** 每次从入口重新打开 Git 时回到默认的展开状态。 */
   const wasOpenRef = useRef(false);
   /** 没有项目时工具状态不能占用页面空间。 */
@@ -131,11 +136,14 @@ export function ProjectToolsWorkspace(props: ProjectToolsWorkspaceProps) {
             closePanel();
           }}
         >
-          {open && !fullWidth ? (
-            <GitPaneSeparator name="project-git-height" axis="y" target=".project-tools-layout" label={zh ? '调整 Git 高度' : 'Resize Git height'} initial={55} min={20} max={props.sourceVisible ? 75 : 95} reverse />
-          ) : null}
+          {open && !fullWidth ? <PaneSeparator name="project-git-height" axis="y" target=".project-tools-layout" label={zh ? '调整 Git 高度' : 'Resize Git height'} initial={55} min={20} max={props.sourceVisible ? 75 : 95} reverse /> : null}
           <header className="project-tools-header">
             <strong>{props.project?.name} · Git</strong>
+            {developmentGitEntry && props.gitClient ? (
+              <Button unstyled type="button" style={{ flexBasis: 'auto' }} aria-pressed={preview} onClick={() => setPreviewProject(preview ? undefined : props.project?.id)}>
+                {preview ? (zh ? '返回内置工作台' : 'Back to built-in workspace') : zh ? '只读插件预览（开发）' : 'Read-only plugin preview (dev)'}
+              </Button>
+            ) : null}
             <Button
               unstyled
               type="button"
@@ -150,10 +158,12 @@ export function ProjectToolsWorkspace(props: ProjectToolsWorkspaceProps) {
               <MinusIcon aria-hidden="true" />
             </Button>
           </header>
+          {preview && props.project && props.gitClient ? <DevelopmentGitFrame key={`preview:${props.project.id}`} client={props.gitClient} projectId={props.project.id} language={props.language} appearance={props.appearance} /> : null}
           {props.project ? (
             <ProjectGitPanel
               key={props.project.id}
               {...props}
+              preview={preview}
               onOpenGitEditor={(target) => {
                 setExpanded(false);
                 props.onOpenGitEditor(target);
@@ -168,13 +178,13 @@ export function ProjectToolsWorkspace(props: ProjectToolsWorkspaceProps) {
 }
 
 /** 每个项目只有一个 Git 实例，收起保留提交草稿和工作台位置。 */
-function ProjectGitPanel(props: ProjectToolsWorkspaceProps) {
+function ProjectGitPanel(props: ProjectToolsWorkspaceProps & { preview: boolean }) {
   /** 更新请求保留到 Git 懒加载结束，切换项目时随实例清空。 */
   const [updateRequest, setUpdateRequest] = useState(0);
   useEffect(() => {
     /** 项目快捷键在编辑器和终端之前处理；已有模态窗口继续独占键盘。 */
     function onUpdateShortcut(event: KeyboardEvent): void {
-      if (!props.gitClient || event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.shiftKey) return;
+      if (props.preview || !props.gitClient || event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.shiftKey) return;
       if (!(isMacOSPlatform() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) || event.key.toLowerCase() !== 't') return;
       if (document.querySelector('[aria-modal="true"]:not([aria-hidden="true"])')) return;
       event.preventDefault();
@@ -183,13 +193,24 @@ function ProjectGitPanel(props: ProjectToolsWorkspaceProps) {
     }
     window.addEventListener('keydown', onUpdateShortcut, true);
     return () => window.removeEventListener('keydown', onUpdateShortcut, true);
-  }, [props.gitClient]);
-  /** 首次打开 Git、源码或文件搜索时加载，随后保留到切换项目。 */
-  const [mounted, setMounted] = useState(props.open || props.sourceVisible || props.fileSearchOpen);
-  if (!mounted && (props.open || props.sourceVisible || props.fileSearchOpen || updateRequest > 0)) setMounted(true);
+  }, [props.gitClient, props.preview]);
+  /** 比较标签依赖工作台渲染，普通源码和搜索只订阅宿主状态。 */
+  const requested = props.open || props.comparisonEditors.length > 0 || updateRequest > 0;
+  const [mounted, setMounted] = useState(requested);
+  if (requested && !mounted) setMounted(true);
+  const projectId = props.project?.id;
+  const needsStatus = mounted || props.sourceVisible || props.fileSearchOpen;
+  const { gitClient, onSnapshot } = props;
+  useEffect(() => {
+    if (!projectId || !gitClient || !needsStatus) {
+      onSnapshot(null);
+      return;
+    }
+    return observeProjectGitStatus(gitClient, projectId, onSnapshot, mounted);
+  }, [gitClient, projectId, needsStatus, onSnapshot, mounted]);
   if (!props.project || !mounted) return null;
   return (
-    <div className="project-tool-content">
+    <div className="project-tool-content" hidden={props.preview}>
       <Suspense fallback={null}>
         {props.gitClient ? (
           <ProjectGitWorkbench
@@ -198,7 +219,6 @@ function ProjectGitPanel(props: ProjectToolsWorkspaceProps) {
             language={props.language}
             appearance={props.appearance}
             updateRequest={updateRequest}
-            onSnapshot={props.onSnapshot}
             onOpenPanel={props.onOpenGit}
             comparisonEditors={props.comparisonEditors}
             onOpenGitEditor={props.onOpenGitEditor}

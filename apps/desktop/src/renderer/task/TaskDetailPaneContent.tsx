@@ -1801,6 +1801,7 @@ export function TaskDetailPaneContent(props: TaskDetailPaneContentProps) {
                 <dt>{zh ? '项目' : 'Project'}</dt>
                 <dd className="task-detail-project-split">
                   <TaskProjectSplitSelect
+                    conversations={props.conversations}
                     task={props.task}
                     projects={props.projects}
                     zentaoInstances={zentaoInstances}

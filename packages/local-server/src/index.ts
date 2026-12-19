@@ -2096,7 +2096,9 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
   const officialCodexConversationDiscovery = officialCodexHistoryAvailable
     ? createOfficialCodexConversationDiscovery({
         home: officialCodexHome,
+        managedHome: codexHome,
         archiveRemovedThread: (input) => codexNativeCoordinator.archiveRemovedThread(input),
+        restoreAvailableThread: (input) => codexNativeCoordinator.restoreAvailableThread(input),
         db,
         projects,
         conversations,

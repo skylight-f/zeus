@@ -150,6 +150,8 @@ export function DeliveryRepositoryFileTree(props: {
   onRefresh: () => Promise<void>;
   /** 文件操作期间锁定提交等动作。 */
   onBusyChange: (busy: boolean) => void;
+  filterBar?: ReactNode;
+  filtered?: boolean;
   groups: DeliveryRepositoryGroup[];
   detailStates: Record<string, 'loading' | 'error'>;
   diffScope: DiffScope;
@@ -229,6 +231,10 @@ export function DeliveryRepositoryFileTree(props: {
   /** 同一任务分支下的仓库保持现有排序与交付范围。 */
   const visibleGroups = props.groups.filter((group) => group.files.length > 0 || group.loadState || props.detailStates[group.workspace.id]);
   /** 分支全选只作用于当前文件范围中的可见仓库。 */
+  function groupChecked(group: DeliveryRepositoryGroup): boolean {
+    const id = group.workspace.id;
+    return props.selectedWorkspaceIds.has(id) && (!props.filtered || group.files.every((file) => selectedPathSets.get(id)?.has(file.path)));
+  }
   const branchGroups = groupRepositoriesByBranch(visibleGroups, (group) => group.workspace.branchName);
   return (
     <aside className="task-git-delivery-file-browser" aria-label={props.zh ? '按仓库分组的交付文件' : 'Delivery files grouped by repository'}>
@@ -260,13 +266,14 @@ export function DeliveryRepositoryFileTree(props: {
           </Button>
         </span>
       </header>
+      {props.filterBar}
       <div className="task-git-delivery-file-tree">
         {visibleGroups.length === 0 ? <p className="task-git-delivery-repository-state">{props.zh ? '当前范围没有变动文件。' : 'No changed files in this scope.'}</p> : null}
         {branchGroups.map((branchGroup) => {
           /** 分支勾选只覆盖当前分组中的仓库。 */
           const workspaceIds = branchGroup.repositories.map((group) => group.workspace.id);
           /** 部分勾选通过复选框的中间状态呈现。 */
-          const selectedCount = workspaceIds.filter((workspaceId) => props.selectedWorkspaceIds.has(workspaceId)).length;
+          const selectedCount = branchGroup.repositories.filter(groupChecked).length;
           /** 空分组不展示全选状态。 */
           const allSelected = workspaceIds.length > 0 && selectedCount === workspaceIds.length;
           /** 任务当前会话标记仅使用真实工作区绑定。 */
@@ -318,7 +325,7 @@ export function DeliveryRepositoryFileTree(props: {
                     <summary onContextMenu={(event) => fileMenu.openMenu(event, group, group.files)} onKeyDown={(event) => fileMenu.onKeyDown(event, group, group.files)}>
                       <label>
                         {!props.committedOnly ? (
-                          <input type="checkbox" checked={workspaceSelected} onChange={(event) => props.onToggleWorkspace(workspaceId, event.target.checked)} disabled={props.disabled || group.workspace.state === 'discarded'} />
+                          <input type="checkbox" checked={groupChecked(group)} onChange={(event) => props.onToggleWorkspace(workspaceId, event.target.checked)} disabled={props.disabled || group.workspace.state === 'discarded'} />
                         ) : null}
                         <FileTypeIcon path={group.localPath ?? group.workspace.repositoryRelativePath ?? '.'} kind="directory" />
                         <span>
@@ -700,6 +707,7 @@ export function repositoryLabel(workspace: Pick<TaskWorkspaceIndexSnapshot, 'rep
 
 /** 普通目录和任务工作树共用同一文件审查、操作区及差异布局。 */
 export function GitDeliveryWorkspace(props: {
+  embedded?: boolean;
   /** 至少一个仓库已有真实文件状态，加载占位不算首个可读帧。 */
   contentReady: boolean;
   zh: boolean;
@@ -734,8 +742,17 @@ export function GitDeliveryWorkspace(props: {
       <div className={`task-git-review-layout task-git-delivery-layout${props.committedOnly ? ' has-no-actions' : ''}`}>
         {props.fileBrowser}
         {props.committedOnly ? null : props.actions}
-        {props.committedOnly ? null : <GitPaneSeparator name="delivery-actions" label={props.zh ? '调整操作区宽度' : 'Resize actions'} zh={props.zh} unit="px" initial={320} min={240} max={960} reverse />}
-        <GitPaneSeparator name="delivery-height" label={props.zh ? '调整文件区与差异区高度' : 'Resize files and diff'} zh={props.zh} axis="y" initial={42} min={15} max={80} />
+        {props.embedded ? (
+          <>
+            <GitPaneSeparator name="source-sidebar" label={props.zh ? '调整项目提交侧栏宽度' : 'Resize project sidebar'} unit="px" initial={320} min={240} max={960} />
+            {!props.committedOnly ? <GitPaneSeparator name="source-files" label={props.zh ? '调整项目文件区高度' : 'Resize project files'} axis="y" initial={72} min={20} max={85} /> : null}
+          </>
+        ) : (
+          <>
+            {props.committedOnly ? null : <GitPaneSeparator name="delivery-actions" label={props.zh ? '调整操作区宽度' : 'Resize actions'} zh={props.zh} unit="px" initial={320} min={240} max={960} reverse />}
+            <GitPaneSeparator name="delivery-height" label={props.zh ? '调整文件区与差异区高度' : 'Resize files and diff'} zh={props.zh} axis="y" initial={42} min={15} max={80} />
+          </>
+        )}
         <main className="task-git-review-main task-git-delivery-diff-main">
           <header className="task-git-review-pane-title">
             <strong tabIndex={0} data-file-path={props.selectedFile || undefined} data-icon-tooltip={props.diffTitle} data-file-status={props.fileStatus}>
@@ -782,6 +799,7 @@ export function GitDeliveryWorkspace(props: {
 
 /** 三个交付步骤只实现一次；合入方向由真实工作区能力明确说明。 */
 export function GitDeliveryActions(props: {
+  embedded?: boolean;
   zh: boolean;
   busyAction: BusyAction;
   /** 设置与生成读取同一项目的真实模型目录。 */
@@ -895,7 +913,7 @@ export function GitDeliveryActions(props: {
         <div className="task-git-delivery-actions-scroll">
           <section className="task-git-delivery-action-step">
             <div className="task-git-delivery-step-heading">
-              <strong>{props.zh ? '文件' : 'Files'}</strong>
+              <strong>{props.embedded ? (props.zh ? '提交说明' : 'Commit message') : props.zh ? '文件' : 'Files'}</strong>
               <Button
                 variant={props.combination ? 'secondary' : 'primary'}
                 size="compact"
@@ -938,111 +956,113 @@ export function GitDeliveryActions(props: {
             {props.generationFeedback ? <small role="status">{props.generationFeedback}</small> : null}
             {props.commitFeedback}
           </section>
-          <section className="task-git-delivery-action-step" aria-label={mergeLabel}>
-            <div className="task-git-delivery-step-heading">
-              <strong>{props.zh ? '合入目标分支' : 'Merge target branches'}</strong>
-              <div
-                className="git-delivery-merge-actions"
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape' && !event.defaultPrevented && mergeModeMenu.current?.matches(':popover-open')) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    closeMergeModeMenu();
-                  }
-                }}
-                onBlur={(event) => {
-                  if (!event.currentTarget.contains(event.relatedTarget) && mergeModeMenu.current?.matches(':popover-open')) mergeModeMenu.current.hidePopover();
-                }}
-              >
-                <Button
-                  variant="secondary"
-                  size="compact"
-                  aria-label={`${mergeButtonLabel} (${props.mergeCount}) · ${props.zh ? '所选合入目标分支' : 'Selected merge target branches'}`}
-                  busy={props.busyAction === 'merge'}
-                  onClick={() => props.onMerge?.(executionSettings)}
-                  disabled={busy || !canMerge || props.mergeCount === 0}
+          {!props.embedded ? (
+            <section className="task-git-delivery-action-step" aria-label={mergeLabel}>
+              <div className="task-git-delivery-step-heading">
+                <strong>{props.zh ? '合入目标分支' : 'Merge target branches'}</strong>
+                <div
+                  className="git-delivery-merge-actions"
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape' && !event.defaultPrevented && mergeModeMenu.current?.matches(':popover-open')) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      closeMergeModeMenu();
+                    }
+                  }}
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget) && mergeModeMenu.current?.matches(':popover-open')) mergeModeMenu.current.hidePopover();
+                  }}
                 >
-                  {mergeButtonLabel}
-                  {props.mergeCount > 0 ? ` (${props.mergeCount})` : ''}
-                </Button>
-                <Button
-                  ref={mergeModeTrigger}
-                  type="button"
-                  size="compact"
-                  className="git-delivery-merge-mode-trigger"
-                  aria-label={mergeModeLabel}
-                  data-icon-tooltip={mergeModeLabel}
-                  disabled={!canChooseMergeMode}
-                  popoverTarget={mergeModeId}
-                  style={{ anchorName: mergeModeAnchor }}
-                >
-                  <CaretDownIcon size={14} aria-hidden="true" />
-                </Button>
-                {canChooseMergeMode ? (
-                  <fieldset ref={mergeModeMenu} id={mergeModeId} className="git-delivery-merge-mode-menu" aria-label={mergeModeLabel} popover="auto" style={{ positionAnchor: mergeModeAnchor }}>
-                    {(
-                      [
-                        ['squash', props.zh ? '改动合成一条新提交' : 'Combine changes into one new commit'],
-                        ['merge', props.zh ? '保留每条原提交' : 'Keep each original commit'],
-                      ] as const
-                    ).map(([mode, hint]) => {
-                      /** 方式菜单和执行按钮共用 Git 操作名称。 */
-                      const label = gitDeliveryActionLabel('merge', props.zh, mode);
-                      return (
-                        <div key={mode} className="git-delivery-checkbox">
-                          <label className="git-delivery-checkbox">
-                            <input
-                              type="radio"
-                              name={mergeModeId}
-                              value={mode}
-                              checked={props.mode === mode}
-                              autoFocus={props.mode === mode}
-                              onChange={() => {
-                                props.onModeChange(mode);
-                                closeMergeModeMenu();
-                              }}
-                            />
-                            {label}
-                          </label>
-                          <Button unstyled type="button" className="git-delivery-merge-help" aria-label={props.zh ? `${label} 说明` : `About ${label}`} data-icon-tooltip={hint}>
-                            <QuestionIcon size={16} aria-hidden="true" />
-                          </Button>
-                        </div>
-                      );
-                    })}
-                  </fieldset>
-                ) : null}
-              </div>
-            </div>
-            <div className="task-git-delivery-targets">
-              {props.mergeTargets.map((target) => (
-                <div className="task-git-delivery-source-branch" key={target.repositoryId}>
-                  <BranchPicker
-                    zh={props.zh}
-                    ariaLabel={`${target.label} · ${props.zh ? '合入目标分支' : 'Merge target branch'}`}
-                    triggerLabel={`${props.mergeTargets.length > 1 ? `${target.label} · ` : ''}${target.value || (props.zh ? '选择合入目标分支' : 'Choose merge target branch')}`}
-                    value={target.value ? { ref: target.value, kind: 'local' } : undefined}
-                    localBranches={target.branches}
-                    onChange={(branch) => props.onMergeTargetChange(target.repositoryId, branch)}
-                    disabled={busy || !target.branches.length}
-                  />
-                  {target.value && props.onCopyBranch ? (
-                    <Button
-                      variant="secondary"
-                      size="compact"
-                      aria-label={copiedTargetBranch === target.value ? (props.zh ? '已复制目标分支名' : 'Target branch name copied') : props.zh ? '复制目标分支名' : 'Copy target branch name'}
-                      data-icon-tooltip={props.zh ? '复制目标分支名' : 'Copy target branch name'}
-                      onClick={async () => setCopiedTargetBranch((await props.onCopyBranch?.(target.value)) ? target.value : null)}
-                    >
-                      {copiedTargetBranch === target.value ? <CheckIcon aria-hidden="true" /> : <CopySimpleIcon aria-hidden="true" />}
-                    </Button>
+                  <Button
+                    variant="secondary"
+                    size="compact"
+                    aria-label={`${mergeButtonLabel} (${props.mergeCount}) · ${props.zh ? '所选合入目标分支' : 'Selected merge target branches'}`}
+                    busy={props.busyAction === 'merge'}
+                    onClick={() => props.onMerge?.(executionSettings)}
+                    disabled={busy || !canMerge || props.mergeCount === 0}
+                  >
+                    {mergeButtonLabel}
+                    {props.mergeCount > 0 ? ` (${props.mergeCount})` : ''}
+                  </Button>
+                  <Button
+                    ref={mergeModeTrigger}
+                    type="button"
+                    size="compact"
+                    className="git-delivery-merge-mode-trigger"
+                    aria-label={mergeModeLabel}
+                    data-icon-tooltip={mergeModeLabel}
+                    disabled={!canChooseMergeMode}
+                    popoverTarget={mergeModeId}
+                    style={{ anchorName: mergeModeAnchor }}
+                  >
+                    <CaretDownIcon size={14} aria-hidden="true" />
+                  </Button>
+                  {canChooseMergeMode ? (
+                    <fieldset ref={mergeModeMenu} id={mergeModeId} className="git-delivery-merge-mode-menu" aria-label={mergeModeLabel} popover="auto" style={{ positionAnchor: mergeModeAnchor }}>
+                      {(
+                        [
+                          ['squash', props.zh ? '改动合成一条新提交' : 'Combine changes into one new commit'],
+                          ['merge', props.zh ? '保留每条原提交' : 'Keep each original commit'],
+                        ] as const
+                      ).map(([mode, hint]) => {
+                        /** 方式菜单和执行按钮共用 Git 操作名称。 */
+                        const label = gitDeliveryActionLabel('merge', props.zh, mode);
+                        return (
+                          <div key={mode} className="git-delivery-checkbox">
+                            <label className="git-delivery-checkbox">
+                              <input
+                                type="radio"
+                                name={mergeModeId}
+                                value={mode}
+                                checked={props.mode === mode}
+                                autoFocus={props.mode === mode}
+                                onChange={() => {
+                                  props.onModeChange(mode);
+                                  closeMergeModeMenu();
+                                }}
+                              />
+                              {label}
+                            </label>
+                            <Button unstyled type="button" className="git-delivery-merge-help" aria-label={props.zh ? `${label} 说明` : `About ${label}`} data-icon-tooltip={hint}>
+                              <QuestionIcon size={16} aria-hidden="true" />
+                            </Button>
+                          </div>
+                        );
+                      })}
+                    </fieldset>
                   ) : null}
                 </div>
-              ))}
-            </div>
-            {props.mergeIssues}
-            {props.mergeFeedback}
-          </section>
+              </div>
+              <div className="task-git-delivery-targets">
+                {props.mergeTargets.map((target) => (
+                  <div className="task-git-delivery-source-branch" key={target.repositoryId}>
+                    <BranchPicker
+                      zh={props.zh}
+                      ariaLabel={`${target.label} · ${props.zh ? '合入目标分支' : 'Merge target branch'}`}
+                      triggerLabel={`${props.mergeTargets.length > 1 ? `${target.label} · ` : ''}${target.value || (props.zh ? '选择合入目标分支' : 'Choose merge target branch')}`}
+                      value={target.value ? { ref: target.value, kind: 'local' } : undefined}
+                      localBranches={target.branches}
+                      onChange={(branch) => props.onMergeTargetChange(target.repositoryId, branch)}
+                      disabled={busy || !target.branches.length}
+                    />
+                    {target.value && props.onCopyBranch ? (
+                      <Button
+                        variant="secondary"
+                        size="compact"
+                        aria-label={copiedTargetBranch === target.value ? (props.zh ? '已复制目标分支名' : 'Target branch name copied') : props.zh ? '复制目标分支名' : 'Copy target branch name'}
+                        data-icon-tooltip={props.zh ? '复制目标分支名' : 'Copy target branch name'}
+                        onClick={async () => setCopiedTargetBranch((await props.onCopyBranch?.(target.value)) ? target.value : null)}
+                      >
+                        {copiedTargetBranch === target.value ? <CheckIcon aria-hidden="true" /> : <CopySimpleIcon aria-hidden="true" />}
+                      </Button>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+              {props.mergeIssues}
+              {props.mergeFeedback}
+            </section>
+          ) : null}
           <section className="task-git-delivery-action-step">
             <div className="task-git-delivery-step-heading">
               <strong>{props.zh ? '推送当前分支' : 'Push current branch'}</strong>

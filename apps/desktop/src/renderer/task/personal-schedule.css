@@ -68,6 +68,12 @@
 .ps .ps-right {
   margin-inline-start: auto;
 }
+.ps-line.ps-warn {
+  flex-wrap: wrap;
+  max-height: 100px;
+  overflow: auto;
+  margin-bottom: 8px;
+}
 .ps-nav {
   margin-bottom: 12px;
   flex-wrap: wrap;
@@ -99,7 +105,7 @@
   isolation: isolate;
   overscroll-behavior-inline: contain;
   scrollbar-gutter: stable;
-  --label: clamp(210px, 19cqw, 300px);
+  --label: clamp(260px, 25cqw, 320px);
 }
 .ps-grid {
   display: grid;
@@ -156,9 +162,29 @@
   font-size: 18px;
   margin: 4px 0;
 }
-.ps-day {
+.ps .ps-head button.ps-day {
+  display: block;
+  padding: 10px 0;
+  text-align: center;
+  border-radius: 0;
+  border-left: 1px solid var(--plan-line);
+  border-bottom: 1px solid var(--plan-line);
+  background: var(--plan-surface);
   font-size: 12px;
   color: var(--ps-muted);
+}
+.ps .ps-head button.ps-day[data-weekend] {
+  background: color-mix(in srgb, var(--astra-task-status-green, #2f9e67) 12%, var(--plan-surface));
+}
+.ps .ps-head button.ps-day:is([aria-pressed='true'], [data-active], :hover) {
+  background: var(--astra-accent-soft);
+  color: var(--ps-accent);
+  box-shadow: inset 0 -2px var(--ps-accent);
+}
+.ps .ps-queue-head .ps-reset {
+  flex: none;
+  color: var(--ps-accent);
+  font-size: 12px;
 }
 .ps-day b {
   display: inline-flex;
@@ -176,6 +202,19 @@
 }
 .ps .ps-warn {
   color: var(--astra-danger, #d76835);
+}
+.ps-lane {
+  width: max-content;
+  min-width: 100%;
+}
+.ps-board {
+  container-type: inline-size;
+}
+.ps-group,
+.ps-board-empty {
+  position: sticky;
+  left: 0;
+  width: 100cqw;
 }
 .ps-group {
   position: sticky;
@@ -358,18 +397,102 @@
 }
 .ps aside {
   width: clamp(240px, 22cqw, 330px);
-  padding: 15px;
+  padding: 0 12px 12px;
   background: var(--plan-subtle);
 }
-.ps aside > strong {
+.ps-queue-head {
+  position: sticky;
+  top: 0;
+  background: var(--plan-subtle);
+  padding: 14px 0 10px;
+  border-bottom: 1px solid var(--plan-line);
+  z-index: 1;
+}
+.ps-queue-head strong {
   font-size: 15px;
 }
-.ps aside > small {
-  margin-top: 5px;
+.ps-queue-head .ps-presets {
+  margin: 10px 0 7px;
+}
+.ps .ps-presets button {
+  justify-content: center;
+  flex: 1;
+  min-height: 28px;
+  padding: 3px;
+  border: 1px solid var(--plan-line);
+  background: var(--plan-surface);
+}
+.ps .ps-presets button[aria-pressed='true'] {
+  color: var(--ps-accent);
+  background: var(--astra-accent-soft);
+  border-color: currentColor;
+}
+.ps .ps-card .ps-assign {
+  flex: none;
+  color: var(--ps-accent);
+  font-size: 12px;
+  padding: 3px 4px;
+}
+.ps-queue-row {
+  border-top: 1px solid var(--plan-line);
+  padding-top: 7px;
+  margin-top: 7px;
+}
+.ps .ps-queue-row .ps-plan {
+  flex: 1;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  padding: 5px 0;
+  font-weight: 550;
+}
+.ps .ps-queue-row .ps-plan:active {
+  cursor: grabbing;
+  background: var(--astra-accent-soft);
+}
+.ps .ps-card .ps-assign {
+  margin-inline-start: auto;
+}
+.ps-plan span:first-child {
+  color: var(--ps-muted);
+}
+.ps-plan span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ps .ps-queue-row .ps-quick {
+  flex: none;
+  color: var(--ps-accent);
+  font-size: 12px;
+  padding: 5px 8px;
+  background: var(--astra-accent-soft);
+}
+.ps .ps-queue-row .ps-quick:hover {
+  background: var(--ps-accent);
+  color: white;
+}
+.ps .ps-queue-row .ps-quick:focus-visible,
+.ps .ps-plan:focus-visible {
+  outline: 2px solid var(--ps-accent);
+}
+.ps .ps-day small {
+  margin-top: 3px;
+}
+.ps .ps-day small[data-over],
+.ps-card [data-over] {
+  color: var(--astra-danger, #ba4523);
+}
+.ps .ps-bar-body span {
+  pointer-events: none;
+  font-size: 12px;
+}
+.ps .ps-summary .ps-bar-body:hover {
+  color: white;
+  background: color-mix(in srgb, black 12%, transparent);
 }
 .ps aside .ps-card {
   display: block;
-  cursor: grab;
   padding: 12px;
   margin-top: 10px;
   background: var(--plan-surface);
@@ -382,7 +505,7 @@
   background: var(--plan-surface);
   border-color: var(--ps-accent);
 }
-.ps-card small {
+.ps .ps-card small {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -541,18 +664,16 @@
   }
   .ps aside {
     width: 100%;
-    max-height: 32%;
+    max-height: 40%;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 10px;
     padding: 8px 12px;
   }
-  .ps aside > small {
-    display: none;
-  }
-  .ps aside > strong {
-    white-space: nowrap;
-    font-size: 13px;
+  .ps-queue-head {
+    flex: 0 0 220px;
+    border: 0;
+    padding: 0;
   }
   .ps aside .ps-card {
     margin: 0;

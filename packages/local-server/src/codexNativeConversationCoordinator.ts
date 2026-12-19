@@ -139,6 +139,7 @@ export interface CodexNativeConversationRuntime extends CodexNativeConversationC
   /** 仅依据已持久的终态轮次和精确消息身份收口历史提交，不连接 Provider。 */
   reconcilePersistedTerminalSubmissions(): Promise<number>;
   /** 官方索引确认线程已移除，只同步本地状态，不向 Codex 发送命令。 */
+  restoreAvailableThread(input: CodexThreadBinding & { activeThreadPath: string }): Promise<void>;
   archiveRemovedThread(input: CodexThreadBinding): Promise<void>;
   needsInitialProviderHistory(conversationId: string): boolean;
   synchronizeOpenConversation(input: { conversationId: string }): Promise<void>;
@@ -2133,8 +2134,24 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     });
   }
 
+  /** 外部已完成解档，只同步可见性和路径。读取正文与恢复执行仍由用户打开会话触发。 */
+  async function restoreAvailableThread({ conversationId, providerThreadId, activeThreadPath }: CodexThreadBinding & { activeThreadPath: string }): Promise<void> {
+    if (closing || closed || restoringArchivedConversations.has(conversationId)) return;
+    const conversation = options.conversations.getById(conversationId);
+    if (!conversation?.archived || conversation.providerState !== 'archived' || conversation.agentKind !== 'codex' || conversation.providerThreadId !== providerThreadId) return;
+    if (options.conversations.getRecordByProviderThreadId(providerThreadId) || conversationArchiveBlocker(conversation)) return;
+    options.db.transaction(() => {
+      options.conversations.bindProvider(conversationId, { providerId: 'codex', providerThreadId, providerThreadPath: activeThreadPath, providerModel: conversation.providerModel, providerState: 'ready' });
+      options.conversations.restore(conversationId);
+    });
+    runStates.delete(conversationId);
+    contexts.delete(conversationId);
+    await persist();
+    options.broadcast('conversation.thread.unarchived', { conversationId, projectId: conversation.projectId, taskId: conversation.workItemId, providerThreadId, providerState: 'ready' });
+  }
+
   /** 事件、历史追赶和目录扫描可能交错。只接纳仍属于当前绑定且没有未决操作的归档。 */
-  async function archiveRemovedThread({ conversationId, providerThreadId }: CodexThreadBinding, providerError?: unknown): Promise<void> {
+  async function archiveRemovedThread({ conversationId, providerThreadId, archivedThreadPath }: CodexThreadBinding, providerError?: unknown): Promise<void> {
     if (closing || closed || restoringArchivedConversations.has(conversationId)) return;
     const conversation = options.conversations.getById(conversationId);
     if (!conversation || conversation.archived || conversation.agentKind !== 'codex' || conversation.providerThreadId !== providerThreadId) return;
@@ -2146,13 +2163,10 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       }
       return;
     }
-    await archiveBoundConversationLocally(conversation, providerThreadId);
+    await archiveBoundConversationLocally(conversation, providerThreadId, archivedThreadPath);
   }
 
-  /**
-   * 删除是独立的外部动作：直接 thread/delete，不先归档、不降级。
-   * 已验证 0.172.0 对活跃与已归档线程都接受 thread/delete；失败如实抛出。
-   */
+  /** 删除 Astra 记录前归档共享线程，保留其他客户端仍在引用的历史。 */
   async function deleteConversation(input: DeleteConversationInput): Promise<NativeQueueSnapshot> {
     assertOpen();
     const conversation = requireConversation(input.conversationId);
@@ -2164,24 +2178,41 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       return toQueueSnapshot(conversation.id);
     }
     assertConversationSettled(conversation);
-    await executeSessionCommand({
-      operation: 'thread_delete',
-      conversationId: conversation.id,
-      threadId: providerThreadId,
-      commandKey: `delete:${providerThreadId}:${conversation.stageUpdatedAt}${input.operationIdentity ? `:${input.operationIdentity}` : ''}`,
-      requestIdentity: { threadId: providerThreadId },
-      isExplicitRejection: isProviderThreadLifecycleExplicitRejection,
-      invoke: async (traceIdentity) => {
-        input.beforeExternalWrite?.();
-        if (!options.manager.deleteThread) throw coordinatorError('ASTRA_CODEX_UNSUPPORTED_METHOD', '当前 Codex 连接不支持删除线程，请升级 Codex 后重试。');
-        try {
-          await options.manager.deleteThread({ threadId: providerThreadId, traceIdentity });
-        } catch (error) {
-          /** 线程已在 Codex 端被删除时按幂等成功收口；其余失败如实记录并抛出。 */
-          if (!isProviderThreadMissingError(error)) throw error;
-        }
-      },
-    });
+    if (conversation.providerState !== 'archived') {
+      await options.manager.ensureReady({ commandPath: commandPath(), ...(options.externalAgentHome ? { externalAgentHome: options.externalAgentHome } : {}) });
+      // 与归档共用只读检查，不为删除获取写锁。外部已移除的线程仍可清理本地记录。
+      let missing = false;
+      try {
+        await providerThreadAuthority.inspect(conversation, null, { readOnly: true });
+      } catch (error) {
+        if (!isProviderThreadMissingError(error)) throw error;
+        missing = true;
+      }
+      const current = requireConversation(conversation.id);
+      if (current.providerThreadId !== providerThreadId) throw coordinatorError('ASTRA_CODEX_THREAD_IDENTITY_MISMATCH', '会话已切换到其他线程。');
+      assertConversationSettled(current);
+      if (!missing && current.providerState !== 'archived') {
+        await executeSessionCommand({
+          operation: 'thread_archive',
+          conversationId: conversation.id,
+          threadId: providerThreadId,
+          commandKey: `archive-for-delete:${providerThreadId}:${current.stageUpdatedAt}:${input.operationIdentity ?? ''}`,
+          requestIdentity: { threadId: providerThreadId },
+          isExplicitRejection: isProviderThreadLifecycleExplicitRejection,
+          invoke: async (traceIdentity) => {
+            input.beforeExternalWrite?.();
+            try {
+              await options.manager.archiveThread({ threadId: providerThreadId, traceIdentity });
+            } catch (error) {
+              if (!isProviderThreadMissingError(error)) throw error;
+            }
+          },
+        });
+      }
+    }
+    const latest = requireConversation(conversation.id);
+    if (latest.providerThreadId !== providerThreadId) throw coordinatorError('ASTRA_CODEX_THREAD_IDENTITY_MISMATCH', '会话已切换到其他线程。');
+    assertConversationSettled(latest);
     providerThreadAuthority.stopObserver(conversation.id);
     providerThreadAuthority.markUnsubscribed(providerThreadId);
     contexts.delete(conversation.id);
@@ -3715,6 +3746,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     recoverQueue,
     archiveConversation,
     archiveRemovedThread,
+    restoreAvailableThread,
     deleteConversation,
     restoreArchivedConversation,
     interruptTurn,

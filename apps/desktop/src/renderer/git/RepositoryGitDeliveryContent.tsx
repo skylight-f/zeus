@@ -37,6 +37,9 @@ export type RepositoryGitDeliveryClient = Pick<
 
 /** 展示范围与操作权限来自入口已有的项目、仓库或会话。 */
 interface RepositoryGitDeliveryContentProps {
+  /** 项目提交标签使用工作台自身的导航和关闭入口。 */
+  embedded?: boolean;
+  hidden?: boolean;
   /** 已经限定目录权限的客户端。 */
   client: RepositoryGitDeliveryClient;
   /** 当前真实项目。 */
@@ -559,6 +562,21 @@ export function RepositoryGitDeliveryContent(props: RepositoryGitDeliveryContent
   }
 
   /** 项目内嵌与会话弹窗使用同一树、操作栏和 Diff 正文。 */
+  const [query, setQuery] = useState('');
+  const filter = query.trim().toLowerCase();
+  const visibleGroups = useMemo(() => (filter ? groups.map((group) => ({ ...group, files: group.files.filter((file) => file.path.toLowerCase().includes(filter)) })) : groups), [filter, groups]);
+  /** 筛选时批量勾选只修改可见文件，保留其余文件的选择。 */
+  function toggleVisible(ids: string[], checked: boolean): void {
+    if (!filter || scope !== 'working') return toggleRepositories(ids, checked);
+    for (const group of visibleGroups) {
+      if (ids.includes(group.workspace.id))
+        toggleFiles(
+          group.workspace.id,
+          group.files.map((file) => file.path),
+          checked,
+        );
+    }
+  }
   const content = (
     <>
       {props.pathPrefix ? (
@@ -582,6 +600,7 @@ export function RepositoryGitDeliveryContent(props: RepositoryGitDeliveryContent
           <InitialLoadState zh={zh} error={error} onRetry={error ? () => void refresh() : undefined} />
         ) : (
           <GitDeliveryWorkspace
+            embedded={props.embedded}
             contentReady={focus.path !== '' || groups.every((group) => group.files.length === 0)}
             zh={zh}
             busy={Boolean(busyAction)}
@@ -624,7 +643,18 @@ export function RepositoryGitDeliveryContent(props: RepositoryGitDeliveryContent
                   busyRef.current = busy ? 'files' : null;
                   setBusyAction(busyRef.current);
                 }}
-                groups={groups}
+                filtered={Boolean(filter) && scope === 'working'}
+                groups={visibleGroups}
+                filterBar={
+                  props.embedded ? (
+                    <div className="git-content-toolbar">
+                      <input type="search" aria-label={zh ? '筛选文件' : 'Filter files'} placeholder={zh ? '筛选文件…' : 'Filter files…'} value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
+                      <Button variant="secondary" size="compact" disabled={Boolean(busyAction)} onClick={() => void refresh()}>
+                        {zh ? '刷新' : 'Refresh'}
+                      </Button>
+                    </div>
+                  ) : null
+                }
                 detailStates={{}}
                 diffScope={scope}
                 committedOnly={committedOnly}
@@ -638,8 +668,8 @@ export function RepositoryGitDeliveryContent(props: RepositoryGitDeliveryContent
                 disabled={Boolean(busyAction)}
                 onScopeChange={setScope}
                 onSelectFile={(repositoryId, path) => setFocus((current) => (current.repositoryId === repositoryId && current.path === path ? current : { repositoryId, path }))}
-                onToggleWorkspace={(id, checked) => toggleRepositories([id], checked)}
-                onToggleBranch={toggleRepositories}
+                onToggleWorkspace={(id, checked) => toggleVisible([id], checked)}
+                onToggleBranch={toggleVisible}
                 onToggleFiles={toggleFiles}
                 onOpenFile={async (repositoryId, path) => {
                   try {
@@ -670,6 +700,7 @@ export function RepositoryGitDeliveryContent(props: RepositoryGitDeliveryContent
             }
             actions={
               <GitDeliveryActions
+                embedded={props.embedded}
                 zh={zh}
                 busyAction={busyAction}
                 generationClient={props.client}
@@ -757,6 +788,13 @@ export function RepositoryGitDeliveryContent(props: RepositoryGitDeliveryContent
       ) : null}
     </>
   );
+  if (props.embedded) {
+    return (
+      <section hidden={props.hidden} className="git-project-commits" aria-label={zh ? '项目提交' : 'Project commits'}>
+        {content}
+      </section>
+    );
+  }
   return (
     <ModalPortal
       rootClassName="task-git-merge-portal-root"
