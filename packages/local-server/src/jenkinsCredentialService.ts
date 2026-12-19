@@ -279,7 +279,10 @@ export function createJenkinsCredentialService(options: { settings: SettingRepos
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), jenkinsVerifyTimeoutMs);
       try {
-        const response = await fetcher(`${jobBaseUrl}/api/json?tree=property[parameterDefinitions[*]]`, { headers, signal: controller.signal });
+        const response = await fetcher(`${jobBaseUrl}/api/json?tree=property[parameterDefinitions[_class,name,type,description,choices,defaultValue,value,defaultParameterValue[value],allValueItems[values[value]]]]`, {
+          headers,
+          signal: controller.signal,
+        });
         if (response.status === 401 || response.status === 403) throw serviceError('ASTRA_JENKINS_AUTH_FAILED', 'Jenkins 拒绝了访问，请检查该实例的用户名、API Token 和 Job 读取权限。', 403);
         if (response.status === 404) throw serviceError('ASTRA_JENKINS_JOB_NOT_FOUND', `Jenkins 中未找到 Job「${parsed.names.join('/')}」，请检查链接是否正确。`, 404);
         if (!response.ok) throw serviceError('ASTRA_JENKINS_JOB_PARAMETERS_FAILED', `读取 Jenkins 构建参数失败，HTTP ${response.status}。`, 502);
@@ -341,7 +344,9 @@ function normalizeJenkinsJobParameter(input: unknown): JenkinsJobParameterDefini
   const className = typeof input._class === 'string' ? input._class : '';
   const typeText = `${rawType} ${className}`.toLowerCase();
   const description = typeof input.description === 'string' ? input.description.trim() : '';
-  const rawChoices = Array.isArray(input.choices) ? input.choices : [];
+  // Git Parameter 插件把动态分支放在 allValueItems 中，提交时使用选项原值。
+  const gitItems = typeText.includes('gitparameterdefinition') && isRecord(input.allValueItems) ? input.allValueItems.values : undefined;
+  const rawChoices = Array.isArray(gitItems) ? gitItems.flatMap((item) => (isRecord(item) && typeof item.value === 'string' ? [item.value] : [])) : Array.isArray(input.choices) ? input.choices : [];
   const choices = rawChoices.map((value) => (typeof value === 'string' ? value : String(value ?? '')));
   const multiple = typeText.includes('multi');
   let type: JenkinsJobParameterDefinition['type'];
@@ -354,6 +359,10 @@ function normalizeJenkinsJobParameter(input: unknown): JenkinsJobParameterDefini
   if (isRecord(input.defaultParameterValue)) rawDefault = input.defaultParameterValue.value;
   if (rawDefault === undefined && input.defaultValue !== undefined) rawDefault = input.defaultValue;
   if (rawDefault === undefined && input.value !== undefined) rawDefault = input.value;
+  // 插件默认值可能省略远程仓库前缀，优先精确匹配，避免误选列表第一项。
+  if (Array.isArray(gitItems) && typeof rawDefault === 'string' && rawDefault && !choices.includes(rawDefault) && choices.includes(`origin/${rawDefault}`)) {
+    rawDefault = `origin/${rawDefault}`;
+  }
   if (type === 'choice' && typeof rawDefault === 'string' && choices.length > 0 && !choices.includes(rawDefault)) rawDefault = undefined;
   let defaultValue: string | undefined;
   let defaultValues: string[] | undefined;
