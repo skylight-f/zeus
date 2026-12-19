@@ -877,3 +877,141 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.macos-ai-app .workspace-view.extensions-workspace {
+  grid-template-columns: clamp(224px, 18vw, 336px) minmax(0, 1fr);
+  column-gap: 0;
+  container-type: inline-size;
+}
+.macos-ai-app .extension-browser {
+  grid-area: 1 / 1 / 3 / 2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: auto;
+  padding: 12px 8px;
+  background: color-mix(in srgb, var(--astra-product-text) 3%, var(--astra-product-canvas));
+  border-inline-end: 1px solid var(--astra-product-line-soft);
+  font-size: 13px;
+}
+.macos-ai-app .extension-browser :is(header, label, button) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
+.macos-ai-app .extension-browser header {
+  justify-content: space-between;
+  padding-inline: 8px 4px;
+}
+.macos-ai-app .extension-browser label {
+  margin-inline: 4px;
+  padding: 6px 8px;
+  color: var(--astra-product-muted);
+  border: 1px solid var(--astra-product-line);
+  background: var(--astra-product-canvas);
+  border-radius: 6px;
+}
+.macos-ai-app .extension-browser label:focus-within {
+  border-color: var(--agentdesk-accent-strong);
+}
+.macos-ai-app.astra-shell .extension-browser input[type='search'] {
+  box-shadow: none;
+  block-size: 20px;
+  min-block-size: 0;
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  color: var(--astra-product-text);
+  border: 0;
+  outline: 0;
+  font: inherit;
+  padding: 0;
+}
+.macos-ai-app .extension-browser button:focus-visible {
+  outline: 2px solid var(--agentdesk-accent-strong);
+  outline-offset: -2px;
+}
+.macos-ai-app .extension-browser button {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  padding: 5px;
+  border-radius: 6px;
+  color: inherit;
+  text-align: start;
+  font: inherit;
+}
+.macos-ai-app .extension-browser button:hover {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.macos-ai-app .extension-browser section {
+  display: flex;
+  flex-direction: column;
+  min-height: 64px;
+}
+.macos-ai-app .extension-browser section:has([aria-expanded='false']) {
+  min-height: auto;
+}
+.macos-ai-app .extension-browser section + section {
+  border-top: 1px solid var(--astra-product-line-soft);
+  padding-top: 6px;
+}
+.macos-ai-app .extension-browser .extension-group {
+  font-weight: 600;
+}
+.macos-ai-app .extension-group[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.macos-ai-app .extension-group span {
+  margin-inline-start: auto;
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  padding: 1px 7px;
+  font-size: 11px;
+}
+.macos-ai-app .extension-results {
+  overflow: auto;
+  min-block-size: 0;
+}
+.macos-ai-app .extension-results button {
+  width: 100%;
+  padding: 9px;
+  gap: 12px;
+}
+.macos-ai-app .extension-results button[aria-current] {
+  background: color-mix(in srgb, var(--agentdesk-accent-strong) 12%, transparent);
+  color: var(--agentdesk-accent-strong);
+}
+.macos-ai-app .extension-results svg {
+  flex: none;
+  color: var(--agentdesk-accent-strong);
+}
+.macos-ai-app .extension-results button span {
+  display: grid;
+  min-inline-size: 0;
+  gap: 3px;
+}
+.macos-ai-app .extension-results :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.macos-ai-app .extension-results :is(p, small) {
+  color: var(--astra-product-muted);
+  font-size: 12px;
+}
+.macos-ai-app .extension-results p {
+  padding-inline: 10px;
+}
+@container (width < 800px) {
+  .macos-ai-app .extensions-workspace :is(.extensions-workspace-header-area, .extensions-workspace-body) {
+    padding-inline: 12px;
+  }
+  .macos-ai-app .extensions-workspace :is(.extension-tabs, .extension-component-row, .extension-marketplace-source header, .skills-section-heading, .skills-workspace-title-row) {
+    flex-wrap: wrap;
+  }
+}

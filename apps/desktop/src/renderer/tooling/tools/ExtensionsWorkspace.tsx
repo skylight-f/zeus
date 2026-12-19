@@ -1,3 +1,4 @@
+import { ExtensionSidebar, useExtensionGroups, type ExtensionItem } from './ExtensionSidebar.js';
 import { OfficialWorkbenches } from './OfficialWorkbenches.js';
 import { officialWorkbench, useOfficialWorkbench } from '../toolPageHost.js';
 import { MotionPresence } from '../toolPageHost.js';
@@ -57,11 +58,18 @@ export function ExtensionsWorkspace(props: {
   onOpenDirectory?: (path: string) => Promise<{ opened: boolean; path?: string; error?: string }>;
 }) {
   const zh = props.language === 'zh-CN';
-  const [tab, setTab] = useState<Tab>('plugins');
+  const [selected, setSelected] = useState<string>();
+  const [tab, changeTab] = useState<Tab>('plugins');
   const [mcpRefreshRevision, setMcpRefreshRevision] = useState(0);
   const [plugins, setPlugins] = useState<PluginDescriptor[]>([]);
   const [dangerousHookTrustBypass, setDangerousHookTrustBypass] = useState(false);
   const [marketplaces, setMarketplaces] = useState<PluginMarketplaceCatalog[]>([]);
+  const groups = useExtensionGroups(zh, plugins, marketplaces);
+  const active = tab === 'plugins' || tab === 'marketplaces' ? groups[tab].find((item) => item.id === selected) : undefined;
+  function setTab(next: Tab) {
+    setSelected(undefined);
+    changeTab(next);
+  }
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [installOpen, setInstallOpen] = useState(false);
@@ -177,6 +185,18 @@ export function ExtensionsWorkspace(props: {
 
   return (
     <section className="workspace-view skills-workspace extensions-workspace" aria-label={zh ? '扩展管理' : 'Extension management'}>
+      <ExtensionSidebar
+        zh={zh}
+        groups={groups}
+        active={active}
+        busy={Boolean(busyKey) || !props.client}
+        refresh={() => void load()}
+        select={(group, item) => {
+          changeTab(group);
+          setSelected(item.id);
+          setExpanded(item.pluginId ?? null);
+        }}
+      />
       <div className="extensions-workspace-header-area">
         <header className="skills-workspace-header">
           <div className="skills-workspace-title-row">
@@ -244,7 +264,8 @@ export function ExtensionsWorkspace(props: {
         ) : null}
         {tab === 'plugins' ? (
           <PluginCatalog
-            plugins={plugins}
+            active={active}
+            plugins={active ? plugins.filter(({ plugin }) => plugin.id === active.pluginId) : plugins}
             zh={zh}
             busyKey={busyKey}
             expanded={expanded}
@@ -255,7 +276,18 @@ export function ExtensionsWorkspace(props: {
             onOpenDirectory={props.onOpenDirectory ? openDirectory : undefined}
           />
         ) : null}
-        {tab === 'marketplaces' ? <MarketplaceCatalog marketplaces={marketplaces} plugins={plugins} zh={zh} busyKey={busyKey} onAdd={() => setMarketplaceOpen(true)} onMutate={mutate} client={props.client} /> : null}
+        {tab === 'marketplaces' ? (
+          <MarketplaceCatalog
+            active={active}
+            marketplaces={active ? marketplaces.filter((catalog) => catalog.marketplace.id === active.catalogId).map((catalog) => ({ ...catalog, entries: catalog.entries.filter((entry) => entry.name === active.entryName) })) : marketplaces}
+            plugins={plugins}
+            zh={zh}
+            busyKey={busyKey}
+            onAdd={() => setMarketplaceOpen(true)}
+            onMutate={mutate}
+            client={props.client}
+          />
+        ) : null}
       </div>
 
       <MotionPresence>
@@ -287,6 +319,7 @@ export function ExtensionsWorkspace(props: {
 
 /** 插件列表展开权限与单个卸载操作，来源细节按需查看。 */
 function PluginCatalog(props: {
+  active?: ExtensionItem;
   plugins: PluginDescriptor[];
   client: ExtensionsClient | null;
   zh: boolean;
@@ -304,14 +337,14 @@ function PluginCatalog(props: {
     <section className="skills-catalog extension-catalog" aria-label={props.zh ? '插件目录' : 'Plugin catalog'}>
       <div className="skills-section-heading">
         <div>
-          <h2>{props.zh ? '已安装插件' : 'Installed plugins'}</h2>
-          <p>{props.zh ? '展开插件查看组件、权限和卸载操作。' : 'Expand a plugin to manage components, permissions, or uninstall it.'}</p>
+          <h2>{props.active?.name ?? (props.zh ? '已安装插件' : 'Installed plugins')}</h2>
+          <p>{props.active?.description ?? (props.zh ? '展开插件查看组件、权限和卸载操作。' : 'Expand a plugin to manage components, permissions, or uninstall it.')}</p>
         </div>
         <Button variant="primary" size="regular" onClick={props.onInstall} disabled={!props.client || Boolean(props.busyKey)}>
           <Plus aria-hidden="true" /> {props.zh ? '安装插件' : 'Install plugin'}
         </Button>
       </div>
-      <OfficialWorkbenches zh={props.zh} />
+      {!props.active || props.active.workbench ? <OfficialWorkbenches zh={props.zh} only={props.active?.workbench} /> : null}
       {!official.version && !official.broken && !official.source?.version && !official.source?.broken && props.plugins.length === 0 ? (
         <div className="skills-empty-state">{props.zh ? '尚未安装插件。可以从本地目录或 Git 仓库安装。' : 'No plugins installed.'}</div>
       ) : null}
@@ -660,6 +693,7 @@ function ConnectorDialog(props: {
 
 /** 市场条目直接读取已安装目录，安装、卸载和刷新后保持按钮状态一致。 */
 function MarketplaceCatalog(props: {
+  active?: ExtensionItem;
   marketplaces: PluginMarketplaceCatalog[];
   plugins: PluginDescriptor[];
   client: ExtensionsClient | null;
@@ -674,14 +708,14 @@ function MarketplaceCatalog(props: {
     <section className="skills-catalog extension-catalog">
       <div className="skills-section-heading">
         <div>
-          <h2>{props.zh ? '插件市场' : 'Plugin marketplaces'}</h2>
-          <p>{props.zh ? '添加来源，浏览并按需安装其中的插件。' : 'Add a marketplace.json catalog from a local folder or Git repository to browse and install its plugins.'}</p>
+          <h2>{props.active?.name ?? (props.zh ? '插件市场' : 'Plugin marketplaces')}</h2>
+          <p>{props.active?.description ?? (props.zh ? '添加来源，浏览并按需安装其中的插件。' : 'Add a marketplace.json catalog from a local folder or Git repository to browse and install its plugins.')}</p>
         </div>
         <Button variant="primary" size="regular" onClick={props.onAdd} disabled={!props.client || Boolean(props.busyKey)}>
           <Plus aria-hidden="true" /> {props.zh ? '添加来源' : 'Add source'}
         </Button>
       </div>
-      <OfficialWorkbenches zh={props.zh} market />
+      {!props.active || props.active.workbench ? <OfficialWorkbenches zh={props.zh} market only={props.active?.workbench} /> : null}
       {!officialWorkbench && props.marketplaces.length === 0 ? (
         <div className="skills-empty-state">{props.zh ? '尚未添加来源。添加一个插件市场后，即可选择插件安装。' : 'No sources yet. Add a marketplace to browse its plugins.'}</div>
       ) : null}

@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Button, FormDialog } from '../toolPageHost.js';
 import { officialWorkbench, useOfficialWorkbench } from '../toolPageHost.js';
 
-export function OfficialWorkbenches({ zh, market = false }: { zh: boolean; market?: boolean }) {
+export function OfficialWorkbenches({ zh, only, market = false }: { zh: boolean; only?: 'git' | 'source'; market?: boolean }) {
   return (
     <>
-      <WorkbenchCard zh={zh} market={market} source={false} />
-      <WorkbenchCard zh={zh} market={market} source />
+      {only !== 'source' && <WorkbenchCard zh={zh} market={market} source={false} />}
+      {only !== 'git' && <WorkbenchCard zh={zh} market={market} source />}
     </>
   );
 }
