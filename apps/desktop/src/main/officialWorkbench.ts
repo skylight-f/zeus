@@ -12,8 +12,10 @@ const initialPublisher = 'MCowBQYDK2VwAyEAXdbAtpUWWQbLFN+JOKtrX8w+0ANB0eXBL5UpyH
 // 旧公钥只用于本机已安装版本的离线复验，不能给新的安装授权。
 const previousMarket = 'MCowBQYDK2VwAyEAIUrIPsCqqP/Re3DZYl74j97jXxzLT4a0c5REPfpY+Nc=';
 const previousPublisher = 'MCowBQYDK2VwAyEAAl+WDmB+eIHI7n4SX4ko5TShTznEiRAAT9BrzLQ7bwU=';
-const market = 'MCowBQYDK2VwAyEAI2/BDC5zC4ydSPJBlzn47U5gcAQRqieX9wtAOy9nMY0=';
-const publisher = 'MCowBQYDK2VwAyEALotx25z3hSbSsYd8J9vBGAgflsL5P8sanFzb1zlYLvA=';
+const transitionMarket = 'MCowBQYDK2VwAyEAI2/BDC5zC4ydSPJBlzn47U5gcAQRqieX9wtAOy9nMY0=';
+const transitionPublisher = 'MCowBQYDK2VwAyEALotx25z3hSbSsYd8J9vBGAgflsL5P8sanFzb1zlYLvA=';
+const market = 'MCowBQYDK2VwAyEAx971Cq9LArf1NGklaIlfFvRdhIpxk8TZmpzZLp+BvjU=';
+const publisher = 'MCowBQYDK2VwAyEAkyXNCZ6CiET+mQj1jaIEcZKgujjH4ZkR5sq5mLIMlvw=';
 const capabilities = ['git.read', 'git.write', 'git.remote', 'git.message', 'git.review', 'git.tools', 'editor.open'];
 const indexUrl = 'https://api.github.com/repos/skylight-f/AstraPlugins/contents/catalog/workbench-v2.json?ref=main';
 const types = { 'index.html': 'text/html', 'plugin.css': 'text/css', 'plugin.js': 'text/javascript' };
@@ -44,12 +46,16 @@ function inspect(index: Envelope, online: boolean) {
   const initial = !online && signedBy(index, initialMarket);
   const previous = !online && signedBy(index, previousMarket);
   const legacy = initial || previous;
-  check(legacy || signedBy(index, market));
+  // 已安装的 0.2.0 预览可离线复验，后续预览沿用 0.1.x。
+  const transition = !online && signedBy(index, transitionMarket);
+  check(legacy || transition || signedBy(index, market));
   const catalog: Index = JSON.parse(Buffer.from(index.payload, 'base64').toString());
   check(catalog.channel === 'preview' && Number.isSafeInteger(catalog.sequence) && (!online || (catalog.expires > Date.now() && catalog.sequence <= Date.now() + 300000)));
-  check(signedBy(catalog.release, initial ? initialPublisher : previous ? previousPublisher : publisher));
+  check(signedBy(catalog.release, initial ? initialPublisher : previous ? previousPublisher : transition ? transitionPublisher : publisher));
   const r: Release = JSON.parse(Buffer.from(catalog.release.payload, 'base64').toString());
   if (legacy) check(r.version === (initial ? '0.1.0' : '0.1.1'));
+  else if (transition) check(r.version === '0.2.0');
+  else check(/^0\.1\.\d+$/.test(r.version));
   const [major, minor, patch] = distributionVersion.split('.').map(Number);
   check(r.hostRange === (legacy ? '>=0.1.108 <0.2.0' : '>=0.1.109 <0.2.0') && major === 0 && minor === 1 && patch >= (legacy ? 108 : 109));
   check(
