@@ -109,6 +109,8 @@ interface PreviewGrant {
   item: FilePreviewItem;
   /** 当前授权版本的审阅读取，正文和媒体加载不等待 Git。 */
   reviewRead?: Promise<FileReview>;
+  /** 同一令牌的并发归属请求共享在途读取，不能跨窗口或版本复用。 */
+  blameRead?: ReturnType<typeof getFilePreviewBlame>;
   /** ICNS 的只读 PNG 预览；系统操作和导出继续使用原始文件。 */
   image?: Buffer;
 }
@@ -862,12 +864,19 @@ export function registerFilePreview(services: {
     // 同一授权版本复用已完成的归属读取，避免重复启动 Git。
     if (grant.item.blame !== undefined) return { path: grant.source.git.path, lines: grant.item.blame };
     if (grant.item.blameError) throw new Error(grant.item.blameError);
-    /** 复用 Git Core 的跨平台进程管理。 */
-    const result = await getFilePreviewBlame(grant.source.git, path);
-    await currentPath(grant);
-    // 校验后缓存到同一授权版本，布局切换不重复读取历史。
-    grant.item.blame = result.lines;
-    return result;
+    if (!grant.blameRead) {
+      grant.blameRead = getFilePreviewBlame(grant.source.git, path)
+        .then(async (result) => {
+          await currentPath(grant);
+          grant.item.blame = result.lines;
+          return result;
+        })
+        .finally(() => {
+          // 失败后允许重试，成功时仍由授权项保存已校验的结果。
+          grant.blameRead = undefined;
+        });
+    }
+    return grant.blameRead;
   });
 
   /** 图片像素仅由受信窗口提交；不接受任意路径或通过 URL 读取本机文件。 */

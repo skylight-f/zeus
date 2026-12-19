@@ -73,6 +73,8 @@ export class GitEnvironmentSummaryService {
     private readonly options: {
       /** 注册当前宿主的只读订阅端点。 */
       server: FastifyInstance;
+      /** 预览缓存和宿主自身的写入不能反向触发交付窗口重新读取。 */
+      runtimePaths: string[];
       /** 项目身份和允许读取的本地根目录。 */
       projects: ProjectRepository;
       /** 核验任务所属项目。 */
@@ -350,12 +352,14 @@ export class GitEnvironmentSummaryService {
               directoryFallback.unref();
             };
             try {
+              const isRuntimeEvent = this.runtimeEventFilter(cwd);
               directoryWatcher = watch(cwd, { recursive: true }, (_event, file) => {
                 if (!file) {
                   discovered = undefined;
                   schedule();
                   return;
                 }
+                if (isRuntimeEvent(file)) return;
                 const parts = file.split(sep);
                 if (parts.at(-1) === '.git') {
                   discovered = undefined;
@@ -468,6 +472,12 @@ export class GitEnvironmentSummaryService {
     void refresh();
   }
 
+  /** 两类监听共用相同的目录边界，避免预览临时目录的创建和删除触发仓库发现。 */
+  private runtimeEventFilter(root: string): (file: string) => boolean {
+    const paths = this.options.runtimePaths.map((path) => relative(root, path)).filter((path) => path && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path));
+    return (file) => paths.some((path) => file === path || file.startsWith(`${path}${sep}`));
+  }
+
   /** 初始化文件监听先于读取，避免首次读取期间丢失变化。 */
   private async entry(source: SummarySource, listener: () => void): Promise<SummaryEntry> {
     const path = await realpath(source.path);
@@ -505,13 +515,14 @@ export class GitEnvironmentSummaryService {
     };
     try {
       const [directory, common] = await Promise.all([readGit('git', ['rev-parse', '--absolute-git-dir'], { cwd: path, timeout: 15_000 }).then((result) => realpath(result.stdout.trim())), getGitCommonDirectory(path)]);
+      const isRuntimeEvent = this.runtimeEventFilter(path);
       for (const root of new Set([path, directory, common])) {
         try {
           const watcher = watch(root, { recursive: true }, (_event, file) => {
             if (!file) return invalidate();
             const name = file.split(sep).join('/');
             if (root === path) {
-              if (name.split('/').includes('.git') || ignoredPaths.some((ignored) => name === ignored || name.startsWith(`${ignored}/`))) return;
+              if (isRuntimeEvent(file) || name.split('/').includes('.git') || ignoredPaths.some((ignored) => name === ignored || name.startsWith(`${ignored}/`))) return;
             } else if (!/^(?:HEAD$|ORIG_HEAD$|index$|config$|packed-refs$|MERGE_HEAD$|CHERRY_PICK_HEAD$|REVERT_HEAD$|refs(?:\/|$)|reftable(?:\/|$)|rebase-merge(?:\/|$)|rebase-apply(?:\/|$)|info\/exclude$)/u.test(name)) return;
             invalidate();
           });

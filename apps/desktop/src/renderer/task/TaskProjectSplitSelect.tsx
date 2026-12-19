@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { ZentaoInstanceRecord } from '@astra/shared';
 import { AstraSelect } from '../AstraSelect.js';
 import type { TaskRecord } from '../features/tasks/taskContracts.js';
-import { hasPlannedWork, scheduleIdentity, scheduleItemForTask, sharedWork, splitProjectsFor, updateScheduleItemProjects, usePersonalSchedule, workFor, type ScheduleItem } from './personalScheduleModel.js';
+import { scheduleIdentity, scheduleItemForTask, sharedWork, splitProjectsFor, updateScheduleItemProjects, usePersonalSchedule, type ScheduleItem } from './personalScheduleModel.js';
 
 interface TaskProjectSplitSelectProps {
   task: TaskRecord;
@@ -35,18 +35,15 @@ export function ScheduleProjectSelect(props: Pick<TaskProjectSplitSelectProps, '
   const zh = props.language === 'zh-CN';
   const projectNames = useMemo(() => new Map(props.projects.map((project) => [project.id, project.name])), [props.projects]);
   const selected = splitProjectsFor(item, schedule.data);
-  const work = workFor(item, schedule.data);
-  const planned = (project: string) => work.some((entry) => entry.project === project && hasPlannedWork(entry));
   const options = props.projects.map((project) => ({
     value: project.id,
     label: project.name,
-    disabled: selected.includes(project.id) && planned(project.id),
   }));
   const sharedLabel = zh ? '跨端联调' : 'Integration';
-  if (!options.some((option) => option.value === sharedWork)) options.push({ value: sharedWork, label: sharedLabel, disabled: selected.includes(sharedWork) && planned(sharedWork) });
+  if (!options.some((option) => option.value === sharedWork)) options.push({ value: sharedWork, label: sharedLabel });
   for (const project of selected) {
     if (options.some((option) => option.value === project) || project === sharedWork) continue;
-    options.push({ value: project, label: zh ? `已移除项目 · ${project}` : `Removed project · ${project}`, disabled: planned(project) });
+    options.push({ value: project, label: zh ? `已移除项目 · ${project}` : `Removed project · ${project}` });
   }
   const label = selected.length > 0 ? selected.map((project) => (project === sharedWork ? sharedLabel : (projectNames.get(project) ?? project))).join(zh ? '、' : ', ') : zh ? '未拆分' : 'Unsplit';
   return (
@@ -62,7 +59,6 @@ export function ScheduleProjectSelect(props: Pick<TaskProjectSplitSelectProps, '
       searchPlaceholder={zh ? '搜索项目' : 'Search projects'}
       emptyLabel={zh ? '没有项目' : 'No projects'}
       onChange={(value) => {
-        if (selected.includes(value) && planned(value)) return;
         const nextSelected = selected.includes(value) ? selected.filter((project) => project !== value) : [...selected, value];
         const next = updateScheduleItemProjects(schedule.data, item, nextSelected);
         if (next) schedule.save(next);

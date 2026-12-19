@@ -4257,6 +4257,15 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   /** 卡片共享只读摘要，完整交付详情继续使用原查询入口。 */
   const gitSummaries = new GitEnvironmentSummaryService({
     server,
+    // 开发数据可能位于项目内部。只排除当前实例的内部写入，不跳过任务工作树或整个 .tmp。
+    runtimePaths: [
+      dataLayout.kind === 'layered' ? dataLayout.electronUserData : join(dataLayout.electronUserData, 'cache', 'file-previews'),
+      dataLayout.localLogs,
+      dataLayout.executionHost,
+      dataLayout.database,
+      `${dataLayout.database}-wal`,
+      `${dataLayout.database}-shm`,
+    ],
     projects,
     tasks,
     environments: taskEnvironments,

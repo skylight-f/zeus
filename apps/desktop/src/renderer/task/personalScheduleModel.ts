@@ -226,7 +226,6 @@ export function validHours(rows: Work[]) {
 export function updateScheduleItemProjects(data: ScheduleData, item: ScheduleItem, projectIds: readonly string[], destination?: string): ScheduleData | null {
   const work = workFor(item, data);
   const wanted = new Set(projectIds.filter(Boolean));
-  for (const w of work) if (w.project && hasPlannedWork(w)) wanted.add(w.project);
   const next: Work[] = [...wanted].map((project) => work.find((w) => w.project === project) ?? { project, hours: {} });
   const active = work.find((w) => !w.project && hasPlannedWork(w));
   if (active) {

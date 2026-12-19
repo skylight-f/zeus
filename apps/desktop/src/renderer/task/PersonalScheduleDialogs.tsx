@@ -167,13 +167,13 @@ export function PersonalScheduleDialog(p: Props) {
         }}
       >
         <strong>{heading}</strong>
-        <p>{zh ? '分别安排各端开发时间，联调只计一次。移除项目之前，请先移除对应工时。' : 'Schedule each project separately. Count integration once. Remove allocated hours before removing a project.'}</p>
+        <p>{zh ? '分别安排各端开发时间，联调只计一次。取消勾选已安排的项目会同时取消对应工时。' : 'Schedule each project separately. Count integration once. Unchecking a scheduled project clears its allocated hours.'}</p>
         <section className="ps-choices">
           {Array.from(choices).map(([id, name]) => {
             const planned = all.find((w) => w.project === id && hasPlannedWork(w));
             return (
               <label key={id} className="ps-line">
-                <input type="checkbox" disabled={!!planned} checked={selected.includes(id)} onChange={(e) => setSelected(e.target.checked ? [...selected, id] : selected.filter((x) => x !== id))} />
+                <input type="checkbox" checked={selected.includes(id)} onChange={(e) => setSelected(e.target.checked ? [...selected, id] : selected.filter((x) => x !== id))} />
                 {name}
                 {planned && <small className="ps-right">{zh ? '已安排' : 'Scheduled'}</small>}
               </label>
