@@ -1,0 +1,48 @@
+name: 同步 AstraGit 宿主依赖
+on:
+  schedule:
+    - cron: '13,28,43,58 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: sync-workbench
+  cancel-in-progress: false
+jobs:
+  update:
+    if: github.repository == 'skylight-f/Astra' && vars.ZEUS_AUTO_RELEASE != 'false'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.31.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 检查签名目录及后端摘要
+        id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/sync-workbench-host.mjs
+      - name: 固定后端并验证完整构建
+        if: steps.sync.outputs.changed == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add apps/desktop/package.json apps/desktop/src/main/workbenchRelease.json pnpm-lock.yaml
+          git diff --cached --check
+          git commit -m "build: 更新 AstraGit 工作台后端"
+          pnpm install --frozen-lockfile
+          ASTRA_VERIFY_BASE=HEAD^ ASTRA_VERIFY_HEAD=HEAD pnpm verify:publish
+          git push origin HEAD:develop
+      - name: 准备版本并显式调度正式发行
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUIRE_APPLE_DISTRIBUTION: ${{ vars.REQUIRE_APPLE_DISTRIBUTION }}
+        run: node scripts/sync-workbench-host.mjs --publish

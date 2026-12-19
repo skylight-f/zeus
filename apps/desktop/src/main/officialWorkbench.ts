@@ -1,3 +1,4 @@
+import workbench from './workbenchRelease.json' with { type: 'json' };
 import { readProjectNavigation } from '@astra/shared';
 import { app, BrowserWindow, ipcMain, protocol } from 'electron';
 import { createHash, randomUUID, verify } from 'node:crypto';
@@ -22,7 +23,7 @@ const linksMarket = 'MCowBQYDK2VwAyEA5TtTHsEAWlnTzQ4HLUalAP0E6peWEiQOfNZZ5L4Pm3A
 const publisher = 'MCowBQYDK2VwAyEA89YY1LPus61Ps40YxVXiLyhiU3Jng+LzKNJhsJLGlck=';
 const linksPublisher = 'MCowBQYDK2VwAyEAS16L8rKo+ywIxHZDP22DO389VhEeKI/yRpo+SLt5i/Q=';
 const capabilities = ['git.read', 'git.write', 'git.remote', 'git.message', 'git.review', 'git.tools', 'editor.open'];
-const indexUrl = 'https://api.github.com/repos/skylight-f/AstraPlugins/contents/catalog/workbench-v2-host.json?ref=main';
+const indexUrl = 'https://api.github.com/repos/skylight-f/AstraPlugins/contents/catalog/workbench-v2-auto.json?ref=main';
 const types = { 'index.html': 'text/html', 'plugin.css': 'text/css', 'plugin.js': 'text/javascript' };
 type Asset = keyof typeof types;
 type Envelope = { payload: string; signature: string };
@@ -38,7 +39,7 @@ type Release = {
   capabilities: string[];
   artifact: { path: string; bytes: number; sha256: string; contentSha256: string };
 };
-type Index = { channel: string; sequence: number; expires: number; revoked: { id: string; version: string; sha256: string }[]; release: Envelope };
+type Index = { host?: { digest: string }; channel: string; sequence: number; expires: number; revoked: { id: string; version: string; sha256: string }[]; release: Envelope };
 type Installation = { index: Envelope; data: string; enabled: boolean };
 const limit = 16 * 1024 * 1024;
 function check(condition: unknown): asserts condition {
@@ -55,15 +56,19 @@ function inspect(index: Envelope, online: boolean) {
   const transition = !online && signedBy(index, transitionMarket);
   const firstV2 = !online && signedBy(index, firstV2Market);
   const links = !online && signedBy(index, linksMarket);
-  check(legacy || transition || firstV2 || links || signedBy(index, market));
+  const originalHost = !online && signedBy(index, market);
+  const automated = signedBy(index, workbench.market);
+  check(legacy || transition || firstV2 || links || originalHost || automated);
   const catalog: Index = JSON.parse(Buffer.from(index.payload, 'base64').toString());
   check(catalog.channel === 'preview' && Number.isSafeInteger(catalog.sequence) && (!online || (catalog.expires > Date.now() && catalog.sequence <= Date.now() + 300000)));
-  check(signedBy(catalog.release, initial ? initialPublisher : previous ? previousPublisher : transition ? transitionPublisher : firstV2 ? firstV2Publisher : links ? linksPublisher : publisher));
+  if (automated && online && catalog.host?.digest !== workbench.digest) throw Error('请先更新 Astra，再更新 Astra Git 插件。');
+  check(signedBy(catalog.release, initial ? initialPublisher : previous ? previousPublisher : transition ? transitionPublisher : firstV2 ? firstV2Publisher : links ? linksPublisher : originalHost ? publisher : workbench.publisher));
   const r: Release = JSON.parse(Buffer.from(catalog.release.payload, 'base64').toString());
   if (legacy) check(r.version === (initial ? '0.1.0' : '0.1.1'));
   else if (transition) check(r.version === '0.2.0');
   else if (firstV2) check(r.version === '0.1.2');
   else if (links) check(r.version === '0.1.3');
+  else if (originalHost) check(r.version === '0.1.4');
   else check(/^0\.1\.\d+$/.test(r.version));
   const [major, minor, patch] = distributionVersion.split('.').map(Number);
   const minimum = legacy ? 108 : transition || firstV2 ? 109 : links ? 110 : 111;
@@ -212,7 +217,7 @@ export function registerOfficialWorkbench(trusted: (window: BrowserWindow) => bo
       if (action === 'discover') {
         const bytes = await download(indexUrl, 65536).catch(async (error: unknown) => {
           try {
-            return await download('https://raw.githubusercontent.com/skylight-f/AstraPlugins/main/catalog/workbench-v2-host.json', 65536);
+            return await download('https://raw.githubusercontent.com/skylight-f/AstraPlugins/main/catalog/workbench-v2-auto.json', 65536);
           } catch {
             throw error;
           }
