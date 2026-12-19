@@ -17,7 +17,7 @@ const conflictMarkerGitPattern = '^(<<<<<<<( |$)|=======$|>>>>>>>( |$))';
 process.chdir(repositoryRoot);
 
 function execute(command, args, options = {}) {
-  const result = spawnSync(command, args, {
+  const result = spawnSync(...resolveCommand(command, args), {
     cwd: repositoryRoot,
     env: process.env,
     encoding: options.encoding ?? 'utf8',
@@ -40,6 +40,13 @@ function captureGit(args, options = {}) {
     capture: true,
     allowFailure: options.allowFailure,
   });
+}
+
+/** Windows 的 pnpm 是脚本入口，使用当前包管理器的 Node 文件避免 cmd 参数重解释。 */
+function resolveCommand(command, args) {
+  if (process.platform !== 'win32' || command !== 'pnpm') return [command, args];
+  if (!process.env.npm_execpath) throw new Error('请通过 pnpm 的发布命令执行此脚本。');
+  return [process.execPath, [process.env.npm_execpath, ...args]];
 }
 
 function hasCommit(reference) {

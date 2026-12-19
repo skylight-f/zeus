@@ -8,8 +8,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { boundedReleaseNotes, extractReleaseNotes } from '../packages/shared/src/releaseNotes.ts';
 import { parseBoolean, sha256File } from './release-script-utils.mjs';
+
+/** Node 24 原生剥离 TypeScript 类型；旧版运行时（如 Node 20）通过 tsx 加载同一源码模块。 */
+const { boundedReleaseNotes, extractReleaseNotes } = process.features.typescript ? await import('../packages/shared/src/releaseNotes.ts') : await importWithTsx();
+
+async function importWithTsx() {
+  const { register } = await import('tsx/esm/api');
+  register();
+  return import('../packages/shared/src/releaseNotes.ts');
+}
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(scriptDir, '..');
