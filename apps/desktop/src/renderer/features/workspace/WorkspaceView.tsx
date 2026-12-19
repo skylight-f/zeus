@@ -1,3 +1,4 @@
+import { gitToolDisabled, useOfficialWorkbench } from '../git/officialWorkbench.js';
 import { ProjectLocationContext, ProjectLocationNotice, useProjectLocation } from './ProjectLocationNotice.js';
 import { ProjectSourceWorktreeSelect } from '../../code/ProjectSourceWorktreeSelect.js';
 import { ProjectTerminalPanel } from '../runtime/ProjectTerminalPanel.js';
@@ -930,24 +931,31 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   /** 命令内容按调用项目取值，背景页面保持原位。 */
   const commandsProject = snapshot.projects.find((project) => project.id === projectCommandsProjectId);
   /** 右侧入口、原有导航与草稿保护不另存项目身份。 */
+  useOfficialWorkbench();
+  const gitDisabled = gitToolDisabled();
+  useEffect(() => {
+    if (gitDisabled && projectGitOpen) closeProjectGit();
+  }, [gitDisabled, projectGitOpen, closeProjectGit]);
   const projectToolRail = (
     <nav className="project-workspace-tool-rail" data-workspace-tool-slot="right" aria-label={codeWorkspaceZh ? '工作区工具' : 'Workspace tools'}>
       {projectToolsVisible && selectedProject ? (
         <>
-          <Button
-            unstyled
-            type="button"
-            className={projectGitOpen ? 'is-active' : ''}
-            onClick={toggleProjectGit}
-            aria-label={platformShortcutLabel('Git (⌘2)')}
-            data-icon-tooltip={platformShortcutLabel('Git (⌘2)')}
-            aria-keyshortcuts={`${isMacOSPlatform() ? 'Meta' : 'Control'}+2`}
-            data-project-tool="git"
-            aria-expanded={projectGitOpen}
-            aria-controls="project-tool-panel"
-          >
-            <WorkspaceIcon name="branch" size={20} weight="duotone" />
-          </Button>
+          {!gitDisabled && (
+            <Button
+              unstyled
+              type="button"
+              className={projectGitOpen ? 'is-active' : ''}
+              onClick={toggleProjectGit}
+              aria-label={platformShortcutLabel('Git (⌘2)')}
+              data-icon-tooltip={platformShortcutLabel('Git (⌘2)')}
+              aria-keyshortcuts={`${isMacOSPlatform() ? 'Meta' : 'Control'}+2`}
+              data-project-tool="git"
+              aria-expanded={projectGitOpen}
+              aria-controls="project-tool-panel"
+            >
+              <WorkspaceIcon name="branch" size={20} weight="duotone" />
+            </Button>
+          )}
           <Button
             unstyled
             type="button"

@@ -1,6 +1,7 @@
 import { distributionAppName, distributionVersion, isAstraReleaseUrl } from './desktopDistribution.js';
 import { applyMenuBarTray, hideMenuBarPopover, showMenuBarPopover, updateMenuBarPopoverAppearance } from './menuBarAppearance.js';
 import { findMissingSourceRoots, listProjectSourceWorktrees } from './projectSourceWorktrees.js';
+import { registerOfficialWorkbench } from './officialWorkbench.js';
 import { registerFilePreview } from './filePreview.js';
 import { startInputSuggestionNetworkBridge } from './inputSuggestionNetworkBridge.js';
 import { getApplicationIcon } from './applicationIcon.js';
@@ -4215,6 +4216,7 @@ async function initializeApplication(): Promise<void> {
     app.once('will-quit', () => desktopFaultMonitor?.close());
     process.on('uncaughtExceptionMonitor', (error) => desktopFaultMonitor?.fault('main_exception', undefined, error.stack ?? error.message));
   }
+  registerOfficialWorkbench((window) => windows.has(window));
   registerFilePreview({
     commandLedger: activeMainCommandLedger,
     openSource: openFileSourceWorkspace,

@@ -1,3 +1,4 @@
+import { gitSelections } from './officialWorkbench.js';
 import type { ProjectGitCommitDetail } from '../../apiClient.js';
 import { projectGitWorkbenchCacheEntry, type ProjectGitQueryClient } from '../../git/projectGitWorkbenchState.js';
 
@@ -26,7 +27,7 @@ export function bindReadOnlyGit(port: MessagePort, client: ReadOnlyGitClient, pr
       if (!live || revision !== generation || status.projectId !== projectId) throw new Error();
       return status.repositories.map(({ id, name, snapshot }) => {
         allowed.set(id, new Set());
-        return { id, name, branch: snapshot.branch };
+        return { id, name, branch: snapshot.branch, selected: gitSelections.get(projectId)?.repositoryId === id };
       });
     }
     if (typeof repositoryId !== 'string') throw new Error();
@@ -40,7 +41,8 @@ export function bindReadOnlyGit(port: MessagePort, client: ReadOnlyGitClient, pr
         hashes.add(hash);
         return { hash, shortHash, subject, author, authoredAt, refs: refs ?? [] };
       });
-      return { commits, hasMore: page.hasMore };
+      const last = gitSelections.get(projectId);
+      return { commits, hasMore: page.hasMore, selectedHash: last?.repositoryId === repositoryId && hashes.has(last.hash) ? last.hash : undefined };
     }
     if (typeof hash !== 'string' || !hashes.has(hash)) throw new Error();
     if (method === 'git.commitDetail') {
@@ -48,11 +50,15 @@ export function bindReadOnlyGit(port: MessagePort, client: ReadOnlyGitClient, pr
       const detail = await client.loadProjectGitCommit(projectId, repositoryId, hash);
       if (!live || revision !== selection || allowed.get(repositoryId) !== hashes || detail.commit.hash !== hash) throw new Error();
       selected = { repositoryId, hash, detail };
-      return { files: detail.files.map(({ path, additions, deletions }) => ({ path, additions, deletions })) };
+      const last = gitSelections.get(projectId);
+      const selectedPath = last?.repositoryId === repositoryId && last.hash === hash && detail.files.some((file) => file.path === last.path) ? last.path : undefined;
+      gitSelections.set(projectId, { repositoryId, hash, path: selectedPath });
+      return { selectedPath, files: detail.files.map(({ path, additions, deletions }) => ({ path, additions, deletions })) };
     }
     if (method !== 'git.diff' || !selected || selected.repositoryId !== repositoryId || selected.hash !== hash || typeof path !== 'string') throw new Error();
     const { files, diff } = selected.detail;
     if (!files.some((item) => item.path === path)) throw new Error();
+    gitSelections.set(projectId, { repositoryId, hash, path });
     const file = diff.fileDiffs.find((item) => item.newPath === path || item.oldPath === path);
     const lines: Array<{ type: string; text: string; old: number | null; next: number | null }> = [];
     let remaining = 512 * 1024;

@@ -1,3 +1,4 @@
+import { gitToolDisabled } from '../git/officialWorkbench.js';
 import { useEffect } from 'react';
 import { isManagedWorkspaceId } from '@astra/shared';
 import { isMacOSPlatform } from '../../platform.js';
@@ -221,6 +222,7 @@ export function useWorkspaceLifecycle(state: WorkspaceQueryState, domainActions:
     function onProjectWorkspaceShortcut(event: globalThis.KeyboardEvent): void {
       if (!(isMacOSPlatform() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) || event.altKey || event.shiftKey || event.repeat || event.isComposing || event.defaultPrevented) return;
       // 已关闭但仍在退出动画中的弹层不继续屏蔽工作区快捷键。
+      if (event.key === '2' && gitToolDisabled()) return;
       if (!['1', '2', '3', '4'].includes(event.key) || !selectedProject || document.querySelector('[aria-modal="true"]:not([aria-hidden="true"])')) return;
       event.preventDefault();
       event.stopPropagation();

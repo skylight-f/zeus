@@ -19,3 +19,14 @@ const desktopApi = createDesktopApi(transport);
 contextBridge.exposeInMainWorld('astra', desktopApi);
 // Existing desktop integrations can continue to use the original bridge name.
 contextBridge.exposeInMainWorld('zeus', desktopApi);
+
+// 只对顶层桌面页面提供官方工作台的固定操作。
+if (process.isMainFrame)
+  contextBridge.exposeInMainWorld('officialWorkbench', {
+    request: (action: string, sequence?: number) => ipcRenderer.invoke('astra:workbench', action, sequence),
+    observe: (callback: (value: unknown) => void) => {
+      const listener = (_: Electron.IpcRendererEvent, value: unknown) => callback(value);
+      ipcRenderer.on('astra:workbench-changed', listener);
+      return () => ipcRenderer.removeListener('astra:workbench-changed', listener);
+    },
+  });

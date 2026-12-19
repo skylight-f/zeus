@@ -1,4 +1,4 @@
-import { discoverGitRepositories, getGitCommonDirectory, getGitRepositoryContext } from '@astra/git-core';
+import { discoverGitRepositories, getGitCommonDirectory, getGitRepositoryContext, hasMissingGitFileTarget } from '@astra/git-core';
 import type { ProjectSourceWorktree } from '@astra/shared';
 import { createHash } from 'node:crypto';
 import { lstat, realpath, stat } from 'node:fs/promises';
@@ -53,7 +53,13 @@ export async function listProjectSourceWorktrees(project: ProjectGitProjectIdent
       });
       if (!marker || (!marker.isFile() && !marker.isDirectory())) continue;
       /** Git 标记丢失或指向其他仓库时保留原文件，不授予源码目录身份。 */
-      if ((await getGitCommonDirectory(localPath)) !== commonDirectory) continue;
+      try {
+        if ((await getGitCommonDirectory(localPath)) !== commonDirectory) continue;
+      } catch (error) {
+        // 主仓库改名后，附加工作树的 .git 可能仍指向旧路径。仅跳过明确缺失的目标。
+        if (await hasMissingGitFileTarget(localPath)) continue;
+        throw error;
+      }
       seen.add(localPath);
       choices.push({
         id: createHash('sha256').update(`${project.id}\0${commonDirectory}\0${localPath}`).digest('hex'),

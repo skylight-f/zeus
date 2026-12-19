@@ -887,7 +887,7 @@ export async function discoverGitRepositoryRoots(
 }
 
 /** 只识别普通 Git 指针文件明确指向不存在的目录；权限或 I/O 错误沿用原失败。 */
-async function hasMissingGitFileTarget(localPath: string): Promise<boolean> {
+export async function hasMissingGitFileTarget(localPath: string): Promise<boolean> {
   try {
     const marker = join(localPath, '.git');
     const stat = await lstat(marker);

@@ -5,18 +5,23 @@ import { bindReadOnlyGit, type ReadOnlyGitClient } from './readOnlyGitBridge.js'
 const entry = (import.meta as ImportMeta & { env: { DEV: boolean } }).env.DEV ? document.head.querySelector<HTMLMetaElement>('meta[name="astra-dev-git"]')?.content : undefined;
 export const developmentGitEntry = entry && /^\/__workbench\/[a-f0-9-]{36}\/index\.html$/.test(entry) ? entry : undefined;
 
-export function DevelopmentGitFrame(props: { client: ReadOnlyGitClient; projectId: string; language: string; appearance: string }) {
+export function GitWorkbenchFrame(props: { entry: string; client: ReadOnlyGitClient; projectId: string; language: string; appearance: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
   const zh = props.language === 'zh-CN';
   useLayoutEffect(() => {
     const element = frame.current;
-    if (!element || !developmentGitEntry) return;
-    const timer = window.setTimeout(() => setFailed(true), 10000);
+    if (!element) return;
+    let expired = false;
+    const timer = window.setTimeout(() => {
+      expired = true;
+      release?.();
+      setFailed(true);
+    }, 10000);
     let release: (() => void) | undefined;
     function connect() {
-      if (!element?.contentWindow) return;
+      if (expired || !element?.contentWindow) return;
       // 后续导航一律撤销端口，不向新页面转移当前项目授权。
       if (release) {
         release();
@@ -30,13 +35,13 @@ export function DevelopmentGitFrame(props: { client: ReadOnlyGitClient; projectI
       element.contentWindow.postMessage({ type: 'astra.git.init', version: 1, nonce, language: props.language, dark }, '*', [channel.port2]);
     }
     element.addEventListener('load', connect);
-    element.src = developmentGitEntry;
+    element.src = props.entry;
     return () => {
       window.clearTimeout(timer);
       element.removeEventListener('load', connect);
       release?.();
     };
-  }, [attempt, props.client, props.projectId, props.language, props.appearance]);
+  }, [attempt, props.entry, props.client, props.projectId, props.language, props.appearance]);
   return (
     <div className="project-tool-content">
       {failed && (
@@ -50,7 +55,15 @@ export function DevelopmentGitFrame(props: { client: ReadOnlyGitClient; projectI
           {zh ? '插件连接失败，重新加载' : 'Plugin connection failed. Reload'}
         </button>
       )}
-      <iframe ref={frame} key={attempt} hidden={failed} title={zh ? 'Astra Git 只读开发预览' : 'Astra Git read-only development preview'} sandbox="allow-scripts" referrerPolicy="no-referrer" style={{ width: '100%', border: 0 }} />
+      <iframe
+        ref={frame}
+        key={attempt}
+        hidden={failed}
+        title={props.entry.startsWith('astra-workbench:') ? 'Astra Git' : zh ? 'Astra Git 只读开发预览' : 'Astra Git read-only development preview'}
+        sandbox="allow-scripts"
+        referrerPolicy="no-referrer"
+        style={{ width: '100%', border: 0 }}
+      />
     </div>
   );
 }

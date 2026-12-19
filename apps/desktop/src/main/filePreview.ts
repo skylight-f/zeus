@@ -79,6 +79,7 @@ async function loadPdfDocument(contents: Electron.WebContents, url: string): Pro
 
 /** 只读媒体协议必须在 Electron 就绪前登记；不允许任意 file URL。 */
 protocol.registerSchemesAsPrivileged([
+  { scheme: 'astra-workbench', privileges: { standard: true, secure: true, corsEnabled: true, supportFetchAPI: true } },
   { scheme: 'astra-preview', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
   // 源码效果预览使用独立页面源，不向 HTML 暴露主窗口或桌面桥接。
   { scheme: 'astra-source-preview', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },

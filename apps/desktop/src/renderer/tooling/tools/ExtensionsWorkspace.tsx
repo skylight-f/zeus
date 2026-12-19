@@ -1,3 +1,5 @@
+import { OfficialGitPlugin } from './OfficialGitPlugin.js';
+import { useOfficialWorkbench } from '../../features/git/officialWorkbench.js';
 import { MotionPresence } from '../toolPageHost.js';
 import { Collapsible } from '../toolPageHost.js';
 import { FormDialog } from '../toolPageHost.js';
@@ -296,6 +298,7 @@ function PluginCatalog(props: {
   onMutate(key: string, operation: () => Promise<unknown>): Promise<boolean>;
 }) {
   /** 用户选中的卸载对象，确认前保留安装记录。 */
+  const official = useOfficialWorkbench();
   const [pendingRemoval, setPendingRemoval] = useState<PluginDescriptor | null>(null);
   return (
     <section className="skills-catalog extension-catalog" aria-label={props.zh ? '插件目录' : 'Plugin catalog'}>
@@ -308,7 +311,8 @@ function PluginCatalog(props: {
           <Plus aria-hidden="true" /> {props.zh ? '安装插件' : 'Install plugin'}
         </Button>
       </div>
-      {props.plugins.length === 0 ? <div className="skills-empty-state">{props.zh ? '尚未安装插件。可以从本地目录或 Git 仓库安装。' : 'No plugins installed.'}</div> : null}
+      <OfficialGitPlugin zh={props.zh} />
+      {!official.version && !official.broken && props.plugins.length === 0 ? <div className="skills-empty-state">{props.zh ? '尚未安装插件。可以从本地目录或 Git 仓库安装。' : 'No plugins installed.'}</div> : null}
       <div className="extension-plugin-list">
         {props.plugins.map((descriptor) => {
           const plugin = descriptor.plugin;
@@ -675,7 +679,10 @@ function MarketplaceCatalog(props: {
           <Plus aria-hidden="true" /> {props.zh ? '添加来源' : 'Add source'}
         </Button>
       </div>
-      {props.marketplaces.length === 0 ? <div className="skills-empty-state">{props.zh ? '尚未添加来源。添加一个插件市场后，即可选择插件安装。' : 'No sources yet. Add a marketplace to browse its plugins.'}</div> : null}
+      <OfficialGitPlugin zh={props.zh} market />
+      {!window.officialWorkbench && props.marketplaces.length === 0 ? (
+        <div className="skills-empty-state">{props.zh ? '尚未添加来源。添加一个插件市场后，即可选择插件安装。' : 'No sources yet. Add a marketplace to browse its plugins.'}</div>
+      ) : null}
       {props.marketplaces.map((catalog) => (
         <article key={catalog.marketplace.id} className="extension-marketplace-source">
           <header>
