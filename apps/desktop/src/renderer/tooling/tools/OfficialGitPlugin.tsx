@@ -6,6 +6,7 @@ export function OfficialGitPlugin({ zh, market = false }: { zh: boolean; market?
   const state = useOfficialWorkbench();
   const [release, setRelease] = useState<{ version?: string; bytes?: number; sequence?: number }>();
   const [busy, setBusy] = useState(false);
+  const [authorization, authorize] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState('');
   if (!officialWorkbench || (!market && !state.version && !state.broken)) return null;
@@ -20,6 +21,7 @@ export function OfficialGitPlugin({ zh, market = false }: { zh: boolean; market?
     } finally {
       setBusy(false);
       setConfirm(false);
+      authorize(false);
     }
   }
   return (
@@ -27,7 +29,7 @@ export function OfficialGitPlugin({ zh, market = false }: { zh: boolean; market?
       <header>
         <span>
           <strong>{market ? (zh ? '官方工作台 · 预览通道' : 'Official workbenches · Preview') : 'Astra Git · ' + (state.version ?? '—')}</strong>
-          <small>{zh ? 'Astra Git · 所有项目 · 只读访问历史和差异' : 'Astra Git · All projects · Read history and diffs'}</small>
+          <small>{zh ? 'Astra Git · 使用当前项目的仓库' : 'Astra Git · Current project repositories'}</small>
         </span>
         {market ? (
           <Button size="compact" variant="secondary" disabled={busy} onClick={() => run('discover')}>
@@ -51,10 +53,10 @@ export function OfficialGitPlugin({ zh, market = false }: { zh: boolean; market?
           <span>
             <strong>Astra Git · {release.version}</strong>
             <small>
-              {Math.ceil((release.bytes ?? 0) / 1024)} KiB · git.read · {zh ? '支持 Astra 0.1.108 至 0.1.x，安装后从项目 Git 打开' : 'Astra 0.1.108–0.1.x · Open from project Git'}
+              {Math.ceil((release.bytes ?? 0) / 1024)} KiB · {zh ? '分支、提交、暂存、贮藏、冲突处理和代码评审' : 'Branches, commits, staging, stash, conflicts and review'}
             </small>
           </span>
-          <Button size="compact" variant="primary" disabled={busy || state.version === release.version || state.broken} onClick={() => run('install')}>
+          <Button size="compact" variant="primary" disabled={busy || state.version === release.version || state.broken} onClick={() => authorize(true)}>
             {state.version === release.version ? (zh ? '已安装' : 'Installed') : state.version ? (zh ? '更新 Astra Git' : 'Update Astra Git') : zh ? '安装 Astra Git' : 'Install Astra Git'}
           </Button>
         </div>
@@ -63,7 +65,9 @@ export function OfficialGitPlugin({ zh, market = false }: { zh: boolean; market?
         <div className="extension-component-row">
           <span>
             <strong>{state.entry ? (zh ? '已启用 · 项目 Git' : 'Enabled · Project Git') : zh ? '已停用' : 'Disabled'}</strong>
-            <small>git.read · {zh ? '官方预览' : 'Official preview'}</small>
+            <small>
+              {state.apiVersion === 2 ? (zh ? '读写与远端操作' : 'Read, write and remotes') : 'git.read'} · {zh ? '官方预览' : 'Official preview'}
+            </small>
           </span>
           {state.version ? (
             <Button size="compact" variant="secondary" disabled={busy} onClick={() => run(state.entry ? 'disable' : 'enable')}>
@@ -74,6 +78,24 @@ export function OfficialGitPlugin({ zh, market = false }: { zh: boolean; market?
             {zh ? '卸载' : 'Uninstall'}
           </Button>
         </div>
+      ) : null}
+      {authorization ? (
+        <FormDialog
+          title={zh ? '允许 Astra Git 访问项目仓库？' : 'Allow Astra Git to access project repositories?'}
+          description={
+            zh
+              ? '此版本可读取和修改文件、暂存、提交、切换分支、操作远端、调用 Git 工具和打开文件。使用 AI 生成提交说明或评审时，会将选定内容发送给配置的模型。权限适用于启用插件的所有项目。'
+              : 'Read and change files, stage, commit, switch branches, access remotes, invoke Git tools and open files. AI messages and reviews send selected content to your configured model. Applies across projects.'
+          }
+          zh={zh}
+          busy={busy}
+          submitLabel={zh ? '允许并安装' : 'Allow and install'}
+          onClose={() => authorize(false)}
+          onSubmit={(e) => {
+            e.preventDefault();
+            return run('install');
+          }}
+        />
       ) : null}
       {confirm ? (
         <FormDialog

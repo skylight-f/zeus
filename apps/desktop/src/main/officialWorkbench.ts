@@ -2,15 +2,20 @@ import { app, BrowserWindow, ipcMain, protocol } from 'electron';
 import { createHash, randomUUID, verify } from 'node:crypto';
 import { constants, existsSync, openSync, closeSync, fstatSync, readFileSync, renameSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { registerGitWorkbenchHost } from './gitWorkbenchHost.js';
+import type { ProjectGitProjectIdentity } from './projectGitWorkbench.js';
 import { distributionVersion } from './desktopDistribution.js';
 
 // 预览信任根只能随宿主更新。目录签名不赋予发行者权限。
 const initialMarket = 'MCowBQYDK2VwAyEAuVDAwePy9pB6lO/T/d8xMoN6jljiGbNUrflqG9D0kTU=';
 const initialPublisher = 'MCowBQYDK2VwAyEAXdbAtpUWWQbLFN+JOKtrX8w+0ANB0eXBL5UpyH7XXQQ=';
 // 旧公钥只用于本机已安装版本的离线复验，不能给新的安装授权。
-const market = 'MCowBQYDK2VwAyEAIUrIPsCqqP/Re3DZYl74j97jXxzLT4a0c5REPfpY+Nc=';
-const publisher = 'MCowBQYDK2VwAyEAAl+WDmB+eIHI7n4SX4ko5TShTznEiRAAT9BrzLQ7bwU=';
-const indexUrl = 'https://api.github.com/repos/skylight-f/AstraPlugins/contents/catalog/preview.json?ref=main';
+const previousMarket = 'MCowBQYDK2VwAyEAIUrIPsCqqP/Re3DZYl74j97jXxzLT4a0c5REPfpY+Nc=';
+const previousPublisher = 'MCowBQYDK2VwAyEAAl+WDmB+eIHI7n4SX4ko5TShTznEiRAAT9BrzLQ7bwU=';
+const market = 'MCowBQYDK2VwAyEAI2/BDC5zC4ydSPJBlzn47U5gcAQRqieX9wtAOy9nMY0=';
+const publisher = 'MCowBQYDK2VwAyEALotx25z3hSbSsYd8J9vBGAgflsL5P8sanFzb1zlYLvA=';
+const capabilities = ['git.read', 'git.write', 'git.remote', 'git.message', 'git.review', 'git.tools', 'editor.open'];
+const indexUrl = 'https://api.github.com/repos/skylight-f/AstraPlugins/contents/catalog/workbench-v2.json?ref=main';
 const types = { 'index.html': 'text/html', 'plugin.css': 'text/css', 'plugin.js': 'text/javascript' };
 type Asset = keyof typeof types;
 type Envelope = { payload: string; signature: string };
@@ -28,7 +33,7 @@ type Release = {
 };
 type Index = { channel: string; sequence: number; expires: number; revoked: { id: string; version: string; sha256: string }[]; release: Envelope };
 type Installation = { index: Envelope; data: string; enabled: boolean };
-const limit = 4 * 1024 * 1024;
+const limit = 16 * 1024 * 1024;
 function check(condition: unknown): asserts condition {
   if (!condition) throw Error('Astra Git 签名、内容或兼容性检查失败');
 }
@@ -37,26 +42,28 @@ function signedBy({ payload, signature }: Envelope, key: string) {
 }
 function inspect(index: Envelope, online: boolean) {
   const initial = !online && signedBy(index, initialMarket);
-  check(initial || signedBy(index, market));
+  const previous = !online && signedBy(index, previousMarket);
+  const legacy = initial || previous;
+  check(legacy || signedBy(index, market));
   const catalog: Index = JSON.parse(Buffer.from(index.payload, 'base64').toString());
   check(catalog.channel === 'preview' && Number.isSafeInteger(catalog.sequence) && (!online || (catalog.expires > Date.now() && catalog.sequence <= Date.now() + 300000)));
-  check(signedBy(catalog.release, initial ? initialPublisher : publisher));
+  check(signedBy(catalog.release, initial ? initialPublisher : previous ? previousPublisher : publisher));
   const r: Release = JSON.parse(Buffer.from(catalog.release.payload, 'base64').toString());
-  if (initial) check(r.version === '0.1.0');
+  if (legacy) check(r.version === (initial ? '0.1.0' : '0.1.1'));
   const [major, minor, patch] = distributionVersion.split('.').map(Number);
-  check(r.hostRange === '>=0.1.108 <0.2.0' && major === 0 && minor === 1 && patch >= 108);
+  check(r.hostRange === (legacy ? '>=0.1.108 <0.2.0' : '>=0.1.109 <0.2.0') && major === 0 && minor === 1 && patch >= (legacy ? 108 : 109));
   check(
     r.repository === 'skylight-f/AstraGit' &&
       /^[a-f0-9]{40}$/.test(r.sourceCommit) &&
       r.id === 'astra-git' &&
       r.surface === 'project.git' &&
       r.entry === 'dist/index.html' &&
-      r.apiVersion === 1 &&
-      JSON.stringify(r.capabilities) === '["git.read"]',
+      r.apiVersion === (legacy ? 1 : 2) &&
+      JSON.stringify(r.capabilities) === JSON.stringify(legacy ? ['git.read'] : capabilities),
   );
   check(/^\d+\.\d+\.\d+$/.test(r.version) && r.artifact.path === '/v1/plugins/astra-git/' + r.version + '/astra-git-' + r.version + '.astraplugin' && r.artifact.bytes > 0 && r.artifact.bytes <= limit);
   check(!catalog.revoked.some((item) => (item.id === r.id && item.version === r.version) || item.sha256 === r.artifact.sha256));
-  return { version: r.version, bytes: r.artifact.bytes, sequence: catalog.sequence, artifact: r.artifact };
+  return { apiVersion: r.apiVersion, capabilities: r.capabilities, version: r.version, bytes: r.artifact.bytes, sequence: catalog.sequence, artifact: r.artifact };
 }
 const digest = (value: Buffer | string) => createHash('sha256').update(value).digest('hex');
 function validate(record: Installation) {
@@ -70,8 +77,8 @@ function validate(record: Installation) {
       manifest.version === info.version &&
       manifest.workbench.surface === 'project.git' &&
       manifest.workbench.entry === 'dist/index.html' &&
-      manifest.workbench.apiVersion === 1 &&
-      JSON.stringify(manifest.workbench.capabilities) === '["git.read"]',
+      manifest.workbench.apiVersion === info.apiVersion &&
+      JSON.stringify(manifest.workbench.capabilities) === JSON.stringify(info.capabilities),
   );
   check(Object.keys(files).length === 3 && Object.keys(types).every((name) => typeof files[name] === 'string') && digest(JSON.stringify(files)) === info.artifact.contentSha256);
   return { info, files: files as Record<Asset, string>, record };
@@ -110,7 +117,7 @@ async function download(url: string, max: number) {
   return Buffer.concat(chunks);
 }
 
-export function registerOfficialWorkbench(trusted: (window: BrowserWindow) => boolean) {
+export function registerOfficialWorkbench(trusted: (window: BrowserWindow) => boolean, lookup: (id: string) => Promise<ProjectGitProjectIdentity>) {
   const path = join(app.getPath('userData'), 'official-git.json');
   let active: ReturnType<typeof validate> | undefined;
   let broken = false,
@@ -138,10 +145,12 @@ export function registerOfficialWorkbench(trusted: (window: BrowserWindow) => bo
     entry = active?.record.enabled === true ? 'astra-workbench://' + randomUUID() + '/index.html' : undefined;
   }
   activate();
+  const git = registerGitWorkbenchHost(trusted, lookup, () => (active?.info.apiVersion === 2 ? entry : undefined));
   function state() {
-    return { version: active?.info.version, entry, broken, removed };
+    return { apiVersion: active?.info.apiVersion, version: active?.info.version, entry, broken, removed };
   }
   function save(record: Installation | null) {
+    if (!git.canChange()) throw Error('Git 正在处理操作，请完成后再试。');
     const next = record ? validate(record) : undefined;
     const pending = path + '.' + randomUUID();
     try {
@@ -150,6 +159,7 @@ export function registerOfficialWorkbench(trusted: (window: BrowserWindow) => bo
     } finally {
       rmSync(pending, { force: true });
     }
+    git.release();
     active = next;
     removed = !record;
     broken = false;
@@ -166,7 +176,7 @@ export function registerOfficialWorkbench(trusted: (window: BrowserWindow) => bo
             'Cache-Control': 'no-store',
             'Access-Control-Allow-Origin': 'null',
             'X-Content-Type-Options': 'nosniff',
-            'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; worker-src 'none'",
+            'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; worker-src blob:; img-src data: blob:; font-src data:",
           },
         });
       }
@@ -185,7 +195,7 @@ export function registerOfficialWorkbench(trusted: (window: BrowserWindow) => bo
       if (action === 'discover') {
         const bytes = await download(indexUrl, 65536).catch(async (error: unknown) => {
           try {
-            return await download('https://raw.githubusercontent.com/skylight-f/AstraPlugins/main/catalog/preview.json', 65536);
+            return await download('https://raw.githubusercontent.com/skylight-f/AstraPlugins/main/catalog/workbench-v2.json', 65536);
           } catch {
             throw error;
           }

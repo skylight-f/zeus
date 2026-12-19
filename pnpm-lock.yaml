@@ -127,6 +127,9 @@ importers:
       '@astra/storage':
         specifier: workspace:*
         version: link:../../packages/storage
+      '@astragit/workbench-host':
+        specifier: https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.53/workbench-host-0.1.53-host.1.tgz
+        version: https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.53/workbench-host-0.1.53-host.1.tgz
       '@skylight-f/tl-design':
         specifier: https://github.com/skylight-f/TL-design/releases/download/v0.0.1/skylight-f-tl-design-0.0.1.tgz
         version: https://github.com/skylight-f/TL-design/releases/download/v0.0.1/skylight-f-tl-design-0.0.1.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -435,6 +438,10 @@ packages:
     peerDependenciesMeta:
       zod:
         optional: true
+
+  '@astragit/workbench-host@https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.53/workbench-host-0.1.53-host.1.tgz':
+    resolution: {integrity: sha512-EqlPrTZ3a07QVI2T1rqsLdv8jnU8ZtHQVtlHahlw2aBjQFRaJbTtqUA3zcwnq8lEa1Tlh+dCdOzw70DO6c3R7g==, tarball: https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.53/workbench-host-0.1.53-host.1.tgz}
+    version: 0.1.53-host.1
 
   '@aws-sdk/client-bedrock-runtime@3.1127.0':
     resolution: {integrity: sha512-IDl/lrPb90aH+pZFHGNDmgH9nAUQj5PlZH1sJ3w7RikctyjHSnY3oNjZhrLoaBoQn/rNK0zsP6OHEqEhj2tdLA==, tarball: https://registry.npmjs.org/@aws-sdk/client-bedrock-runtime/-/client-bedrock-runtime-3.1127.0.tgz}
@@ -4998,6 +5005,18 @@ packages:
       utf-8-validate:
         optional: true
 
+  ws@8.22.0:
+    resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==, tarball: https://registry.npmjs.org/ws/-/ws-8.22.0.tgz}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
   ws@8.23.3:
     resolution: {integrity: sha512-ezVYJPCegmCKBHT601xMRCmEkPIfkpOPwDjbAtrqG2JTYl5BlJgC5EUDoHRCq81oSMoqA0Tr0S4pns1xtL+PSg==, tarball: https://registry.npmjs.org/ws/-/ws-8.23.3.tgz}
     engines: {node: '>=10.0.0'}
@@ -5167,6 +5186,14 @@ snapshots:
       standardwebhooks: 1.1.1
     optionalDependencies:
       zod: 4.6.7
+
+  '@astragit/workbench-host@https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.53/workbench-host-0.1.53-host.1.tgz':
+    dependencies:
+      fastify: 5.12.10
+      ws: 8.22.0
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
 
   '@aws-sdk/client-bedrock-runtime@3.1127.0':
     dependencies:
@@ -10269,6 +10296,8 @@ snapshots:
   ws@6.2.8:
     dependencies:
       async-limiter: 1.0.1
+
+  ws@8.22.0: {}
 
   ws@8.23.3: {}
 

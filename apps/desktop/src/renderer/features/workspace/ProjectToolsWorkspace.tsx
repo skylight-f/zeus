@@ -69,17 +69,20 @@ export function ProjectToolsWorkspace(props: ProjectToolsWorkspaceProps) {
   const [expanded, setExpanded] = useState(true);
   const [previewProject, setPreviewProject] = useState<string>();
   const installed = useOfficialWorkbench();
-  const [builtinFor, setBuiltinFor] = useState<string>();
-  const entry = installed.entry ? (builtinFor === installed.entry ? undefined : installed.entry) : previewProject && previewProject === props.project?.id ? developmentGitEntry : undefined;
+  const [visited, setVisited] = useState<string>();
+  const entry = installed.entry ?? (previewProject && previewProject === props.project?.id ? developmentGitEntry : undefined);
   const preview = Boolean(entry && props.gitClient && props.project);
   useEffect(() => {
     setPreviewProject(undefined);
-    setBuiltinFor(undefined);
   }, [props.project?.id]);
   /** 每次从入口重新打开 Git 时回到默认的展开状态。 */
   const wasOpenRef = useRef(false);
   /** 没有项目时工具状态不能占用页面空间。 */
   const open = Boolean(props.project && props.open);
+  const instance = entry && props.project ? entry + ':' + props.project.id : undefined;
+  useEffect(() => {
+    if (open || !instance) setVisited(instance);
+  }, [instance, open]);
   /** 全屏只改变显示，不卸载会话控制器或编辑器。 */
   const fullWidth = open && expanded;
   /** 中英文名称用于标题及焦点提示。 */
@@ -148,11 +151,7 @@ export function ProjectToolsWorkspace(props: ProjectToolsWorkspaceProps) {
             <strong>
               {props.project?.name} · {installed.entry && preview ? 'Astra Git' : 'Git'}
             </strong>
-            {installed.entry && props.gitClient ? (
-              <Button unstyled type="button" style={{ flexBasis: 'auto' }} onClick={() => setBuiltinFor(preview ? installed.entry : undefined)}>
-                {preview ? (zh ? '切换到内置 Git' : 'Use built-in Git') : zh ? '返回 Astra Git' : 'Return to Astra Git'}
-              </Button>
-            ) : developmentGitEntry && props.gitClient ? (
+            {!installed.entry && developmentGitEntry && props.gitClient ? (
               <Button unstyled type="button" style={{ flexBasis: 'auto' }} aria-pressed={preview} onClick={() => setPreviewProject(preview ? undefined : props.project?.id)}>
                 {preview ? (zh ? '返回内置工作台' : 'Back to built-in workspace') : zh ? '只读插件预览（开发）' : 'Read-only plugin preview (dev)'}
               </Button>
@@ -171,8 +170,17 @@ export function ProjectToolsWorkspace(props: ProjectToolsWorkspaceProps) {
               <MinusIcon aria-hidden="true" />
             </Button>
           </header>
-          {open && entry && props.project && props.gitClient ? (
-            <GitWorkbenchFrame entry={entry} key={`${entry}:${props.project.id}`} client={props.gitClient} projectId={props.project.id} language={props.language} appearance={props.appearance} />
+          {(open || (installed.apiVersion === 2 && instance === visited)) && entry && props.project && props.gitClient ? (
+            <GitWorkbenchFrame
+              version={installed.apiVersion ?? 1}
+              onMinimize={closePanel}
+              entry={entry}
+              key={`${entry}:${props.project.id}`}
+              client={props.gitClient}
+              projectId={props.project.id}
+              language={props.language}
+              appearance={props.appearance}
+            />
           ) : null}
           {props.project ? (
             <ProjectGitPanel

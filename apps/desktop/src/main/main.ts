@@ -4216,7 +4216,7 @@ async function initializeApplication(): Promise<void> {
     app.once('will-quit', () => desktopFaultMonitor?.close());
     process.on('uncaughtExceptionMonitor', (error) => desktopFaultMonitor?.fault('main_exception', undefined, error.stack ?? error.message));
   }
-  registerOfficialWorkbench((window) => windows.has(window));
+  registerOfficialWorkbench((window) => windows.has(window), loadProjectIdentity);
   registerFilePreview({
     commandLedger: activeMainCommandLedger,
     openSource: openFileSourceWorkspace,

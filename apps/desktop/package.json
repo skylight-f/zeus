@@ -28,6 +28,7 @@
     "@astra/local-server": "workspace:*",
     "@astra/shared": "workspace:*",
     "@astra/storage": "workspace:*",
+    "@astragit/workbench-host": "https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.53/workbench-host-0.1.53-host.1.tgz",
     "@skylight-f/tl-design": "https://github.com/skylight-f/TL-design/releases/download/v0.0.1/skylight-f-tl-design-0.0.1.tgz",
     "@trycua/cua-driver": "0.30.4",
     "@xterm/addon-search": "^0.16.0",

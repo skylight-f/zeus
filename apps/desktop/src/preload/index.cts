@@ -23,6 +23,12 @@ contextBridge.exposeInMainWorld('zeus', desktopApi);
 // 只对顶层桌面页面提供官方工作台的固定操作。
 if (process.isMainFrame)
   contextBridge.exposeInMainWorld('officialWorkbench', {
+    session: (id: string, action: string, value?: unknown) => ipcRenderer.invoke('astra:git-workbench', id, action, value),
+    stream: (callback: (owner: string, id: number, chunk: Uint8Array) => void) => {
+      const listener = (_: Electron.IpcRendererEvent, owner: string, id: number, chunk: Uint8Array) => callback(owner, id, chunk);
+      ipcRenderer.on('astra:git-workbench-data', listener);
+      return () => ipcRenderer.removeListener('astra:git-workbench-data', listener);
+    },
     request: (action: string, sequence?: number) => ipcRenderer.invoke('astra:workbench', action, sequence),
     observe: (callback: (value: unknown) => void) => {
       const listener = (_: Electron.IpcRendererEvent, value: unknown) => callback(value);

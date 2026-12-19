@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from 'react';
 
-type State = { entry?: string; version?: string; broken?: boolean; removed?: boolean };
+type State = { apiVersion?: number; entry?: string; version?: string; broken?: boolean; removed?: boolean };
 type Operation = 'state' | 'discover' | 'install' | 'disable' | 'enable' | 'remove';
 declare global {
   interface Window {
     officialWorkbench?: {
+      session(id: string, action: 'connect' | 'call' | 'abort' | 'close', value?: unknown): Promise<unknown>;
+      stream(callback: (owner: string, id: number, chunk: Uint8Array) => void): () => void;
       request(action: Operation, sequence?: number): Promise<State & { bytes?: number; sequence?: number }>;
       observe(callback: (value: State) => void): () => void;
     };
