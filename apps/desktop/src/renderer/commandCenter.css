@@ -196,9 +196,33 @@
 }
 
 .project-terminal-content > p {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin: 4px 10px;
   color: var(--astra-control-muted-text);
   font-size: 12px;
+}
+
+.project-terminal-content > p.project-terminal-message {
+  color: var(--astra-control-danger-text);
+}
+
+.project-terminal-content > p > .project-terminal-retry {
+  appearance: none;
+  background: var(--astra-control-bg);
+  border: 1px solid var(--astra-control-border);
+  border-radius: 5px;
+  color: var(--astra-control-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 8px;
+}
+
+.project-terminal-content > p > .project-terminal-retry:hover {
+  background: var(--astra-control-bg-hover);
 }
 
 /* 与 Astra 工作面共用主题色，边框留白不参与字符尺寸测量。 */

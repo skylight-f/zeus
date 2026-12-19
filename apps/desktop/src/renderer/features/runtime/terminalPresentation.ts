@@ -1,7 +1,7 @@
 import type { ITerminalOptions, Terminal } from '@xterm/xterm';
 import './terminal.css';
 
-/** 两个交互终端沿用命令入口的字体、光标和字符配色，运行与缓冲区选项由入口负责。 */
+/** 项目终端沿用命令入口的字体、光标和字符配色，运行与缓冲区选项由面板负责。 */
 export const terminalDisplayOptions: ITerminalOptions = {
   cursorBlink: true,
   cursorStyle: 'block',

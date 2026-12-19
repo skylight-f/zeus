@@ -36,7 +36,7 @@ interface TerminalTabsProps {
   onNew: () => void;
   group?: string[];
   onDetach?: () => void;
-  /** 项目终端按组显示，会话终端仍逐个显示。 */
+  /** 项目终端按组显示，与分屏状态保持一致。 */
   groups?: string[][];
   stacked?: boolean;
   onSplit: () => void;
@@ -45,7 +45,7 @@ interface TerminalTabsProps {
   onClose: (session: AiRuntimeSession, groupIds?: readonly string[]) => void;
 }
 
-/** 两个入口共用会话式标签：目录名、状态点、独立关闭和紧随其后的新增按钮。 */
+/** 终端面板使用会话式标签：目录名、状态点、独立关闭和紧随其后的新增按钮。 */
 export function TerminalTabs(props: TerminalTabsProps) {
   /** 当前语言只影响文案，不影响终端身份。 */
   const zh = props.language === 'zh-CN';
@@ -56,7 +56,7 @@ export function TerminalTabs(props: TerminalTabsProps) {
   const splitDisabled = !props.activeId || (unsplit ? props.closeDisabled : props.newDisabled);
   /** 选中标签变化后让它进入可视区域。 */
   const selectedRef = useRef<HTMLButtonElement>(null);
-  /** 两个终端入口共用焦点归属和原生关闭动作。 */
+  /** 终端面板维护焦点归属和原生关闭动作。 */
   const tabsRef = useRef<HTMLDivElement>(null);
   /** 轮询和操作回调更新只替换数据，不撤销已登记的原生焦点归属。 */
   const currentPropsRef = useRef(props);
@@ -64,7 +64,7 @@ export function TerminalTabs(props: TerminalTabsProps) {
   useEffect(() => {
     if (!props.visible) return;
     /** 面板包含标签与终端输入区，点击任意位置都切换快捷键归属。 */
-    const panel = tabsRef.current?.closest<HTMLElement>('.session-terminal-panel, .project-terminal');
+    const panel = tabsRef.current?.closest<HTMLElement>('.project-terminal');
     if (!panel) return;
     /** 记录本面板是否曾取得焦点，避免覆盖其他工作面的通知。 */
     let active = false;
@@ -229,7 +229,7 @@ export function TerminalTabs(props: TerminalTabsProps) {
 /** 所有终端面板按真实焦点同步窗口归属，隐藏或退出中的表面不接收关闭动作。 */
 function notifyTerminalActivity(target: EventTarget | null): void {
   /** 只接受终端表面内部的元素，忽略页面与原生窗口之外的焦点。 */
-  const panel = target instanceof Element ? target.closest('.session-terminal-panel, .project-terminal') : null;
+  const panel = target instanceof Element ? target.closest('.project-terminal') : null;
   window.astra?.notifyTerminalActivity?.(Boolean(panel && panel.isConnected && !panel.closest('[inert], [aria-hidden="true"]')));
 }
 

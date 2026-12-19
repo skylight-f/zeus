@@ -9,7 +9,7 @@ import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
 import './terminal.css';
 import { Button } from '../../ui/Button.js';
 
-/** 两个终端入口共用搜索状态，绑定和释放只针对现有 xterm 实例。 */
+/** 终端面板复用搜索状态，绑定和释放只针对现有 xterm 实例。 */
 export function useTerminalSearch(activeId: string | null, visible: boolean, focusRequest = 0) {
   const [bindings, setBindings] = useState(new Map<string, { terminal: Terminal; addon: SearchAddon }>());
   const binding = activeId ? bindings.get(activeId) : undefined;

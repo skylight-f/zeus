@@ -1,13 +1,12 @@
 import { gitToolDisabled, sourceToolDisabled } from '../git/officialWorkbench.js';
 import type { FilePreviewSourceWorkspace } from '@astra/shared';
 import { formatVisibleApplicationError, modelSetupRequestedEvent } from '../../ui/ApplicationErrorDialog.js';
-import { useCallback, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isManagedWorkspaceId, cloneTaskManagementStatusConfig, type TaskManagementStatusConfig } from '@astra/shared';
 import { notifyMainAppShellSettingsChanged, openAutomaticUpdateIndicatorInMain } from '../../appShellBridge.js';
 import { ConnectedSessionWorkspace, SessionWorkspace, readCachedCodexConversationCapabilities, refreshCodexConversationCapabilities, type NewConversationDraftStore } from '../../session/SessionWorkspace.js';
 import { AutomationConversationHeader } from '../automations/AutomationConversationHeader.js';
 import { ConversationWorkspaceCache } from '../../session/ConversationWorkspaceCache.js';
-import type { SessionTerminalClient } from '../../session/SessionTerminal.js';
 import { TaskDetailPaneContent } from '../../task/TaskDetailPaneContent.js';
 import { TaskDigitalTeamProgress } from '../digital-teams/TaskDigitalTeamProgress.js';
 import { taskModelPushHasRealChoice } from '../../task/TaskModelPushPendingWorkspace.js';
@@ -224,80 +223,6 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
     },
     [props.nativeConversationClient],
   );
-  const sessionTerminalClient = useMemo<SessionTerminalClient | undefined>(() => {
-    const {
-      onConfirmRuntimeOperation,
-      onCreateRuntimeConfirmation,
-      onLoadProjectConfig,
-      onLoadRuntimeSessions,
-      onLoadRuntimeStatus,
-      onLoadRuntimeTerminalSnapshot,
-      onResizeRuntimeSession,
-      onSaveProjectConfig,
-      onSendRuntimeInput,
-      onStartRuntimeSession,
-      onStopRuntimeSession,
-      onSubscribeRealtimeEvents,
-    } = props;
-    if (
-      !onConfirmRuntimeOperation ||
-      !onCreateRuntimeConfirmation ||
-      !onLoadProjectConfig ||
-      !onLoadRuntimeSessions ||
-      !onLoadRuntimeStatus ||
-      !onLoadRuntimeTerminalSnapshot ||
-      !onResizeRuntimeSession ||
-      !onSendRuntimeInput ||
-      !onStartRuntimeSession ||
-      !onStopRuntimeSession
-    ) {
-      return undefined;
-    }
-    return {
-      loadRuntimeStatus: onLoadRuntimeStatus,
-      loadRuntimeSessions: onLoadRuntimeSessions,
-      loadRuntimeTerminalSnapshot: onLoadRuntimeTerminalSnapshot,
-      createRuntimeConfirmation: onCreateRuntimeConfirmation,
-      confirmRuntimeOperation: onConfirmRuntimeOperation,
-      startRuntimeSession: onStartRuntimeSession,
-      stopRuntimeSession: onStopRuntimeSession,
-      sendRuntimeInput: onSendRuntimeInput,
-      resizeRuntimeSession: onResizeRuntimeSession,
-      loadProjectConfig: onLoadProjectConfig,
-      subscribeRealtimeEvents: onSubscribeRealtimeEvents,
-      ...(onSaveProjectConfig
-        ? {
-            enableProjectShell: async (projectId: string) => {
-              const config = await onLoadProjectConfig(projectId);
-              const saved = await onSaveProjectConfig(projectId, {
-                database: config.database,
-                security: { ...config.security, allowShell: true },
-              });
-              const normalized = normalizeProjectConfig(saved, projectId);
-              if (!normalized) throw new Error('项目 Shell 权限保存后未返回有效配置。');
-              setProjectConfig(normalized);
-              setProjectConfigForm(toProjectConfigForm(normalized));
-              return normalized;
-            },
-          }
-        : {}),
-    };
-  }, [
-    props.onConfirmRuntimeOperation,
-    props.onCreateRuntimeConfirmation,
-    props.onLoadProjectConfig,
-    props.onLoadRuntimeSessions,
-    props.onLoadRuntimeStatus,
-    props.onLoadRuntimeTerminalSnapshot,
-    props.onResizeRuntimeSession,
-    props.onSaveProjectConfig,
-    props.onSendRuntimeInput,
-    props.onStartRuntimeSession,
-    props.onStopRuntimeSession,
-    props.onSubscribeRealtimeEvents,
-    setProjectConfig,
-    setProjectConfigForm,
-  ]);
   const {
     chooseNativeConversationAttachments,
     executeNewConversationProjectGit,
@@ -1789,7 +1714,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
           requirementTask={nativeSessionRequirement}
           owner={nativeSessionOwner}
           projectPath={selectedProject?.id === selectedNativeConversation.projectId ? selectedProject.localPath : undefined}
-          terminalClient={sessionTerminalClient}
+          projectTerminalAvailable={Boolean(props.commandClient && selectedProject && selectedProject.id === selectedNativeConversation.projectId && !isManagedWorkspaceId(selectedProject.id))}
           choices={nativeSessionChoices}
           initialCachedState={nativeConversationHotCacheRef.current.get(selectedNativeConversation.id)?.state}
           initialOptimisticState={selectedTaskModelPushOptimisticState ?? (nativeConversationStartState?.conversationId === selectedNativeConversation.id ? nativeConversationStartState : undefined)}
@@ -1853,6 +1778,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
         task={nativeSessionTask}
         requirementTask={nativeSessionRequirement}
         owner={nativeSessionOwner}
+        projectTerminalAvailable={Boolean(props.commandClient && selectedProject && (!selectedNativeConversation || selectedProject.id === selectedNativeConversation.projectId) && !isManagedWorkspaceId(selectedProject.id))}
         capabilities={props.nativeConversationClient && nativeSessionOwner ? readCachedCodexConversationCapabilities(props.nativeConversationClient, nativeSessionOwner.projectId) : null}
         projects={snapshot.projects}
         tasks={currentProjectTasks.map((task) => createSessionWorkspaceTask(task, appShellSettings, appShellSettings.appLanguage))}

@@ -146,8 +146,7 @@ import { NewConversationExecutionContext } from './NewConversationExecutionConte
 import { formatVisibleApplicationError, modelSetupRequestedEvent, reportApplicationError, VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import type { ConversationModelSetupContext } from '../settings/useModelSetup.js';
 import { reconcileTokens, selectionFromTokens, StructuredComposerInput, type StructuredComposerSelection } from './StructuredComposerInput.js';
-import { isSessionTerminalShortcut, SessionTerminalPanel, type SessionTerminalClient } from './SessionTerminal.js';
-import { useSessionTerminalVisibility } from './useSessionTerminalVisibility.js';
+import { useProjectTerminalVisibility } from '../features/runtime/useProjectTerminalVisibility.js';
 import { createSideQuestionState, replaceArchivedSideQuestion, restoreSideQuestionWorkspace, useSessionContextWorkspace, type SessionContextWorkspace } from './useSessionContextWorkspace.js';
 
 export interface SessionWorkspaceTaskManagementStatus {
@@ -446,7 +445,7 @@ export interface ConnectedSessionWorkspaceProps {
   requirementTask?: SessionWorkspaceTask | null;
   owner: SessionConversationOwner;
   projectPath?: string;
-  terminalClient?: SessionTerminalClient;
+  projectTerminalAvailable?: boolean;
   choices?: NativeConversationChoice[];
   onChooseAttachments?: () => Promise<NativeConversationAttachment[]>;
   onStateChange?: (conversationId: string, state: NativeSessionState) => void;
@@ -1059,7 +1058,6 @@ export function ConnectedSessionWorkspace(props: ConnectedSessionWorkspaceProps)
                     historyOnly={false}
                     sideQuestionDisabled
                     suppressComposer={false}
-                    terminalClient={undefined}
                     pendingResponseAnnotations={annotations}
                     pendingCodeComments={question.codeComments}
                     onCodeCommentsStaged={(ids) => onChange((current) => current && { ...current, codeComments: current.codeComments?.filter((entry) => !ids.includes(entry.id)) })}
@@ -1089,7 +1087,7 @@ export function ConnectedSessionWorkspace(props: ConnectedSessionWorkspaceProps)
       owner={props.owner}
       gitContext={props.gitContext}
       projectPath={props.projectPath}
-      terminalClient={props.terminalClient}
+      projectTerminalAvailable={props.projectTerminalAvailable}
       choices={props.choices}
       capabilities={capabilities}
       suppressComposer={props.suppressComposer || Boolean(props.readOnlyGate)}
@@ -1952,7 +1950,7 @@ export interface SessionWorkspaceProps {
   requirementTask?: SessionWorkspaceTask | null;
   owner?: SessionConversationOwner;
   projectPath?: string;
-  terminalClient?: SessionTerminalClient;
+  projectTerminalAvailable?: boolean;
   tasks?: SessionWorkspaceTask[];
   projects?: readonly Pick<ProjectRecord, 'id' | 'name' | 'localPath'>[];
   choices?: NativeConversationChoice[];
@@ -2210,7 +2208,6 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
     if (props.focusComposerRequest) composerRef.current?.focus();
   }, [props.focusComposerRequest]);
   const contextReturnFocusRef = useRef<HTMLElement | null>(null);
-  const terminalReturnFocusRef = useRef<HTMLElement | null>(null);
   const browserSnapshotRef = useRef<AstraBrowserConversationSnapshot | null>(null);
   /** 防止关闭后的空标签通知重复触发同一会话的清理。 */
   const closingBrowserConversationsRef = useRef(new Set<string>());
@@ -2260,10 +2257,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
   });
   const [browserResizing, setBrowserResizing] = useState(false);
   const [quickActionsPopoverOpen, setQuickActionsPopoverOpen] = useState(false);
-  const [terminalOpen, setTerminalOpen] = useSessionTerminalVisibility(props.conversation?.projectId, navigationId);
-  const [terminalMounted, setTerminalMounted] = useState(false);
-  const [terminalNewRequested, setTerminalNewRequested] = useState(false);
-  const [terminalFocusRequest, setTerminalFocusRequest] = useState(0);
+  const [terminalOpen, setTerminalOpen] = useProjectTerminalVisibility(props.conversation?.projectId);
   const [browserLayoutWidth, setBrowserLayoutWidth] = useState(0);
   const [goalPanelOpen, setGoalPanelOpen] = useState(false);
   const [goalBusy, setGoalBusy] = useState(false);
@@ -2342,8 +2336,8 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
       report(false);
     };
   }, [legacy, legacyMessages.length, props.loadState, props.conversation?.id, props.onLatestContentVisibilityChange, reportLatestContentVisibility]);
-  // 终端只依赖稳定的项目与会话身份；会话快照重水合期间短暂为空不能关闭仍存活的 PTY 面板。
-  const terminalAvailable = Boolean(props.terminalClient && props.conversation && props.projectPath && !legacy);
+  // 项目终端按项目共享，会话只提供入口开关，不持有终端实例。
+  const terminalAvailable = Boolean(props.projectTerminalAvailable && props.conversation && !legacy);
   /** 工具收起后恢复可见入口；环境卡因布局变化收起时返回其顶部按钮。 */
   const restoreToolFocus = useCallback((target: HTMLElement | null): void => {
     requestAnimationFrame(() => {
@@ -2357,15 +2351,6 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
       else composerRef.current?.focus();
     });
   }, []);
-  /** 收起面板保留终端进程，再将焦点交还会话内的可见入口。 */
-  const closeSessionTerminal = useCallback((): void => {
-    setTerminalOpen(false);
-    setTerminalNewRequested(false);
-    /** 先保存本次入口，再清理旧引用，避免后续关闭复用失效节点。 */
-    const returnFocus = terminalReturnFocusRef.current;
-    terminalReturnFocusRef.current = null;
-    restoreToolFocus(returnFocus);
-  }, [restoreToolFocus, setTerminalOpen]);
   const effectiveProviderState = props.state?.snapshot?.providerState ?? props.conversation?.providerState ?? null;
   const effectiveResumable = props.conversation?.resumable !== false && (props.state?.snapshot ? effectiveProviderState !== 'closed' : effectiveProviderState === 'archived' || props.conversation?.resumable === true);
   // 列表和已水合快照可能跨一个归档操作短暂错代；任一权威来源声明归档都必须 fail-closed。
@@ -2491,9 +2476,6 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
     setGoalError(null);
     setBrowserResizing(false);
     setQuickActionsPopoverOpen(false);
-    setTerminalMounted(false);
-    setTerminalNewRequested(false);
-    terminalReturnFocusRef.current = null;
     browserResizeActiveRef.current = false;
   }, [escapeController, navigationId]);
 
@@ -2618,30 +2600,6 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
   }, [legacy, props.conversation, projectTools.open, setContextWorkspace, contextClosing]);
 
   useEffect(() => {
-    if (!terminalAvailable || projectTools.open) return;
-    const handleShortcut = (event: KeyboardEvent): void => {
-      if (event.target instanceof Element && event.target.closest('.session-workspace-root') !== workspaceRootRef.current) return;
-      if (event.defaultPrevented || event.isComposing || !isSessionTerminalShortcut(event)) return;
-      const inside = event.target instanceof Element && Boolean(event.target.closest('.session-terminal-panel'));
-      if (inside && event.shiftKey) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (event.repeat) return;
-      if (terminalOpen && inside) {
-        closeSessionTerminal();
-        return;
-      }
-      setTerminalNewRequested(event.shiftKey);
-      terminalReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setTerminalMounted(true);
-      setTerminalOpen(true);
-      setTerminalFocusRequest((current) => current + 1);
-    };
-    window.addEventListener('keydown', handleShortcut, { capture: true });
-    return () => window.removeEventListener('keydown', handleShortcut, { capture: true });
-  }, [closeSessionTerminal, setTerminalOpen, terminalAvailable, terminalOpen, projectTools.open]);
-
-  useEffect(() => {
     if (!contextOpen) {
       window.astra?.notifySessionContextActivity?.({ active: false, kind: 'none' });
     }
@@ -2747,7 +2705,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
       eventTarget: event.target,
       composerTextarea: composerRef.current?.contains(event.target instanceof Node ? event.target : null) ? event.target : null,
       repeat: event.repeat,
-      openLayers: [...(pendingRequests.length > 0 ? (['approval'] as const) : []), ...(terminalOpen ? (['terminal'] as const) : [])],
+      openLayers: [...(pendingRequests.length > 0 ? (['approval'] as const) : [])],
       responding: active,
       activeTurnId: state?.activeTurnId ?? null,
       startedTurnId: state?.startedTurnId ?? null,
@@ -2763,10 +2721,6 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
           ...current,
           [requestId]: props.language === 'zh-CN' ? '请先允许、拒绝或回答当前问题。按 Escape 不会停止正在等待回答的处理。' : 'Approve, decline, or answer the current request first. Escape does not stop work that is waiting for a response.',
         }));
-      return;
-    }
-    if (result.action === 'close_terminal') {
-      closeSessionTerminal();
       return;
     }
     if (result.action === 'confirm_interrupt') {
@@ -3523,20 +3477,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
                     setContextWorkspace({ kind: 'browser' });
                   }}
                   terminalOpen={terminalOpen}
-                  onToggleTerminal={
-                    terminalAvailable
-                      ? (trigger) => {
-                          terminalReturnFocusRef.current = trigger;
-                          if (terminalOpen) {
-                            closeSessionTerminal();
-                            return;
-                          }
-                          setTerminalMounted(true);
-                          setTerminalOpen(true);
-                          setTerminalFocusRequest((current) => current + 1);
-                        }
-                      : undefined
-                  }
+                  onToggleTerminal={terminalAvailable ? () => setTerminalOpen(!terminalOpen) : undefined}
                   subagentCount={subagentThreadIds.length}
                   onStopOperationAgent={actions.onStopOperationAgent}
                   onOpenSubagents={actions.onLoadSubagents && actions.onLoadSubagentThread ? openSubagentWorkspace : undefined}
@@ -4046,22 +3987,6 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
         {/* 常驻环境卡挂到会话主面板上沿，顶部与左侧导航面板对齐。 */}
         {!legacy && props.conversation && props.state ? <div ref={setQuickActionsPersistentHost} className="session-quick-actions-persistent-layer" /> : null}
       </div>
-      {(terminalMounted || terminalOpen) && terminalAvailable && props.terminalClient && props.conversation && props.projectPath ? (
-        <SessionTerminalPanel
-          key={props.conversation.projectId}
-          client={props.terminalClient}
-          language={props.language}
-          visible={terminalOpen}
-          projectId={props.conversation.projectId}
-          projectName={owner?.projectName ?? props.conversation.projectId}
-          conversationId={props.conversation.id}
-          taskId={props.task?.id ?? props.conversation.workItemId ?? undefined}
-          focusRequest={terminalFocusRequest}
-          newRequested={terminalNewRequested}
-          onNewHandled={() => setTerminalNewRequested(false)}
-          onClose={closeSessionTerminal}
-        />
-      ) : null}
     </section>
   );
   return (

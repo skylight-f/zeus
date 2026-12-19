@@ -1,7 +1,8 @@
 import { gitToolDisabled, useOfficialWorkbench } from '../git/officialWorkbench.js';
 import { ProjectLocationContext, ProjectLocationNotice, useProjectLocation } from './ProjectLocationNotice.js';
 import { ProjectSourceWorktreeSelect } from '../../code/ProjectSourceWorktreeSelect.js';
-import { ProjectTerminalPanel } from '../runtime/ProjectTerminalPanel.js';
+import { WorkspaceTerminal } from '../runtime/WorkspaceTerminal.js';
+import { useProjectTerminalVisibility } from '../runtime/useProjectTerminalVisibility.js';
 import { WorkspaceSearch } from '../../code/WorkspaceSearch.js';
 import { AccentColorContext } from '../../ui/accentColor.js';
 import { WorkspaceIcon } from '../../ui/WorkspaceIcon.js';
@@ -889,19 +890,25 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   const sourceVisible = !!sourceEntry && (activeNavTarget === 'projects' || activeNavTarget === 'conversations') && activeProjectSection === 'code';
   /** 源码目录沿用 Git 工作台的文件状态快照。 */
   const [projectCodeGitSnapshot, setProjectCodeGitSnapshot] = useState<ProjectGitWorkbenchSnapshot | null>(null);
-  /** 项目终端独立于命令弹窗，项目变化后不会自动开启新 shell。 */
-  const [terminalProjectId, setTerminalProjectId] = useState<string | null>(null);
+  /** 项目终端按项目共享，同一项目内所有会话共用同一组终端。 */
+  const [terminalOpen, setTerminalOpen] = useProjectTerminalVisibility(selectedProject?.id);
+  const projectTerminalOpen = Boolean(selectedProject && terminalOpen && !projectGitOpen);
   /** 终端门户挂在工作区覆盖层，保持主页面尺寸。 */
   const [terminalHost, setTerminalHost] = useState<HTMLDivElement | null>(null);
-  /** Git 打开后收起终端显示层，后台会话继续运行。 */
+  /** 终端与 Git 共用底部区域，后打开的一方收起另一方。 */
+  const previousTerminalOpenRef = useRef(terminalOpen);
+  const previousProjectGitOpenRef = useRef(projectGitOpen);
   useEffect(() => {
-    if (projectGitOpen) setTerminalProjectId(null);
-  }, [projectGitOpen]);
+    if (terminalOpen && !previousTerminalOpenRef.current && projectGitOpen) closeProjectGit();
+    else if (projectGitOpen && !previousProjectGitOpenRef.current && terminalOpen) setTerminalOpen(false);
+    previousTerminalOpenRef.current = terminalOpen;
+    previousProjectGitOpenRef.current = projectGitOpen;
+  }, [terminalOpen, projectGitOpen, closeProjectGit, setTerminalOpen]);
   /** 会话主动打开文件或网页时，释放底部工具占用的原生显示区域。 */
   const revealSessionContext = useCallback(() => {
     closeProjectGit();
-    setTerminalProjectId(null);
-  }, [closeProjectGit]);
+    setTerminalOpen(false);
+  }, [closeProjectGit, setTerminalOpen]);
   /** 命令内容按调用项目取值，背景页面保持原位。 */
   const commandsProject = snapshot.projects.find((project) => project.id === projectCommandsProjectId);
   /** 右侧入口、原有导航与草稿保护不另存项目身份。 */
@@ -972,16 +979,16 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
             <WorkspaceIcon name="commands" size={20} weight="duotone" />
           </Button>
           {props.commandClient ? (
-            <ProjectTerminalPanel
+            <WorkspaceTerminal
               key={selectedProject.id}
               project={selectedProject}
               client={props.commandClient}
               language={appShellSettings.appLanguage}
               dockHost={terminalHost}
-              open={terminalProjectId === selectedProject.id && !projectGitOpen}
+              open={projectTerminalOpen}
               onOpenChange={(open) => {
                 if (open) closeProjectGit();
-                setTerminalProjectId(open ? selectedProject.id : null);
+                setTerminalOpen(open);
               }}
             />
           ) : (
@@ -1478,7 +1485,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
             open={projectGitOpen}
             sourceVisible={sourceVisible}
             fileSearchOpen={searchOpen}
-            terminalOpen={terminalProjectId === selectedProject?.id}
+            terminalOpen={projectTerminalOpen}
             terminalHostRef={setTerminalHost}
             onRevealSessionContext={revealSessionContext}
             mainRef={workspaceScrollRef}

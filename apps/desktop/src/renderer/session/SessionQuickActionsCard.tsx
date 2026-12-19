@@ -54,9 +54,9 @@ interface SessionQuickActionsCardProps {
   sideQuestionOpen?: boolean;
   /** 可提问的主会话提供同一打开、恢复和收起入口。 */
   onToggleSideQuestion?: (trigger: HTMLButtonElement) => void;
-  /** 会话终端继续使用原有会话身份和显示状态。 */
+  /** 项目终端在同一项目内所有会话间共用同一显示状态。 */
   terminalOpen: boolean;
-  /** 缺少终端能力时不显示入口，不创建项目级替代终端。 */
+  /** 缺少终端能力时不显示入口。 */
   onToggleTerminal?: (trigger: HTMLButtonElement) => void;
   subagentCount?: number;
   onOpenSubagents?: (trigger: HTMLButtonElement) => void;
@@ -616,7 +616,7 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
                       unstyled
                       type="button"
                       className="session-quick-actions-row"
-                      aria-label={zh ? '会话终端' : 'Conversation terminal'}
+                      aria-label={zh ? '项目终端' : 'Project terminal'}
                       aria-pressed={props.terminalOpen}
                       aria-keyshortcuts="Control+`"
                       data-icon-tooltip="Ctrl+`"
@@ -624,7 +624,7 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
                     >
                       <WorkspaceIcon name="terminal" />
                       <span className="session-quick-actions-copy">
-                        <strong>{zh ? '会话终端' : 'Conversation terminal'}</strong>
+                        <strong>{zh ? '项目终端' : 'Project terminal'}</strong>
                       </span>
                     </Button>
                   ) : null}
