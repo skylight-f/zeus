@@ -26438,6 +26438,28 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     -webkit-app-region: no-drag;
   }
 
+  .macos-ai-app.astra-shell .project-workspace-project-switcher .project-menu-toggle {
+    display: inline-flex;
+    flex: 0 0 32px;
+    block-size: 32px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--astra-radius-control);
+    color: var(--agentdesk-text-secondary);
+    background: transparent;
+  }
+
+  .macos-ai-app.astra-shell .project-workspace-project-switcher .project-menu-toggle:hover {
+    background: var(--astra-control-hover, color-mix(in srgb, currentColor 8%, transparent));
+  }
+
+  .macos-ai-app.astra-shell .project-workspace-project-switcher .project-menu-toggle:focus-visible {
+    outline: 2px solid var(--agentdesk-accent);
+    outline-offset: -2px;
+  }
+
   .macos-ai-app.astra-shell .project-workspace-project-switcher :where(button, input) {
     -webkit-app-region: no-drag;
   }
@@ -26621,7 +26643,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     padding: 6px 0;
     position: relative;
     z-index: 32;
-    -webkit-app-region: drag;
+    -webkit-app-region: no-drag;
   }
 
   .macos-ai-app.astra-shell :is(.project-workspace-mode-rail, .project-workspace-tool-rail) > button {

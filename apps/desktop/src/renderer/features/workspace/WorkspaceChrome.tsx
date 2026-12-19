@@ -1,5 +1,4 @@
-import { CaretDoubleLeftIcon } from '@phosphor-icons/react/dist/csr/CaretDoubleLeft';
-import { CaretDoubleRightIcon } from '@phosphor-icons/react/dist/csr/CaretDoubleRight';
+import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/csr/SidebarSimple';
 import { useOfficialWorkbench } from '../git/officialWorkbench.js';
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, horizontalListSortingStrategy, verticalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable';
@@ -625,7 +624,7 @@ function NavigationButton({ item, move, hint }: { item: RailItem; move: (offset:
       unstyled
       type="button"
       data-busy-behavior="background"
-      style={{ touchAction: 'none', transform: transform ? 'translateY(' + transform.y + 'px)' : undefined, transition, zIndex: isDragging ? 1 : undefined }}
+      style={{ touchAction: 'none', userSelect: 'none', transform: transform ? 'translate(' + transform.x + 'px,' + transform.y + 'px)' : undefined, transition, zIndex: isDragging ? 1 : undefined }}
       aria-label={item.badge ? item.label + ' (' + item.badge + ')' : item.label}
       aria-description={hint}
       aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
@@ -672,7 +671,6 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
     }
   });
   const toggleLabel = expanded ? (zh ? '收起菜单' : 'Collapse menu') : zh ? '展开菜单' : 'Expand menu';
-  const ToggleIcon = expanded ? CaretDoubleLeftIcon : CaretDoubleRightIcon;
   function toggleMenu() {
     setExpanded(!expanded);
     try {
@@ -756,6 +754,9 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
     <>
       <header className="project-workspace-project-switcher" aria-label={props.project?.name ?? (zh ? '项目' : 'Projects')}>
         <div className="project-workspace-project-switcher-leading">
+          <Button unstyled type="button" className="project-menu-toggle" aria-controls="project-navigation-menu" aria-label={toggleLabel} data-icon-tooltip={toggleLabel} aria-expanded={expanded} onClick={toggleMenu}>
+            <SidebarSimpleIcon size={19} weight={expanded ? 'duotone' : 'regular'} aria-hidden="true" />
+          </Button>
           {props.project ? (
             <OpenProjectSlots
               {...props}
@@ -774,7 +775,7 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
           )}
         </div>
       </header>
-      <nav className="project-workspace-mode-rail" data-expanded={expanded} aria-label={zh ? '项目工作区' : 'Project workspace'} data-icon-tooltip-placement="right">
+      <nav id="project-navigation-menu" className="project-workspace-mode-rail" data-expanded={expanded} aria-label={zh ? '项目工作区' : 'Project workspace'} data-icon-tooltip-placement="right">
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
@@ -786,7 +787,7 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
               );
           }}
         >
-          <SortableContext items={entries} strategy={verticalListSortingStrategy}>
+          <SortableContext items={entries} strategy={window.matchMedia('(max-width: 759px)').matches ? horizontalListSortingStrategy : verticalListSortingStrategy}>
             {entries.map((item, index) => (
               <NavigationButton key={item.id} item={item} move={(offset) => move(index, index + offset)} hint={zh ? '拖动或按 ' + modifier + ' + ↑ / ↓ 排序' : 'Drag or use ' + modifier + ' + ↑ / ↓ to reorder'} />
             ))}
@@ -863,12 +864,6 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
             <GearSix size={20} weight="duotone" />
           </span>
           <span className="project-workspace-mode-label">{zh ? '设置' : 'Settings'}</span>
-        </Button>
-        <Button unstyled type="button" aria-label={toggleLabel} data-icon-tooltip={toggleLabel} aria-expanded={expanded} onClick={toggleMenu}>
-          <span className="project-workspace-mode-icon" aria-hidden="true">
-            <ToggleIcon size={20} weight="duotone" />
-          </span>
-          <span className="project-workspace-mode-label">{toggleLabel}</span>
         </Button>
       </nav>
     </>
