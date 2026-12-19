@@ -1,3 +1,4 @@
+import { gitToolDisabled } from '../git/officialWorkbench.js';
 import type { FilePreviewSourceWorkspace } from '@astra/shared';
 import { formatVisibleApplicationError, modelSetupRequestedEvent } from '../../ui/ApplicationErrorDialog.js';
 import { useCallback, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
@@ -1351,21 +1352,14 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
 
   /** 右侧图标与快捷键共用当前项目的 Git 开关。 */
   function toggleProjectGit(): void {
-    if (!selectedProject || isManagedWorkspaceId(selectedProject.id)) return;
+    if (gitToolDisabled() || !selectedProject || isManagedWorkspaceId(selectedProject.id)) return;
     setProjectGitOpen(!projectGitOpen);
   }
 
   /** 源码仍整页导航；Git 只打开侧栏，跨项目时沿用离开保护。 */
-  function openProjectSection(
-    project: ProjectRecord,
-    section: ProjectWorkspaceSection,
-    codeMode: ProjectCodeWorkspaceMode = 'source',
-    sourceTarget: FilePreviewSourceWorkspace | null = null,
-    /** 从底部 Git 打开编辑器时保留面板，在导航获准后再交接标签请求。 */
-    options?: { keepGitOpen?: boolean; onNavigated?(): void },
-  ): void {
+  function openProjectSection(project: ProjectRecord, section: ProjectWorkspaceSection, codeMode: ProjectCodeWorkspaceMode = 'source', sourceTarget: FilePreviewSourceWorkspace | null = null): void {
     if (section === 'code' && codeMode === 'git') {
-      if (isManagedWorkspaceId(project.id)) return;
+      if (gitToolDisabled() || isManagedWorkspaceId(project.id)) return;
       /** 同项目保留底层页面；跨项目更新身份前保护原草稿。 */
       const openGit = () => {
         activeProjectIdRef.current = project.id;
@@ -1389,13 +1383,12 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
         setTaskGitReviewState(null);
         setTaskGitMergeTaskId(null);
       }
-      if (section === 'code' && !options?.keepGitOpen) setProjectGitOpen(false);
+      if (section === 'code') setProjectGitOpen(false);
       setProjectCommandsProjectId(null);
       // 项目设置直接进入数字员工，不再自动打开旧项目配置抽屉。
       setProjectPanel(undefined);
       if (typeof window !== 'undefined') window.history.replaceState(null, '', section === 'code' ? `#project-code-${codeMode}` : `#project-${section}`);
       workspaceScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-      options?.onNavigated?.();
     };
     if (
       project.id === activeProjectId &&

@@ -1,6 +1,6 @@
-import { app, BrowserWindow, dialog, ipcMain, net, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { request } from 'node:http';
 import { execFile } from 'node:child_process';
@@ -13,35 +13,54 @@ function requireValid(valid: unknown): asserts valid {
   if (!valid) throw Error('Astra Git 请求无效或工作台已关闭。');
 }
 
-// 独立的项目凭据命名空间，不访问独立版账户或 Astra 的模型令牌。
-function secrets(directory: string) {
-  const path = (account: string) => join(directory, hash(account) + '.secret');
+export type HostConfig = () => Promise<{ baseUrl: string; apiToken: string }>;
+
+function hostModels(projectId: string, config: HostConfig): NonNullable<Parameters<typeof import('@astragit/workbench-host').startGitServer>[0]['hostModels']> {
+  async function call(route: string, signal: AbortSignal, task?: unknown) {
+    const { baseUrl, apiToken } = await config();
+    const response = await fetch(baseUrl + '/api/projects/' + encodeURIComponent(projectId) + '/git/' + route, {
+      method: task ? 'POST' : 'GET',
+      signal,
+      redirect: 'error',
+      headers: { authorization: 'Bearer ' + apiToken, ...(task ? { 'content-type': 'application/json' } : {}) },
+      body: task ? JSON.stringify(task) : undefined,
+    });
+    if (!response.ok) throw Error('请检查 Astra 项目和模型设置。');
+    return response;
+  }
   return {
-    async setSecret(account: string, value: string) {
-      requireValid(safeStorage.isEncryptionAvailable());
-      const pending = path(account) + '.' + randomUUID();
+    list: async () => (await call('commit-models', AbortSignal.timeout(30000))).json(),
+    async generate(task, signal, events) {
+      const response = await call('workbench-text', signal, task);
+      requireValid(response.body);
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let pending = '';
+      let result: { message: string; model: string } | undefined;
       try {
-        await writeFile(pending, safeStorage.encryptString(value), { mode: 0o600, flag: 'wx' });
-        await rename(pending, path(account));
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          pending += decoder.decode(value, { stream: true });
+          const lines = pending.split('\n');
+          pending = lines.pop()!;
+          for (const line of lines) {
+            const event = JSON.parse(line);
+            if (event.error) throw Error(event.error);
+            if (event.delta) events.onText(event.delta);
+            if (event.message) result = { message: event.message, model: event.model };
+          }
+        }
       } finally {
-        await rm(pending, { force: true });
+        await reader.cancel().catch(() => undefined);
       }
-    },
-    async getSecret(account: string) {
-      try {
-        return safeStorage.decryptString(await readFile(path(account)));
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-        throw error;
-      }
-    },
-    async deleteSecret(account: string) {
-      await rm(path(account), { force: true });
+      requireValid(result && !pending);
+      return result;
     },
   };
 }
 
-async function start(project: ProjectGitProjectIdentity, root: string, key: string) {
+async function start(project: ProjectGitProjectIdentity, root: string, key: string, config: HostConfig) {
   const runtime = await import('@astragit/workbench-host');
   const dataDirectory = join(app.getPath('userData'), 'git-workbench', key);
   await mkdir(dataDirectory, { recursive: true, mode: 0o700 });
@@ -49,11 +68,7 @@ async function start(project: ProjectGitProjectIdentity, root: string, key: stri
     dataDirectory,
     projectRoot: root,
     apiToken: randomUUID(),
-    secretStore: secrets(dataDirectory),
-    fetch: (input, init) => net.fetch(input as string, { ...init, credentials: 'omit' }),
-    codexNativeEnabled: process.env.ASTRAGIT_CODEX_ENABLED !== '0',
-    ...(process.env.ASTRAGIT_CODEX_HOME ? { codexHome: process.env.ASTRAGIT_CODEX_HOME } : {}),
-    currentCodexRuntimeCommandPath: () => process.env.ASTRAGIT_CODEX_COMMAND || 'codex',
+    hostModels: hostModels(project.id, config),
   });
   try {
     const local = service.projects.create({ localPath: root, name: project.name });
@@ -75,12 +90,11 @@ function remoteMatches(address: string, url: URL, repoPath: string) {
   }
 }
 
-async function openGitLink(win: BrowserWindow, input: unknown, runtime: Runtime, loginUrl?: string) {
+async function openGitLink(win: BrowserWindow, input: unknown, runtime: Runtime) {
   requireValid(typeof input === 'string' && input.length <= 8192);
   const url = new URL(input);
   requireValid(url.protocol === 'https:' && !url.username && !url.password && !url.port && !url.hash);
-  const login = url.hostname === 'auth.openai.com' && url.pathname === '/oauth/authorize' && input === loginUrl;
-  if (!login) {
+  {
     const github = url.hostname === 'github.com' && url.search === '?expand=1' && /^(\/[^/]+\/[^/]+)\/compare\/(.+)$/.exec(url.pathname);
     const gitlab = /(^|\.)gitlab([.-]|$)/i.test(url.hostname) && url.searchParams.size === 1 && url.searchParams.has('merge_request[source_branch]') && /^(\/(?:[^/]+\/)+[^/]+)\/-\/merge_requests\/new$/.exec(url.pathname);
     const repoPath = github ? github[1] : gitlab && gitlab[1];
@@ -98,8 +112,8 @@ async function openGitLink(win: BrowserWindow, input: unknown, runtime: Runtime,
   }
   const choice = await dialog.showMessageBox(win, {
     type: 'question',
-    message: login ? '在系统浏览器中登录 Codex？' : '在系统浏览器中创建合并请求？',
-    detail: login ? url.origin : url.href,
+    message: '在系统浏览器中创建合并请求？',
+    detail: url.href,
     buttons: ['取消', '打开'],
     defaultId: 0,
     cancelId: 0,
@@ -109,7 +123,6 @@ async function openGitLink(win: BrowserWindow, input: unknown, runtime: Runtime,
 
 function nativeActions(win: BrowserWindow, session: Runtime) {
   const { runtime, service, local } = session;
-  let loginUrl: string | undefined;
   const patches = runtime.createPatchFileAccess({
     chooseOpen: async () =>
       (
@@ -143,13 +156,10 @@ function nativeActions(win: BrowserWindow, session: Runtime) {
   });
   return {
     archives,
-    rememberLogin(data?: Buffer) {
-      loginUrl = data ? JSON.parse(data.toString()).authUrl : undefined;
-    },
     async run(method: string, value: unknown) {
       switch (method) {
         case 'link.open':
-          return openGitLink(win, value, session, loginUrl);
+          return openGitLink(win, value, session);
         case 'patch.read':
           return patches.read();
         case 'patch.save':
@@ -185,9 +195,7 @@ function authorize(input: unknown, projectId: string): Query {
       (resource === base + '/touch' && verb === 'POST') ||
       (resource === '/api/projects' && verb === 'GET') ||
       (resource === '/api/repository-setup' && verb === 'GET') ||
-      /^\/api\/(?:git\/(?:operations|patch|confirmations(?:\/[\w-]+\/(?:confirm|reject))?)|usage\/commit-messages|model-connection-templates|model-connections(?:\/[\w-]+(?:\/diagnose|\/refresh-models|\/models)?)?|codex\/(?:account(?:\/login\/chatgpt(?:\/status)?)?|models\/refresh))$/.test(
-        resource,
-      ),
+      /^\/api\/(?:git\/(?:operations|patch|confirmations(?:\/[\w-]+\/(?:confirm|reject))?))$/.test(resource),
   );
   requireValid(!key || (typeof key === 'string' && key.length < 256));
   return { path, verb, body, key };
@@ -232,7 +240,7 @@ function dispatch(service: RunningGitServer, query: Query, signal: AbortSignal, 
   });
 }
 
-export function registerGitWorkbenchHost(trusted: (win: BrowserWindow) => boolean, lookup: (id: string) => Promise<ProjectGitProjectIdentity>, entry: () => string | undefined) {
+export function registerGitWorkbenchHost(trusted: (win: BrowserWindow) => boolean, lookup: (id: string) => Promise<ProjectGitProjectIdentity>, entry: () => string | undefined, config: HostConfig) {
   const servers = new Map<string, Promise<Runtime>>();
   type Session = { win: BrowserWindow; projectId: string; root: string; runtime: Runtime; actions: ReturnType<typeof nativeActions>; pending: Map<number, AbortController>; dispose: () => void };
   const sessions = new Map<string, Session>();
@@ -276,7 +284,7 @@ export function registerGitWorkbenchHost(trusted: (win: BrowserWindow) => boolea
       const key = hash(project.id + '\0' + root);
       let starting = servers.get(key);
       if (!starting) {
-        starting = start(project, root, key);
+        starting = start(project, root, key, config);
         servers.set(key, starting);
         void starting.catch(() => servers.delete(key));
       }
@@ -302,7 +310,7 @@ export function registerGitWorkbenchHost(trusted: (win: BrowserWindow) => boolea
           }
         },
       });
-      return;
+      return runtime.local.id;
     }
     requireValid(current?.win === win && entry());
     if (action === 'close') {
@@ -329,7 +337,6 @@ export function registerGitWorkbenchHost(trusted: (win: BrowserWindow) => boolea
       const reply = await dispatch(runtime.service, query, controller.signal, (bytes) => {
         if (sessions.get(id) === current) win.webContents.send('astra:git-workbench-data', id, serial, bytes);
       });
-      if (query.path === '/api/codex/account/login/chatgpt' && query.verb === 'POST') current.actions.rememberLogin(reply.status === 200 ? reply.data : undefined);
       return reply;
     } finally {
       if (write) writes--;

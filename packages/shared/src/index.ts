@@ -1112,3 +1112,4 @@ export * from './workflowPrimitives.js';
 export * from './personalSchedule.js';
 export * from './knowledge.js';
 export * from './dwsCli.js';
+export * from './projectNavigation.js';

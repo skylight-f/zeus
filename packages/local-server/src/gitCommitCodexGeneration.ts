@@ -170,6 +170,8 @@ export interface CodexTextGenerationOptions {
   stopOnRetry?: boolean;
   /** 原始文本增量由具体场景统一清理。 */
   onText?: (text: string) => void;
+  maxCharacters?: number;
+  onUsage?: (usage: import('@astra/shared').TokenUsageBreakdown) => void;
   /** 保留提交说明已有的阶段反馈。 */
   onProgress?: (stage: string, elapsedMs: number) => void;
   /** 记录冷启动或进程复用，不暴露提示词。 */
@@ -277,13 +279,26 @@ export async function generateCodexText(input: CodexTextGenerationInput, options
             return;
           }
           if (params.threadId !== threadId) return;
+          if (event.method === 'thread/tokenUsage/updated' && options.onUsage) {
+            const total = asRecord(asRecord(params.tokenUsage).total);
+            const count = (key: string) => Number(total[key] ?? 0);
+            if (count('totalTokens') > 0)
+              options.onUsage({
+                totalTokens: count('totalTokens'),
+                inputTokens: count('inputTokens'),
+                outputTokens: count('outputTokens'),
+                cachedInputTokens: count('cachedInputTokens'),
+                cacheWriteInputTokens: 0,
+                reasoningOutputTokens: count('reasoningOutputTokens'),
+              });
+          }
           const item = asRecord(params.item);
           if (event.method === 'item/started' && item.phase === 'commentary') commentary.add(String(item.id));
           if (event.method === 'item/agentMessage/delta' && typeof params.delta === 'string' && !commentary.has(String(params.itemId))) {
             if (streamed.size === 0) progress('接收生成内容');
             const id = String(params.itemId);
             streamed.set(id, (streamed.get(id) ?? '') + params.delta);
-            options.onText?.([...streamed.values()].join('\n').slice(0, 10_000));
+            options.onText?.([...streamed.values()].join('\n').slice(0, options.maxCharacters ?? 10_000));
           }
           if (event.method === 'error' && (params.willRetry !== true || options.stopOnRetry)) {
             reject(new Error('Codex 模型请求失败，请检查网络、登录状态或额度后重试。'));
@@ -321,7 +336,7 @@ export async function generateCodexText(input: CodexTextGenerationInput, options
         completed,
       ]);
       progress('生成完成');
-      if (text.length > 10_000) throw new Error('Codex 返回的文本超出生成上限。');
+      if (text.length > (options.maxCharacters ?? 10_000)) throw new Error('Codex 返回的文本超出生成上限。');
       return { text, model: `Codex · ${model.displayName || model.model}` };
     };
     const result = await Promise.race([run(), timeout]);

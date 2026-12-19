@@ -1458,7 +1458,13 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   }
 
   /** 只发送一次图文请求，不加载项目设置、工具或 MCP，不续接或保存 CLI 会话。 */
-  async generateCodeBuddyText(input: { model: string; system: string; prepare: (supportsImages: boolean) => Promise<{ prompt: string; images: AgentImageInput[] }>; signal: AbortSignal }): Promise<string> {
+  async generateCodeBuddyText(input: {
+    onUsage?: (usage: AgentTurnUsage['usage']) => void;
+    model: string;
+    system: string;
+    prepare: (supportsImages: boolean) => Promise<{ prompt: string; images: AgentImageInput[] }>;
+    signal: AbortSignal;
+  }): Promise<string> {
     const { model, system, prepare, signal } = input;
     signal.throwIfAborted();
     if (this.kind !== 'codebuddy') throw new Error('CodeBuddy 不可用');
@@ -1535,6 +1541,9 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     const init = events.find((event) => event.type === 'system' && event.subtype === 'init');
     const result = events.at(-1);
     if (init?.model !== model || result?.type !== 'result' || result.subtype !== 'success' || result.is_error !== false || typeof result.result !== 'string') throw new Error('CodeBuddy 未确认所选模型或生成结果');
+    const rawUsage = record(result.usage);
+    const reported = readAntigravityTurnUsage(rawUsage.prompt_tokens !== undefined ? summarizeCodeBuddyUsage(new Map([['result', rawUsage]])) : rawUsage);
+    if (reported?.complete) input.onUsage?.(reported.usage);
     return result.result;
   }
 

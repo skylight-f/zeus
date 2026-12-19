@@ -8,7 +8,6 @@ import { WorkspaceIcon } from '../../ui/WorkspaceIcon.js';
 import { hasDesktopWindowsTitleBar, WindowsTitleBar } from '../../ui/WindowsTitleBar.js';
 import type { ProjectGitWorkbenchSnapshot } from '../git/gitContracts.js';
 import type { ProjectSourceWorkspaceHandle } from '../../code/ProjectSourceWorkspace.js';
-import type { GitBranchComparisonEditor, GitBranchComparisonTarget, GitSourceEditorTarget } from '../../git/gitWorkbenchTypes.js';
 import { isMacOSPlatform, platformShortcutLabel } from '../../platform.js';
 import { astraDistribution, astraReleaseBaseUrl, toolPages } from '../../tooling/index.js';
 import { compareConversationWorkStartedDesc, describeUserFacingError, faultReportContext, isManagedWorkspaceId, temporaryWorkspaceId, type CommandRun } from '@astra/shared';
@@ -580,15 +579,6 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   );
   /** 编辑器懒加载完成后才消费全局源码搜索，避免首次打开丢失文件定位。 */
   const [sourceReady, setSourceReady] = useState(false);
-  /** 源码页懒加载时保留已获准的 Compare 请求和已挂载的标签内容节点。 */
-  const [pendingGitEditor, setPendingGitEditor] = useState<{ projectId: string; target: GitSourceEditorTarget } | null>(null);
-  const [comparisonEditors, setComparisonEditors] = useState<GitBranchComparisonEditor[]>([]);
-  const attachComparisonEditor = useCallback((target: GitBranchComparisonTarget, host: HTMLDivElement | null) => {
-    setComparisonEditors((current) => {
-      const remaining = current.filter((editor) => editor.target.id !== target.id);
-      return host ? [...remaining, { target, host }] : remaining.length === current.length ? current : remaining;
-    });
-  }, []);
   /** 离开保护与文件定位始终引用当前唯一的源码编辑器。 */
   const setSourceRef = useCallback(
     (workspace: ProjectSourceWorkspaceHandle | null) => {
@@ -602,17 +592,6 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     setPendingGlobalSource(null);
     void projectSourceWorkspaceRef.current.openFile(pendingGlobalSource.relativePath, pendingGlobalSource.line, pendingGlobalSource.column);
   }, [sourceReady, activeProjectId, activeProjectSection, pendingGlobalSource, projectSourceWorkspaceRef]);
-  useEffect(() => {
-    if (!pendingGitEditor) return;
-    if (pendingGitEditor.projectId !== activeProjectId) {
-      setPendingGitEditor(null);
-      return;
-    }
-    const workspace = projectSourceWorkspaceRef.current;
-    if (!sourceReady || activeProjectSection !== 'code' || !workspace) return;
-    setPendingGitEditor(null);
-    workspace.openGitEditor(pendingGitEditor.target);
-  }, [sourceReady, pendingGitEditor, activeProjectId, activeProjectSection, projectSourceWorkspaceRef]);
   /** 文件预览编辑统一导航到现有源码页，切换工作树仍经过未保存保护。 */
   useEffect(
     () =>
@@ -829,8 +808,12 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   const visibleSettingsItems = visibleSettingsGroups.flatMap((group) => group.items);
   const CreateTaskDialog = activeNavTarget === 'plan' ? PlanTaskCreateModal : TaskCreateModal;
   const settingsNavigationTabStop = visibleSettingsItems.some(([id]) => id === settingsCategory) ? settingsCategory : visibleSettingsItems[0]?.[0];
+  const { navigation } = useOfficialWorkbench();
+  const gitEntry = navigation?.find((item) => item.surface === 'project.git');
+  const sourceEntry = navigation?.find((item) => item.surface === 'project.source');
+  const gitPage = gitEntry?.placement === 'left' && projectGitOpen;
   const projectViewActive = activeNavTarget === 'projects' || activeNavTarget === 'conversations';
-  const projectSessionSourceListVisible = projectViewActive && Boolean(selectedProject) && activeProjectSection === 'sessions';
+  const projectSessionSourceListVisible = !gitPage && projectViewActive && Boolean(selectedProject) && activeProjectSection === 'sessions';
   const sessionCodexParityVisible = projectSessionSourceListVisible;
   const checkLocation = props.commandClient?.projects.checkProjectLocation;
   const location = useProjectLocation(activeNavTarget === 'projects' || activeNavTarget === 'conversations' ? selectedProject : undefined, checkLocation);
@@ -901,18 +884,6 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   }, []);
   /** 源码继续占用主页面；Git 打开不影响此页面的挂载状态。 */
   const sourceVisible = (activeNavTarget === 'projects' || activeNavTarget === 'conversations') && activeProjectSection === 'code';
-  /** Git 菜单直接选中现有编辑区，其他项目页面先经过原导航保护。 */
-  function openGitEditor(target: GitSourceEditorTarget): void {
-    if (selectedProject?.id !== target.projectId) return;
-    const workspace = sourceVisible ? projectSourceWorkspaceRef.current : null;
-    if (workspace) {
-      workspace.openGitEditor(target);
-      return;
-    }
-    const request = { projectId: selectedProject.id, target };
-    if (sourceVisible) setPendingGitEditor(request);
-    else openProjectSection(selectedProject, 'code', 'source', null, { keepGitOpen: true, onNavigated: () => setPendingGitEditor(request) });
-  }
   /** 源码目录沿用 Git 工作台的文件状态快照。 */
   const [projectCodeGitSnapshot, setProjectCodeGitSnapshot] = useState<ProjectGitWorkbenchSnapshot | null>(null);
   /** 项目终端独立于命令弹窗，项目变化后不会自动开启新 shell。 */
@@ -931,7 +902,15 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   /** 命令内容按调用项目取值，背景页面保持原位。 */
   const commandsProject = snapshot.projects.find((project) => project.id === projectCommandsProjectId);
   /** 右侧入口、原有导航与草稿保护不另存项目身份。 */
-  useOfficialWorkbench();
+  useEffect(() => {
+    const open = () => {
+      closeProjectGit();
+      setSettingsCategory('models');
+      handleMainNavigate('settings');
+    };
+    window.addEventListener('astra:open-model-settings', open);
+    return () => window.removeEventListener('astra:open-model-settings', open);
+  }, [closeProjectGit, setSettingsCategory, handleMainNavigate]);
   const gitDisabled = gitToolDisabled();
   useEffect(() => {
     if (gitDisabled && projectGitOpen) closeProjectGit();
@@ -940,14 +919,14 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     <nav className="project-workspace-tool-rail" data-workspace-tool-slot="right" aria-label={codeWorkspaceZh ? '工作区工具' : 'Workspace tools'}>
       {projectToolsVisible && selectedProject ? (
         <>
-          {!gitDisabled && (
+          {!gitDisabled && gitEntry?.placement !== 'left' && (
             <Button
               unstyled
               type="button"
               className={projectGitOpen ? 'is-active' : ''}
               onClick={toggleProjectGit}
-              aria-label={platformShortcutLabel('Git (⌘2)')}
-              data-icon-tooltip={platformShortcutLabel('Git (⌘2)')}
+              aria-label={platformShortcutLabel((gitEntry?.title ?? 'Git') + ' (⌘2)')}
+              data-icon-tooltip={platformShortcutLabel((gitEntry?.title ?? 'Git') + ' (⌘2)')}
               aria-keyshortcuts={`${isMacOSPlatform() ? 'Meta' : 'Control'}+2`}
               data-project-tool="git"
               aria-expanded={projectGitOpen}
@@ -956,19 +935,21 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
               <WorkspaceIcon name="branch" size={20} weight="duotone" />
             </Button>
           )}
-          <Button
-            unstyled
-            type="button"
-            className={sourceVisible ? 'is-active' : ''}
-            onClick={() => openProjectSection(selectedProject, 'code', 'source')}
-            aria-label={platformShortcutLabel(codeWorkspaceZh ? '源码（⌘3）' : 'Source (⌘3)')}
-            data-icon-tooltip={platformShortcutLabel(codeWorkspaceZh ? '源码（⌘3）' : 'Source (⌘3)')}
-            aria-keyshortcuts={`${isMacOSPlatform() ? 'Meta' : 'Control'}+3`}
-            data-project-tool="source"
-            aria-current={sourceVisible ? 'page' : undefined}
-          >
-            <WorkspaceIcon name="source" size={20} weight="duotone" />
-          </Button>
+          {sourceEntry?.placement !== 'left' && (
+            <Button
+              unstyled
+              type="button"
+              className={sourceVisible ? 'is-active' : ''}
+              onClick={() => openProjectSection(selectedProject, 'code', 'source')}
+              aria-label={platformShortcutLabel(codeWorkspaceZh ? '源码（⌘3）' : 'Source (⌘3)')}
+              data-icon-tooltip={platformShortcutLabel(codeWorkspaceZh ? '源码（⌘3）' : 'Source (⌘3)')}
+              aria-keyshortcuts={`${isMacOSPlatform() ? 'Meta' : 'Control'}+3`}
+              data-project-tool="source"
+              aria-current={sourceVisible ? 'page' : undefined}
+            >
+              <WorkspaceIcon name="source" size={20} weight="duotone" />
+            </Button>
+          )}
           <Button
             unstyled
             type="button"
@@ -1400,12 +1381,14 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
         ) : null}
       </MotionPresence>
       <ProjectWorkspaceNavigation
+        gitOpen={gitPage}
+        closeGit={closeProjectGit}
         pendingMessages={inbox.data?.unread ?? 0}
         hasLocationIssue={location.hasIssue}
         onRevealLocationIssue={location.reveal}
         project={selectedProject}
         projects={orderedProjects}
-        onSelectProject={(project) => openProjectView(project, isManagedWorkspaceId(project.id) ? 'sessions' : activeProjectSection, 'source')}
+        onSelectProject={(project) => openProjectView(project, 'sessions')}
         canCreateProject={projectCreationReady && !creatingProjectBusy}
         createProjectBusy={creatingProjectBusy}
         activeNavTarget={activeNavTarget}
@@ -1413,7 +1396,10 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
         codeMode={projectCodeWorkspaceMode}
         language={appShellSettings.appLanguage}
         onOpen={(section, codeMode) => (selectedProject ? openProjectView(selectedProject, section, codeMode) : handleMainNavigate('projects'))}
-        onNavigate={handleMainNavigate}
+        onNavigate={(target) => {
+          if (gitPage) closeProjectGit();
+          handleMainNavigate(target);
+        }}
         onCreateProject={openProjectCreateDialog}
         onCreateConversation={() => prepareNewConversationDraft()}
         openProjectSlotIds={appShellSettings.openProjectSlotIds}
@@ -1494,11 +1480,6 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
             language={appShellSettings.appLanguage}
             appearance={appShellSettings.appearance}
             onSnapshot={setProjectCodeGitSnapshot}
-            comparisonEditors={comparisonEditors}
-            onOpenGitEditor={openGitEditor}
-            onOpenGit={() => {
-              if (selectedProject) openProjectSection(selectedProject, 'code', 'git');
-            }}
             onClose={closeProjectGit}
           >
             {!projectSessionSourceListVisible && locationNotice}
@@ -1527,7 +1508,6 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                           />
                         }
                         gitSnapshot={activeSourceTarget?.project.id.startsWith('file-source:') ? undefined : projectCodeGitSnapshot}
-                        onBranchComparisonHost={attachComparisonEditor}
                         onPreferenceChange={activeSourceTarget?.project.id.startsWith('file-source:') ? undefined : (preference) => persistCodeWorkspacePreference(selectedProject.id, preference)}
                         onDirtyChange={setSourceWorkspaceDirty}
                         onOpenExternal={(relativePath, line) => props.onOpenSource?.({ sourceRef: relativePath, lineStart: line, projectRoot: activeSourceTarget?.project.localPath ?? selectedProject.localPath })}

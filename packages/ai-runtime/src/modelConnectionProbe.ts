@@ -283,6 +283,8 @@ export interface ModelTextGenerationDiagnostic {
 /** 复用已配置连接生成受限文本，观测回调不能改变原始生成行为。 */
 export async function generateConfiguredModelText(
   input: ProbeConfiguredModelInput & {
+    onUsage?: (usage: AssistantMessage['usage']) => void;
+    onDelta?: (text: string) => void;
     /** 当前场景的固定系统指令，不写入诊断日志。 */
     system: string;
     /** 已授权发送的正文材料，不写入诊断日志。 */
@@ -358,6 +360,7 @@ export async function generateConfiguredModelText(
     for await (const event of streamApiFor(model).streamSimple(model, normalizeContext({ systemPrompt: input.system, messages: [{ role: 'user', content, timestamp: Date.now() }] }), authenticated)) {
       if (event.type === 'text_delta') {
         if (textCharacters === 0 && event.delta.length > 0) observe({ event: 'provider_first_text' });
+        input.onDelta?.(event.delta);
         textCharacters += event.delta.length;
       }
       if (event.type === 'thinking_delta') {
@@ -367,6 +370,7 @@ export async function generateConfiguredModelText(
       // SDK 错误事件携带实际原因；只保留脱敏说明，不能把整份消息或凭据传给调用方。
       if (event.type === 'error') throw new Error('模型文本生成请求失败。', { cause: userFacingErrorCause(event.error.errorMessage ?? '模型未提供失败原因。') });
       if (event.type === 'done') {
+        if (hasUsage(event.message.usage)) input.onUsage?.(event.message.usage);
         outcome = event.message.stopReason;
         // 输出上限与连接失败分别说明；不把被截断的内容当成完整建议。
         if (event.message.stopReason !== 'stop')

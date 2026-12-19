@@ -1,4 +1,4 @@
-import type { ProjectGitAction, ProjectGitActionResponse, ProjectGitCommitDetail, ProjectGitWorkbenchSnapshot, ProjectGitOperationPage, GitDiffSummary } from '../features/git/gitContracts.js';
+import type { ProjectGitAction, ProjectGitActionResponse, ProjectGitCommitDetail, ProjectGitWorkbenchSnapshot, GitDiffSummary } from '../features/git/gitContracts.js';
 import type { AstraClientPerformanceSpan } from './localApiTransport.js';
 import type { ProjectGitPushPreview, ProjectGitPushPreviewInput } from '../features/git/gitContracts.js';
 
@@ -20,8 +20,6 @@ export interface ReadOnlyValidationIdentity {
 }
 
 export interface ProjectGitWorkbenchBridge {
-  /** 只通过当前桌面主进程读取操作账本。 */
-  loadOperations: (projectId: string, cursor?: string) => Promise<ProjectGitOperationPage>;
   loadWorkbench: (projectId: string, includePatches?: boolean) => Promise<ProjectGitWorkbenchSnapshot>;
   /** 项目当前分支与候选引用由当前桌面进程读取。 */
   loadBranches?: (projectId: string, includeReferences: boolean) => Promise<import('@astra/git-core').ProjectGitBranchSelection>;

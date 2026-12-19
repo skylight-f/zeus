@@ -1,7 +1,8 @@
+import { useOfficialWorkbench } from '../git/officialWorkbench.js';
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable';
+import { arrayMove, horizontalListSortingStrategy, verticalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable';
 import { MotionPresence } from '../../ui/MotionPresence.js';
-import { isMacOSPlatform, platformShortcutLabel } from '../../platform.js';
+import { isMacOSPlatform } from '../../platform.js';
 import { automationWorkspaceId, isManagedWorkspaceId, temporaryWorkspaceId, normalizeSidebarConversationFilters, sidebarConversationRunStatusGroup, sidebarConversationRunStatusGroups, type SidebarConversationFilters } from '@astra/shared';
 import { Collapsible } from '../../ui/Collapsible.js';
 import { WorkspaceIcon } from '../../ui/WorkspaceIcon.js';
@@ -63,10 +64,8 @@ import {
   getLanguageCopy,
   type InlineRecoveryAction,
   type LocalUiErrorSnapshot,
-  PROJECT_WORKSPACE_ENTRIES,
   type ProjectCodeWorkspaceMode,
   type ProjectCreateFormState,
-  type ProjectWorkspaceEntryId,
   type ProjectWorkspaceSection,
   type RuntimeConfirmationStatusState,
   type WorkspaceViewId,
@@ -359,6 +358,8 @@ export function ProjectRenameDialog(props: {
 }
 
 type ProjectWorkspaceNavigationProps = {
+  gitOpen: boolean;
+  closeGit: () => void;
   pendingMessages: number;
   hasLocationIssue: (project: ProjectRecord) => boolean;
   onRevealLocationIssue: () => void;
@@ -601,6 +602,55 @@ function OpenProjectSlots(props: ProjectWorkspaceNavigationProps & { project: Pr
   );
 }
 
+const orderKey = 'astra.project.navigation.order';
+function savedNavigationOrder(): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(orderKey) ?? '[]');
+    return Array.isArray(saved) ? [...new Set(saved.filter((id) => typeof id === 'string'))] : [];
+  } catch {
+    return [];
+  }
+}
+
+type RailItem = { id: string; label: string; tooltip?: string; icon: ReactNode; active: boolean; open: (alt: boolean) => void; badge?: number };
+function NavigationButton({ item, move, hint }: { item: RailItem; move: (offset: number) => void; hint: string }) {
+  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id: item.id });
+  return (
+    <Button
+      ref={setNodeRef}
+      {...listeners}
+      unstyled
+      type="button"
+      data-busy-behavior="background"
+      style={{ touchAction: 'none', transform: transform ? 'translateY(' + transform.y + 'px)' : undefined, transition, zIndex: isDragging ? 1 : undefined }}
+      aria-label={item.label}
+      aria-description={hint}
+      aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+      className={item.active ? 'is-active' : ''}
+      aria-current={item.active ? 'page' : undefined}
+      data-icon-tooltip={(item.tooltip ?? item.label) + ' · ' + hint}
+      onKeyDown={(event) => {
+        if (event.altKey && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+          event.preventDefault();
+          event.stopPropagation();
+          move(event.key === 'ArrowDown' ? 1 : -1);
+        }
+      }}
+      onClick={(event) => item.open(event.altKey)}
+    >
+      <span className="project-workspace-mode-icon" aria-hidden="true">
+        {item.icon}
+      </span>
+      {item.badge && item.badge > 0 ? (
+        <span className="workspace-unread-badge" aria-hidden="true">
+          {item.badge > 99 ? '99+' : item.badge}
+        </span>
+      ) : null}
+      <span className="project-workspace-mode-label">{item.label}</span>
+    </Button>
+  );
+}
+
 /** 项目切换器固定在左上角，左侧活动栏保留会话、任务与全局入口。 */
 export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProps) {
   /** 导航文案跟随当前应用语言。 */
@@ -609,22 +659,93 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
   const conversationLabel = zh ? '会话' : 'Conversations';
   const modifier = isMacOSPlatform() ? 'Option' : 'Alt';
   const conversationTitle = zh ? `按住 ${modifier} 点击可新建会话` : `${modifier}-click to start a conversation`;
-  /** 各工作区的可见名称。 */
-  const labels: Record<ProjectWorkspaceEntryId, string> = {
-    tasks: zh ? '任务' : 'Tasks',
+  const installed = useOfficialWorkbench();
+  const [order, setOrder] = useState(savedNavigationOrder);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const local = props.project && !isManagedWorkspaceId(props.project.id);
+  const active = props.activeNavTarget === 'projects' || props.activeNavTarget === 'conversations';
+  const globalEntry = (id: 'messages' | 'plan' | 'schedule' | 'knowledge', label: string, icon: ReactNode): RailItem => ({
+    id,
+    label,
+    icon,
+    active: !props.gitOpen && props.activeNavTarget === id,
+    open: () => {
+      props.closeGit();
+      props.onNavigate(id);
+    },
+  });
+  const entries: RailItem[] = [
+    {
+      id: 'sessions',
+      label: conversationLabel,
+      tooltip: props.project ? conversationLabel + ' · ' + conversationTitle : conversationLabel,
+      icon: <WorkspaceIcon name="chat" size={20} weight="duotone" />,
+      active: !props.gitOpen && active && props.section === 'sessions',
+      open: (alt) => {
+        props.closeGit();
+        if (alt && props.project) props.onCreateConversation();
+        else props.onOpen('sessions');
+      },
+    },
+    { ...globalEntry('messages', zh ? '消息助理' : 'Message assistant', <TrayIcon size={20} weight="duotone" />), badge: props.pendingMessages },
+    globalEntry('plan', zh ? '计划' : 'Plan', <KanbanIcon size={20} weight="duotone" />),
+    globalEntry('schedule', zh ? '日程' : 'Schedule', <CalendarDotsIcon size={20} weight="duotone" />),
+    globalEntry('knowledge', zh ? '知识库' : 'Knowledge base', <BooksIcon size={20} weight="duotone" />),
+  ];
+  if (local)
+    for (const item of installed.navigation ?? []) {
+      if (item.placement !== 'left') continue;
+      const git = item.surface === 'project.git';
+      entries.push({
+        id: 'plugin:' + item.id,
+        label: item.title,
+        icon: <WorkspaceIcon name={item.icon === 'git-branch' ? 'branch' : 'source'} size={20} weight="duotone" />,
+        active: git ? props.gitOpen : !props.gitOpen && active && props.section === 'code',
+        open: () => props.onOpen('code', git ? 'git' : 'source'),
+      });
+    }
+  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
+  entries.sort((a, b) => rank(a.id) - rank(b.id));
+  const move = (from: number, to: number) => {
+    if (from < 0 || to < 0 || to >= entries.length || from === to) return;
+    const next = arrayMove(
+      entries.map((item) => item.id),
+      from,
+      to,
+    );
+    setOrder(next);
+    try {
+      localStorage.setItem(orderKey, JSON.stringify(next));
+    } catch {
+      /* 会话内仍保留排序。 */
+    }
   };
-  /** 导航图标保留轻填色，选中和悬停色由入口统一提供。 */
-  const icons: Record<ProjectWorkspaceEntryId, ReactNode> = {
-    tasks: <WorkspaceIcon name="tasks" size={20} weight="duotone" />,
-  };
-  /** 全局工作区激活时不保留上一个项目工作区的伪选中态。 */
-  const projectWorkspaceActive = props.activeNavTarget === 'projects' || props.activeNavTarget === 'conversations';
+  const initialized = useRef(false);
+  const switching = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!installed.ready || !props.project) return;
+    const switched = switching.current === props.project.id;
+    if (initialized.current && !switched) return;
+    initialized.current = true;
+    switching.current = undefined;
+    if (!local || !active || props.section !== 'sessions' || props.gitOpen) return;
+    const first = entries[0];
+    if (first && first.id !== 'sessions') first.open(false);
+  }, [installed.ready, props.project, props.section, props.gitOpen, local, active, entries]);
   return (
     <>
       <header className="project-workspace-project-switcher" aria-label={props.project?.name ?? (zh ? '项目' : 'Projects')}>
         <div className="project-workspace-project-switcher-leading">
           {props.project ? (
-            <OpenProjectSlots {...props} project={props.project} />
+            <OpenProjectSlots
+              {...props}
+              project={props.project}
+              onSelectProject={(project) => {
+                switching.current = project.id;
+                props.closeGit();
+                props.onSelectProject(project);
+              }}
+            />
           ) : (
             <Button variant="secondary" size="compact" onClick={props.onCreateProject} disabled={!props.canCreateProject}>
               <Plus size={18} aria-hidden="true" />
@@ -634,113 +755,23 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
         </div>
       </header>
       <nav className="project-workspace-mode-rail" aria-label={zh ? '项目工作区' : 'Project workspace'} data-icon-tooltip-placement="right">
-        <Button
-          data-busy-behavior="background"
-          unstyled
-          data-icon-tooltip={props.project ? `${conversationLabel} · ${conversationTitle}` : conversationLabel}
-          type="button"
-          className={projectWorkspaceActive && props.section === 'sessions' ? 'is-active' : ''}
-          aria-label={conversationLabel}
-          aria-description={props.project ? conversationTitle : undefined}
-          aria-current={projectWorkspaceActive && props.section === 'sessions' ? 'page' : undefined}
-          onClick={(event) => {
-            if (event.altKey && props.project) return props.onCreateConversation();
-            else return props.onOpen('sessions');
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={({ active, over }) => {
+            if (over)
+              move(
+                entries.findIndex((item) => item.id === active.id),
+                entries.findIndex((item) => item.id === over.id),
+              );
           }}
         >
-          <span className="project-workspace-mode-icon" aria-hidden="true">
-            <WorkspaceIcon name="chat" size={20} weight="duotone" />
-          </span>
-          <span className="project-workspace-mode-label">{conversationLabel}</span>
-        </Button>
-        {props.project &&
-          props.project.id !== automationWorkspaceId &&
-          PROJECT_WORKSPACE_ENTRIES.map((item) => {
-            /** 只对当前可见的项目页面显示选中态。 */
-            const active = projectWorkspaceActive && props.section === item.section;
-            /** 当前入口文案。 */
-            const label = labels[item.id];
-            /** 读屏和提示保留快捷键说明。 */
-            const shortcutLabel = platformShortcutLabel(zh ? `${label}（⌘${item.shortcutKey}）` : `${label} (⌘${item.shortcutKey})`);
-            return (
-              <Button
-                data-busy-behavior="background"
-                unstyled
-                data-icon-tooltip={shortcutLabel}
-                key={item.id}
-                type="button"
-                className={active ? 'is-active' : ''}
-                aria-label={shortcutLabel}
-                aria-current={active ? 'page' : undefined}
-                aria-keyshortcuts={`${isMacOSPlatform() ? 'Meta' : 'Control'}+${item.shortcutKey}`}
-                onClick={() => props.onOpen(item.section, item.codeMode)}
-              >
-                <span className="project-workspace-mode-icon" aria-hidden="true">
-                  {icons[item.id]}
-                </span>
-                <span className="project-workspace-mode-label">{label}</span>
-              </Button>
-            );
-          })}
-        <Button
-          unstyled
-          type="button"
-          data-icon-tooltip={zh ? '消息助理' : 'Message assistant'}
-          aria-label={zh ? `消息助理，${props.pendingMessages} 条未读` : `Message assistant, ${props.pendingMessages} unread`}
-          className={props.activeNavTarget === 'messages' ? 'is-active' : ''}
-          aria-current={props.activeNavTarget === 'messages' ? 'page' : undefined}
-          onClick={() => props.onNavigate('messages')}
-        >
-          <span className="project-workspace-mode-icon" aria-hidden="true">
-            <TrayIcon size={20} weight="duotone" />
-          </span>
-          {props.pendingMessages > 0 ? (
-            <span className="workspace-unread-badge" aria-hidden="true">
-              {props.pendingMessages > 99 ? '99+' : props.pendingMessages}
-            </span>
-          ) : null}
-          <span className="project-workspace-mode-label">{zh ? '消息' : 'Messages'}</span>
-        </Button>
-        <Button
-          unstyled
-          type="button"
-          data-icon-tooltip={zh ? '计划' : 'Plan'}
-          aria-label={zh ? '计划' : 'Plan'}
-          className={props.activeNavTarget === 'plan' ? 'is-active' : ''}
-          aria-current={props.activeNavTarget === 'plan' ? 'page' : undefined}
-          onClick={() => props.onNavigate('plan')}
-        >
-          <span className="project-workspace-mode-icon" aria-hidden="true">
-            <KanbanIcon size={20} weight="duotone" />
-          </span>
-          <span className="project-workspace-mode-label">{zh ? '计划' : 'Plan'}</span>
-        </Button>
-        <Button
-          unstyled
-          data-icon-tooltip={zh ? '日程' : 'Schedule'}
-          aria-label={zh ? '日程' : 'Schedule'}
-          className={props.activeNavTarget === 'schedule' ? 'is-active' : ''}
-          aria-current={props.activeNavTarget === 'schedule' ? 'page' : undefined}
-          onClick={() => props.onNavigate('schedule')}
-        >
-          <span className="project-workspace-mode-icon" aria-hidden="true">
-            <CalendarDotsIcon size={20} weight="duotone" />
-          </span>
-          <span className="project-workspace-mode-label">{zh ? '日程' : 'Schedule'}</span>
-        </Button>
-        <Button
-          unstyled
-          data-icon-tooltip={zh ? '知识库' : 'Knowledge base'}
-          aria-label={zh ? '知识库' : 'Knowledge base'}
-          className={props.activeNavTarget === 'knowledge' ? 'is-active' : ''}
-          aria-current={props.activeNavTarget === 'knowledge' ? 'page' : undefined}
-          onClick={() => props.onNavigate('knowledge')}
-        >
-          <span className="project-workspace-mode-icon" aria-hidden="true">
-            <BooksIcon size={20} weight="duotone" />
-          </span>
-          <span className="project-workspace-mode-label">{zh ? '知识库' : 'Knowledge base'}</span>
-        </Button>
+          <SortableContext items={entries} strategy={verticalListSortingStrategy}>
+            {entries.map((item, index) => (
+              <NavigationButton key={item.id} item={item} move={(offset) => move(index, index + offset)} hint={zh ? '拖动或按 ' + modifier + ' + ↑ / ↓ 排序' : 'Drag or use ' + modifier + ' + ↑ / ↓ to reorder'} />
+            ))}
+          </SortableContext>
+        </DndContext>
         <span className="project-workspace-mode-rail-spacer" aria-hidden="true" />
         <Button
           unstyled

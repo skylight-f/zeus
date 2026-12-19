@@ -2,10 +2,6 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { bindGitSession } from './gitSessionBridge.js';
 import { bindReadOnlyGit, type ReadOnlyGitClient } from './readOnlyGitBridge.js';
 
-/** 只有显式指定本地工作台的开发服务器才提供这一资源路径。 */
-const entry = (import.meta as ImportMeta & { env: { DEV: boolean } }).env.DEV ? document.head.querySelector<HTMLMetaElement>('meta[name="astra-dev-git"]')?.content : undefined;
-export const developmentGitEntry = entry && /^\/__workbench\/[a-f0-9-]{36}\/index\.html$/.test(entry) ? entry : undefined;
-
 export function GitWorkbenchFrame(props: { version: number; onMinimize(): void; entry: string; client: ReadOnlyGitClient; projectId: string; language: string; appearance: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [failed, setFailed] = useState(false);
@@ -23,10 +19,11 @@ export function GitWorkbenchFrame(props: { version: number; onMinimize(): void; 
       setFailed(true);
     }, 30000);
     let release: (() => void) | undefined;
-    function connect() {
+    async function connect() {
       if (expired || !element?.contentWindow) return;
       // 后续导航一律撤销端口，不向新页面转移当前项目授权。
       if (release) {
+        expired = true;
         release();
         setFailed(true);
         return;
@@ -49,11 +46,14 @@ export function GitWorkbenchFrame(props: { version: number; onMinimize(): void; 
           : undefined;
       release = session?.release ?? bindReadOnlyGit(channel.port1, props.client, props.projectId, nonce, ready);
       const dark = props.appearance === 'dark' || (props.appearance === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-      element.contentWindow.postMessage({ type: 'astra.git.init', version: props.version, preferences: session?.preferences, nonce, language: props.language, dark }, '*', [channel.port2]);
+      const preferences = await session?.preferences.catch(() => undefined);
+      if (expired || (session && !preferences)) return;
+      element.contentWindow.postMessage({ type: 'astra.git.init', version: props.version, preferences, nonce, language: props.language, dark }, '*', [channel.port2]);
     }
     element.addEventListener('load', connect);
     element.src = props.entry;
     return () => {
+      expired = true;
       window.clearTimeout(timer);
       element.removeEventListener('load', connect);
       release?.();

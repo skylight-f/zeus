@@ -1,8 +1,8 @@
 import { projectGitWorkbenchCacheEntry, subscribeProjectGitRefresh, type ProjectGitQueryClient } from '../../git/projectGitWorkbenchState.js';
 import type { ProjectGitWorkbenchSnapshot } from './gitContracts.js';
 
-/** 源码和搜索只消费仓库状态。旧工作台接管刷新时仍由同一缓存发布写入回执。 */
-export function observeProjectGitStatus(client: ProjectGitQueryClient, projectId: string, publish: (snapshot: ProjectGitWorkbenchSnapshot | null) => void, panelOwnsRefresh: boolean): () => void {
+/** 源码和搜索只消费仓库状态。插件写入后通过同一缓存刷新。 */
+export function observeProjectGitStatus(client: ProjectGitQueryClient, projectId: string, publish: (snapshot: ProjectGitWorkbenchSnapshot | null) => void): () => void {
   const entry = projectGitWorkbenchCacheEntry(client, projectId);
   function sync(): void {
     const { value } = entry.getSnapshot();
@@ -10,7 +10,6 @@ export function observeProjectGitStatus(client: ProjectGitQueryClient, projectId
   }
   const unsubscribe = entry.subscribe(sync);
   sync();
-  if (panelOwnsRefresh) return unsubscribe;
 
   function refresh(force = false): void {
     if (force) entry.invalidate();

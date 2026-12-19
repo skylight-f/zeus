@@ -47,6 +47,7 @@ import {
   type SelectableConnectionModel,
   type ModelConnectionRecord,
   modelRef,
+  generateConfiguredModelText,
   parseModelRef,
 } from '@astra/ai-runtime';
 import {
@@ -196,7 +197,7 @@ import { ProjectGitQueryApplication } from './projectGitQueryApplication.js';
 import { registerProjectGitQueryRoutes } from './projectGitQueryRoutes.js';
 import { ProjectQueryApplication } from './projectQueryApplication.js';
 import { registerProjectQueryRoutes } from './projectQueryRoutes.js';
-import { createCommitCodexPool } from './gitCommitCodexGeneration.js';
+import { createCommitCodexPool, createCodexTextPool } from './gitCommitCodexGeneration.js';
 import { registerInputSuggestionRoutes } from './inputSuggestionRoutes.js';
 import { ContextSourceCatalog } from './contextSourceCatalog.js';
 import { createInputSuggestionDiagnosticLog } from './inputSuggestionDiagnostics.js';
@@ -1081,6 +1082,88 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       displayName: name,
     }));
     return { ...catalog, items: [...(custom?.items ?? []), ...catalog.items, ...codeBuddy] };
+  });
+
+  // 仅主进程持有本地服务令牌，插件页面只能请求 Git 服务构造的提交或评审任务。
+  const workbenchPool = createCodexTextPool();
+  server.addHook('onClose', () => workbenchPool.close());
+  server.post('/api/projects/:projectId/git/workbench-text', async (request: FastifyRequest<{ Params: { projectId: string }; Body: Record<string, unknown> }>, reply) => {
+    const { projectId } = request.params;
+    const { system, prompt, modelRef: ref, unlimitedOutput } = request.body ?? {};
+    if (!projects.getById(projectId) || typeof system !== 'string' || typeof prompt !== 'string' || typeof ref !== 'string' || readOnlyValidation) return reply.code(400).send({ message: '请检查项目和模型设置。' });
+    const capabilities = await conversationCapabilityQueries.readConversation(projectId);
+    const choice = capabilities.models.find((m) => m.available !== false && (m.sourceId === 'codex' ? modelRef('codex', m.model) : m.id) === ref);
+    if (!choice) return reply.code(409).send({ message: '所选模型不可用，请在 Astra 设置中检查模型。' });
+    const stream = new PassThrough();
+    const controller = new AbortController();
+    reply.raw.on('close', () => {
+      if (!reply.raw.writableFinished) controller.abort();
+    });
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(300000)]);
+    const send = (event: unknown) => {
+      if (!stream.destroyed) stream.write(JSON.stringify(event) + '\n');
+    };
+    const onDelta = (delta: string) => send({ delta });
+    let measured: import('@astra/shared').TokenUsageBreakdown | undefined;
+    const onUsage = (usage: import('@astra/shared').TokenUsageBreakdown) => {
+      measured = usage;
+    };
+    const generate = async () => {
+      if (choice.sourceId === 'codex' && codexNativeEnabled) {
+        let length = 0;
+        const result = await workbenchPool.generate(
+          { system, prompt, modelRef: ref },
+          {
+            commandPath: currentCodexRuntimeCommandPath(),
+            codexHome: options.codexHome ?? dataLayout.codexHome,
+            ...(codexExternalAgentHome ? { externalAgentHome: codexExternalAgentHome } : {}),
+            signal,
+            onUsage,
+            maxCharacters: unlimitedOutput ? 500000 : 10000,
+            onText: (text) => {
+              onDelta(text.slice(length));
+              length = text.length;
+            },
+          },
+        );
+        return result.text;
+      }
+      if (choice.sourceId === 'codebuddy' && codeBuddyNativeCoordinator.antigravityDriver) {
+        return codeBuddyNativeCoordinator.antigravityDriver.generateCodeBuddyText({ model: choice.model, system, prepare: async () => ({ prompt, images: [] }), signal, onUsage });
+      }
+      const connection = (await (modelConnections as import('./modelConnectionService.js').ModelConnectionService).loadRuntimeConnections()).find((c) => c.enabled && c.id === choice.sourceId);
+      const model = connection?.models.find((m) => m.enabled && modelRef(connection.id, m.id) === ref);
+      if (!connection?.apiKey || !model) throw new Error('模型不可用');
+      return generateConfiguredModelText({
+        connection,
+        model,
+        apiKey: connection.apiKey,
+        system,
+        text: prompt,
+        signal,
+        onDelta,
+        maxTokens: unlimitedOutput ? undefined : 4096,
+        onUsage: (u) =>
+          onUsage({ inputTokens: u.input + u.cacheRead + u.cacheWrite, cachedInputTokens: u.cacheRead, cacheWriteInputTokens: u.cacheWrite, outputTokens: u.output, reasoningOutputTokens: u.reasoning ?? 0, totalTokens: u.totalTokens }),
+      });
+    };
+    const run = async () => {
+      try {
+        const message = await generate();
+        if (!message.trim()) throw new Error('未返回内容');
+        send({ message, model: choice.model });
+      } finally {
+        if (measured && measured.totalTokens > 0) {
+          const id = (unlimitedOutput ? 'astra-git:review:' : 'astra-git:commit:') + crypto.randomUUID();
+          const context = { projectId, conversationId: id, providerThreadId: id, providerTurnId: id, model: choice.model, modelSourceId: choice.sourceId, occurredAt: new Date().toISOString() };
+          await codexUsageService.recordRequest({ ...context, standalone: true, requestId: id, usage: measured });
+        }
+      }
+    };
+    void run()
+      .catch(() => send({ error: 'Astra 模型调用或用量记录失败，请检查模型配置、登录状态和额度。' }))
+      .finally(() => stream.end());
+    return reply.type('application/x-ndjson').send(stream);
   });
 
   const commitCodexPool = createCommitCodexPool();

@@ -128,8 +128,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/storage
       '@astragit/workbench-host':
-        specifier: https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.53/workbench-host-0.1.53-host.1.tgz
-        version: https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.53/workbench-host-0.1.53-host.1.tgz
+        specifier: https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.55/workbench-host-0.1.55-host.1.tgz
+        version: https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.55/workbench-host-0.1.55-host.1.tgz
       '@skylight-f/tl-design':
         specifier: https://github.com/skylight-f/TL-design/releases/download/v0.0.1/skylight-f-tl-design-0.0.1.tgz
         version: https://github.com/skylight-f/TL-design/releases/download/v0.0.1/skylight-f-tl-design-0.0.1.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -439,9 +439,9 @@ packages:
       zod:
         optional: true
 
-  '@astragit/workbench-host@https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.53/workbench-host-0.1.53-host.1.tgz':
-    resolution: {integrity: sha512-EqlPrTZ3a07QVI2T1rqsLdv8jnU8ZtHQVtlHahlw2aBjQFRaJbTtqUA3zcwnq8lEa1Tlh+dCdOzw70DO6c3R7g==, tarball: https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.53/workbench-host-0.1.53-host.1.tgz}
-    version: 0.1.53-host.1
+  '@astragit/workbench-host@https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.55/workbench-host-0.1.55-host.1.tgz':
+    resolution: {integrity: sha512-ESfOyI/GRkc1FHVe8JCD/7bXKZf1znU2nmuEx4LeMJTXCW2tho2Xw8ksgXrwv9mB2N7cLGLLiC9PkDI2FiKFGQ==, tarball: https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.55/workbench-host-0.1.55-host.1.tgz}
+    version: 0.1.55-host.1
 
   '@aws-sdk/client-bedrock-runtime@3.1127.0':
     resolution: {integrity: sha512-IDl/lrPb90aH+pZFHGNDmgH9nAUQj5PlZH1sJ3w7RikctyjHSnY3oNjZhrLoaBoQn/rNK0zsP6OHEqEhj2tdLA==, tarball: https://registry.npmjs.org/@aws-sdk/client-bedrock-runtime/-/client-bedrock-runtime-3.1127.0.tgz}
@@ -5187,7 +5187,7 @@ snapshots:
     optionalDependencies:
       zod: 4.6.7
 
-  '@astragit/workbench-host@https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.53/workbench-host-0.1.53-host.1.tgz':
+  '@astragit/workbench-host@https://github.com/skylight-f/AstraPlugins/releases/download/host-v0.1.55/workbench-host-0.1.55-host.1.tgz':
     dependencies:
       fastify: 5.12.10
       ws: 8.22.0

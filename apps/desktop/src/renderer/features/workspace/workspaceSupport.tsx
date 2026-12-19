@@ -97,17 +97,6 @@ export type LegacyMainNavTarget = MainNavTarget | 'dashboard' | 'tasks' | 'runti
 export type ProjectWorkspaceSection = 'tasks' | 'code' | 'sessions';
 /** 源码编辑与完整 Git 工作台共用同一工作区。 */
 export type ProjectCodeWorkspaceMode = 'source' | 'git';
-/** 左侧项目导航保留任务，源码、命令与 Git 由右侧工具栏承载。 */
-export type ProjectWorkspaceEntryId = 'tasks';
-/** 项目导航文案与快捷键提示共用入口定义。 */
-export type ProjectWorkspaceEntry = Readonly<{
-  id: ProjectWorkspaceEntryId;
-  shortcutKey: '1' | '2' | '3' | '4' | '5';
-  section: ProjectWorkspaceSection;
-  codeMode: ProjectCodeWorkspaceMode | undefined;
-}>;
-/** 项目侧栏只保留会话入口；事项与需求统一在计划页管理中。 */
-export const PROJECT_WORKSPACE_ENTRIES: readonly ProjectWorkspaceEntry[] = [];
 export type ProjectDetailPanel = 'diff' | 'edit' | 'config' | 'archive' | undefined;
 export type ConversationDrawer = 'runtime' | 'context' | 'changes' | 'templates' | undefined;
 
@@ -387,7 +376,6 @@ export type NativeConversationAppClient = import('../../git/GitDeliveryRunContro
     | 'loadProjectGitWorkbench'
     | 'loadProjectGitBranches'
     // 控制台与 Git 工作台通过同一个原生客户端读取耐久历史。
-    | 'loadProjectGitOperations'
     | 'loadProjectGitCommit'
     /** 项目 Git 弹窗与源码底栏共用显式推送范围预览。 */
     | 'loadProjectGitPushPreview'

@@ -52,6 +52,8 @@ interface PersistedOfficialUsage {
 export interface CodexUsageService {
   /** 真实请求单独固化单价；相同响应身份重放不新增费用。 */
   recordRequest(input: {
+    /** 独立生成只报告一次完整用量，不等待会话轮次结束。 */
+    standalone?: boolean;
     projectId: string;
     conversationId: string;
     providerThreadId: string;
@@ -544,6 +546,13 @@ export function createCodexUsageService(options: CreateCodexUsageServiceOptions)
   async function recordRequest(input: Parameters<CodexUsageService['recordRequest']>[0]): ReturnType<CodexUsageService['recordRequest']> {
     validateBreakdown(input.usage);
     const providerId = !input.modelSourceId || input.modelSourceId === 'codex' ? 'codex' : `api:${input.modelSourceId}`;
+    const accountScope =
+      input.standalone && providerId === 'codex'
+        ? await readAccount().then(
+            (account) => account.accountScopeId,
+            () => undefined,
+          )
+        : undefined;
     const existing = options.ledger.findByProviderTurn(providerId, input.providerThreadId, input.providerTurnId);
     /** 旧轮次已有整体快照时保持原样，迟到的单请求事件不能覆盖历史总额。 */
     if (existing && !existing.estimate.requests) return { ...estimateCodexUsageWithRateSnapshot(input.usage, unavailableRateSnapshot(input.model, input.serviceTier ?? null)), requestId: null };
@@ -566,7 +575,7 @@ export function createCodexUsageService(options: CreateCodexUsageServiceOptions)
     options.ledger.upsert({
       ...existing,
       providerId,
-      accountScopeId: existing?.accountScopeId ?? (providerId === 'codex' ? 'codex-local' : input.modelSourceId!),
+      accountScopeId: existing?.accountScopeId ?? accountScope ?? (providerId === 'codex' ? 'codex-local' : input.modelSourceId!),
       projectId: input.projectId,
       conversationId: input.conversationId,
       providerThreadId: input.providerThreadId,
@@ -574,12 +583,13 @@ export function createCodexUsageService(options: CreateCodexUsageServiceOptions)
       model: input.model,
       serviceTier: input.serviceTier,
       usage,
-      usageComplete: existing?.usageComplete ?? false,
+      usageComplete: input.standalone || (existing?.usageComplete ?? false),
       estimate: totalEstimate,
       occurredAt: next.length === requests.length && existing ? existing.occurredAt : input.occurredAt,
     });
-    repairConversationUsageSnapshot(input.conversationId);
+    if (!input.standalone) repairConversationUsageSnapshot(input.conversationId);
     await options.persist?.();
+    if (input.standalone) options.broadcast('codex.usage.changed', { providerId, conversationId: input.conversationId, updatedAt: now() });
     schedulePricingRefresh();
     return { ...estimate, requestId: request.id };
   }

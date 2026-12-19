@@ -1,6 +1,11 @@
+/** 只有显式指定本地工作台的开发服务器才提供这一资源路径。 */
+const entry = (import.meta as ImportMeta & { env: { DEV: boolean } }).env.DEV ? document.head.querySelector<HTMLMetaElement>('meta[name="astra-dev-git"]')?.content : undefined;
+export const developmentGitEntry = entry && /^\/__workbench\/[a-f0-9-]{36}\/index\.html$/.test(entry) ? entry : undefined;
+
 import { useSyncExternalStore } from 'react';
 
-type State = { apiVersion?: number; entry?: string; version?: string; broken?: boolean; removed?: boolean };
+import type { ProjectNavigationContribution } from '@astra/shared';
+type State = { ready?: boolean; navigation?: ProjectNavigationContribution[]; apiVersion?: number; entry?: string; version?: string; broken?: boolean; removed?: boolean };
 type Operation = 'state' | 'discover' | 'install' | 'disable' | 'enable' | 'remove';
 declare global {
   interface Window {
@@ -14,11 +19,11 @@ declare global {
 }
 // 窗口内按项目记住最后一次通过授权检查的选择，不持久化仓库路径。
 export const gitSelections = new Map<string, { repositoryId: string; hash: string; path?: string }>();
-let current: State = {};
+let current: State = { ready: !window.officialWorkbench };
 const listeners = new Set<() => void>();
 function update(value: State) {
   if (value.removed) gitSelections.clear();
-  current = value;
+  current = { ...value, ready: true };
   for (const listener of listeners) listener();
 }
 function subscribe(listener: () => void) {
@@ -37,12 +42,12 @@ if (officialWorkbench) {
       if (initial === current) update(value);
     })
     .catch(() => {
-      /* 非项目窗口不注册插件。 */
+      if (initial === current) update({});
     });
 }
 export function useOfficialWorkbench() {
   return useSyncExternalStore(subscribe, () => current);
 }
 export function gitToolDisabled() {
-  return Boolean(current.broken || current.removed || (current.version && !current.entry));
+  return !current.entry && (!developmentGitEntry || Boolean(current.version || current.broken || current.removed));
 }

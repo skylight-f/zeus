@@ -1,3 +1,4 @@
+import { readProjectNavigation } from '@astra/shared';
 import { app, BrowserWindow, ipcMain, protocol } from 'electron';
 import { createHash, randomUUID, verify } from 'node:crypto';
 import { constants, existsSync, openSync, closeSync, fstatSync, readFileSync, renameSync, writeFileSync, rmSync } from 'node:fs';
@@ -16,10 +17,12 @@ const transitionMarket = 'MCowBQYDK2VwAyEAI2/BDC5zC4ydSPJBlzn47U5gcAQRqieX9wtAOy
 const transitionPublisher = 'MCowBQYDK2VwAyEALotx25z3hSbSsYd8J9vBGAgflsL5P8sanFzb1zlYLvA=';
 const firstV2Market = 'MCowBQYDK2VwAyEAx971Cq9LArf1NGklaIlfFvRdhIpxk8TZmpzZLp+BvjU=';
 const firstV2Publisher = 'MCowBQYDK2VwAyEAkyXNCZ6CiET+mQj1jaIEcZKgujjH4ZkR5sq5mLIMlvw=';
-const market = 'MCowBQYDK2VwAyEA5TtTHsEAWlnTzQ4HLUalAP0E6peWEiQOfNZZ5L4Pm3A=';
-const publisher = 'MCowBQYDK2VwAyEAS16L8rKo+ywIxHZDP22DO389VhEeKI/yRpo+SLt5i/Q=';
+const market = 'MCowBQYDK2VwAyEAtzVnC6zqhCOJzw2gIMTmp97+IJfA3bv2Ojhd257byQ4=';
+const linksMarket = 'MCowBQYDK2VwAyEA5TtTHsEAWlnTzQ4HLUalAP0E6peWEiQOfNZZ5L4Pm3A=';
+const publisher = 'MCowBQYDK2VwAyEA89YY1LPus61Ps40YxVXiLyhiU3Jng+LzKNJhsJLGlck=';
+const linksPublisher = 'MCowBQYDK2VwAyEAS16L8rKo+ywIxHZDP22DO389VhEeKI/yRpo+SLt5i/Q=';
 const capabilities = ['git.read', 'git.write', 'git.remote', 'git.message', 'git.review', 'git.tools', 'editor.open'];
-const indexUrl = 'https://api.github.com/repos/skylight-f/AstraPlugins/contents/catalog/workbench-v2-links.json?ref=main';
+const indexUrl = 'https://api.github.com/repos/skylight-f/AstraPlugins/contents/catalog/workbench-v2-host.json?ref=main';
 const types = { 'index.html': 'text/html', 'plugin.css': 'text/css', 'plugin.js': 'text/javascript' };
 type Asset = keyof typeof types;
 type Envelope = { payload: string; signature: string };
@@ -51,17 +54,19 @@ function inspect(index: Envelope, online: boolean) {
   // 已安装的 0.2.0 预览可离线复验，后续预览沿用 0.1.x。
   const transition = !online && signedBy(index, transitionMarket);
   const firstV2 = !online && signedBy(index, firstV2Market);
-  check(legacy || transition || firstV2 || signedBy(index, market));
+  const links = !online && signedBy(index, linksMarket);
+  check(legacy || transition || firstV2 || links || signedBy(index, market));
   const catalog: Index = JSON.parse(Buffer.from(index.payload, 'base64').toString());
   check(catalog.channel === 'preview' && Number.isSafeInteger(catalog.sequence) && (!online || (catalog.expires > Date.now() && catalog.sequence <= Date.now() + 300000)));
-  check(signedBy(catalog.release, initial ? initialPublisher : previous ? previousPublisher : transition ? transitionPublisher : firstV2 ? firstV2Publisher : publisher));
+  check(signedBy(catalog.release, initial ? initialPublisher : previous ? previousPublisher : transition ? transitionPublisher : firstV2 ? firstV2Publisher : links ? linksPublisher : publisher));
   const r: Release = JSON.parse(Buffer.from(catalog.release.payload, 'base64').toString());
   if (legacy) check(r.version === (initial ? '0.1.0' : '0.1.1'));
   else if (transition) check(r.version === '0.2.0');
   else if (firstV2) check(r.version === '0.1.2');
+  else if (links) check(r.version === '0.1.3');
   else check(/^0\.1\.\d+$/.test(r.version));
   const [major, minor, patch] = distributionVersion.split('.').map(Number);
-  const minimum = legacy ? 108 : transition || firstV2 ? 109 : 110;
+  const minimum = legacy ? 108 : transition || firstV2 ? 109 : links ? 110 : 111;
   check(r.hostRange === `>=0.1.${minimum} <0.2.0` && major === 0 && minor === 1 && patch >= minimum);
   check(
     r.repository === 'skylight-f/AstraGit' &&
@@ -92,7 +97,8 @@ function validate(record: Installation) {
       JSON.stringify(manifest.workbench.capabilities) === JSON.stringify(info.capabilities),
   );
   check(Object.keys(files).length === 3 && Object.keys(types).every((name) => typeof files[name] === 'string') && digest(JSON.stringify(files)) === info.artifact.contentSha256);
-  return { info, files: files as Record<Asset, string>, record };
+  const navigation = readProjectNavigation(manifest.name, manifest.workbench.surface, manifest.workbench.navigation);
+  return { info, navigation, files: files as Record<Asset, string>, record };
 }
 async function requestAsset(url: URL, signal: AbortSignal, redirects: number): Promise<Response> {
   check(['api.github.com', 'raw.githubusercontent.com', 'github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'].includes(url.host) && url.protocol === 'https:' && !url.username && !url.password);
@@ -128,7 +134,7 @@ async function download(url: string, max: number) {
   return Buffer.concat(chunks);
 }
 
-export function registerOfficialWorkbench(trusted: (window: BrowserWindow) => boolean, lookup: (id: string) => Promise<ProjectGitProjectIdentity>) {
+export function registerOfficialWorkbench(trusted: (window: BrowserWindow) => boolean, lookup: (id: string) => Promise<ProjectGitProjectIdentity>, config: import('./gitWorkbenchHost.js').HostConfig) {
   const path = join(app.getPath('userData'), 'official-git.json');
   let active: ReturnType<typeof validate> | undefined;
   let broken = false,
@@ -156,9 +162,9 @@ export function registerOfficialWorkbench(trusted: (window: BrowserWindow) => bo
     entry = active?.record.enabled === true ? 'astra-workbench://' + randomUUID() + '/index.html' : undefined;
   }
   activate();
-  const git = registerGitWorkbenchHost(trusted, lookup, () => (active?.info.apiVersion === 2 ? entry : undefined));
+  const git = registerGitWorkbenchHost(trusted, lookup, () => (active?.info.apiVersion === 2 ? entry : undefined), config);
   function state() {
-    return { apiVersion: active?.info.apiVersion, version: active?.info.version, entry, broken, removed };
+    return { navigation: entry && active?.navigation ? [active.navigation] : [], apiVersion: active?.info.apiVersion, version: active?.info.version, entry, broken, removed };
   }
   function save(record: Installation | null) {
     if (!git.canChange()) throw Error('Git 正在处理操作，请完成后再试。');
@@ -206,7 +212,7 @@ export function registerOfficialWorkbench(trusted: (window: BrowserWindow) => bo
       if (action === 'discover') {
         const bytes = await download(indexUrl, 65536).catch(async (error: unknown) => {
           try {
-            return await download('https://raw.githubusercontent.com/skylight-f/AstraPlugins/main/catalog/workbench-v2-links.json', 65536);
+            return await download('https://raw.githubusercontent.com/skylight-f/AstraPlugins/main/catalog/workbench-v2-host.json', 65536);
           } catch {
             throw error;
           }

@@ -12,9 +12,7 @@ import {
   getProjectGitPushPreview,
   type ProjectGitPushPreviewInput,
   getGitFilePreviewSources,
-  getProjectGitBranchComparison,
   getProjectGitHistory,
-  getProjectGitLogInfo,
   getProjectGitComparisonDiff,
   getProjectGitBranchSnapshot,
   getProjectGitRepositorySnapshot,
@@ -24,10 +22,8 @@ import {
   type ProjectGitAction,
   type ProjectGitActionResult,
   type ProjectGitCommandObserver,
-  type ProjectGitBranchComparisonQuery,
   type ProjectGitComparisonPageQuery,
   type ProjectGitHistoryAction,
-  type ProjectGitLogRead,
   type ProjectGitBranchSelection,
   type ProjectGitCommitDetail,
   type ProjectGitRepositorySnapshot,
@@ -120,27 +116,6 @@ export class ProjectGitWorkbenchService {
   async loadHistory(projectId: string, repositoryId: string, offset: number, ref?: string, filters?: unknown) {
     const resolved = await this.resolveRepository(projectId, repositoryId);
     return getProjectGitHistory(resolved.repository.localPath, offset, ref, filters === undefined ? undefined : parseGitHistoryFilters(filters));
-  }
-
-  /** Log 工具只读取项目内仓库，刷新和筛选不写工作区。 */
-  async loadLogInfo(projectId: string, repositoryId: string, value: unknown) {
-    if (
-      !isRecord(value) ||
-      typeof value.kind !== 'string' ||
-      !['authors', 'identity', 'tree', 'history_paths', 'message', 'patch', 'rebase', 'shelf', 'update', 'resolve', 'cherry', 'children'].includes(value.kind) ||
-      ['ref', 'before'].some((key) => value[key] !== undefined && !validText(value[key])) ||
-      (value.offset !== undefined && typeof value.offset !== 'number')
-    )
-      throw projectGitError('ASTRA_GIT_LOG_REQUEST', 'Invalid Git Log request.');
-    const resolved = await this.resolveRepository(projectId, repositoryId);
-    return getProjectGitLogInfo(resolved.repository.localPath, value as unknown as ProjectGitLogRead);
-  }
-
-  /** 双向历史只读取项目内已发现仓库，查询条件不作为 Git 参数直接透传。 */
-  async loadBranchComparison(projectId: string, repositoryId: string, value: unknown) {
-    const query = parseBranchComparisonQuery(value);
-    const resolved = await this.resolveRepository(projectId, repositoryId);
-    return getProjectGitBranchComparison(resolved.repository.localPath, query);
   }
 
   /** 仅查询当前可信项目发现的仓库，Renderer 不能直接提交账本作用域或路径。 */
@@ -364,15 +339,6 @@ function projectOperationRecord(projectId: string, repositoryId: string, reposit
   };
 }
 
-/** 比较范围和过滤器由桌面入口校验，日期只接受日历选择值。 */
-function parseBranchComparisonQuery(value: unknown): ProjectGitBranchComparisonQuery {
-  if (!isRecord(value) || !validText(value.branchRef) || !validText(value.headRef) || (!value.branch && !value.head)) {
-    throw projectGitError('ASTRA_GIT_COMPARE_INVALID', 'Select a branch and HEAD to compare.');
-  }
-  return { branchRef: value.branchRef, headRef: value.headRef, branch: value.branch === undefined ? undefined : parseGitHistoryFilters(value.branch), head: value.head === undefined ? undefined : parseGitHistoryFilters(value.head) };
-}
-
-/** 普通 Log 与分支比较使用同一套结构化过滤条件。 */
 function parseGitHistoryFilters(page: unknown): ProjectGitComparisonPageQuery {
   if (
     !isRecord(page) ||

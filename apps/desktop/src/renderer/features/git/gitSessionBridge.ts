@@ -1,3 +1,4 @@
+import { preferredGitModel } from '../../git/gitCommitModels.js';
 import { officialWorkbench } from './officialWorkbench.js';
 import { requestProjectGitWorkbench } from '../../git/projectGitWorkbenchState.js';
 import type { ReadOnlyGitClient } from './readOnlyGitBridge.js';
@@ -11,7 +12,8 @@ export function bindGitSession(port: MessagePort, client: ReadOnlyGitClient, pro
   let last = 0;
   const preferences: Record<string, string> = Object.create(null);
   const prefix = 'astra.workbench.git.' + encodeURIComponent(projectId) + ':';
-  for (const key of Object.keys(localStorage)) if (key.startsWith(prefix)) preferences[key.slice(prefix.length)] = localStorage.getItem(key)!;
+  for (const key of Object.keys(localStorage)) if (key.startsWith(prefix) && !/^astragit\.(codex|commit-model)\./.test(key.slice(prefix.length))) preferences[key.slice(prefix.length)] = localStorage.getItem(key)!;
+  preferences['astragit.git.auto-fetch.v1'] = localStorage.getItem('astra.git.auto-fetch') ?? 'true';
   const connect = host.session(session, 'connect', { projectId, entry });
   void connect.catch(() => {
     if (live) failed();
@@ -33,12 +35,20 @@ export function bindGitSession(port: MessagePort, client: ReadOnlyGitClient, pro
       }
       return;
     }
+    if (data.type === 'model-settings') {
+      window.dispatchEvent(new Event('astra:open-model-settings'));
+      return;
+    }
     if (data.type === 'minimize') {
       minimize();
       return;
     }
     if (data.type === 'preference') {
       if (typeof data.key !== 'string' || data.key.length > 1024) return;
+      if (data.key.startsWith('astragit.commit-model.')) {
+        if (typeof data.value === 'string' && data.value.length <= 512) localStorage.setItem('zeus.git.commit-model.' + projectId, data.value);
+        return;
+      }
       if (data.value === null) localStorage.removeItem(prefix + data.key);
       else if (typeof data.value === 'string' && data.value.length < 1024 * 1024) localStorage.setItem(prefix + data.key, data.value);
       return;
@@ -65,7 +75,11 @@ export function bindGitSession(port: MessagePort, client: ReadOnlyGitClient, pro
       });
   };
   return {
-    preferences,
+    preferences: connect.then((localId) => {
+      const preferred = preferredGitModel(projectId);
+      if (preferred && typeof localId === 'string') preferences['astragit.commit-model.' + localId] = preferred;
+      return preferences;
+    }),
     release() {
       if (!live) return;
       live = false;

@@ -36,6 +36,10 @@ function readProjectModelRef(projectId: string): string | null {
   }
 }
 
+export function preferredGitModel(projectId: string) {
+  return readProjectModelRef(projectId) ?? readSavedSettings(globalSettingsKey)?.modelRef;
+}
+
 /** 设置读取失败不阻断生成，保存失败的当前运行参数优先。 */
 function readSavedSettings(key: string): Partial<GitCommitGenerationSettings> | null {
   /** 不信任本机 JSON 的类型，只读取后续能力校验需要的字段。 */

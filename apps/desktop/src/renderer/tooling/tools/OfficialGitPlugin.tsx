@@ -4,6 +4,8 @@ import { officialWorkbench, useOfficialWorkbench } from '../toolPageHost.js';
 
 export function OfficialGitPlugin({ zh, market = false }: { zh: boolean; market?: boolean }) {
   const state = useOfficialWorkbench();
+  const autoFetchKey = 'astra.git.auto-fetch';
+  const [autoFetch, setAutoFetch] = useState(() => localStorage.getItem(autoFetchKey) !== 'false');
   const [release, setRelease] = useState<{ version?: string; bytes?: number; sequence?: number }>();
   const [busy, setBusy] = useState(false);
   const [authorization, authorize] = useState(false);
@@ -69,6 +71,19 @@ export function OfficialGitPlugin({ zh, market = false }: { zh: boolean; market?
               {state.apiVersion === 2 ? (zh ? '读写与远端操作' : 'Read, write and remotes') : 'git.read'} · {zh ? '官方预览' : 'Official preview'}
             </small>
           </span>
+          {state.navigation?.length ? (
+            <label>
+              <input
+                type="checkbox"
+                checked={autoFetch}
+                onChange={(event) => {
+                  setAutoFetch(event.currentTarget.checked);
+                  localStorage.setItem(autoFetchKey, String(event.currentTarget.checked));
+                }}
+              />{' '}
+              {zh ? '自动抓取远程更新（下次打开生效）' : 'Auto-fetch on next open'}
+            </label>
+          ) : null}
           {state.version ? (
             <Button size="compact" variant="secondary" disabled={busy} onClick={() => run(state.entry ? 'disable' : 'enable')}>
               {state.entry ? (zh ? '停用' : 'Disable') : zh ? '启用' : 'Enable'}

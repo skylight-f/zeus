@@ -1,22 +1,17 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { isMacOSPlatform } from '../../platform.js';
+import type { ReadOnlyGitClient } from '../git/readOnlyGitBridge.js';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ArrowsInSimpleIcon } from '@phosphor-icons/react/dist/csr/ArrowsInSimple';
 import { ArrowsOutSimpleIcon } from '@phosphor-icons/react/dist/csr/ArrowsOutSimple';
 import { MinusIcon } from '@phosphor-icons/react/dist/csr/Minus';
 import type { ProjectRecord } from '../../apiClient.js';
-import type { ProjectGitWorkbenchProps } from '../../git/ProjectGitWorkbench.js';
-import type { GitBranchComparisonEditor, GitSourceEditorTarget } from '../../git/gitWorkbenchTypes.js';
 import type { ProjectGitWorkbenchSnapshot } from '../git/gitContracts.js';
 import { PaneSeparator } from '../../ui/PaneSeparator.js';
-import { useOfficialWorkbench } from '../git/officialWorkbench.js';
-import { GitWorkbenchFrame, developmentGitEntry } from '../git/GitWorkbenchFrame.js';
+import { developmentGitEntry, useOfficialWorkbench } from '../git/officialWorkbench.js';
+import { GitWorkbenchFrame } from '../git/GitWorkbenchFrame.js';
 import { observeProjectGitStatus } from '../git/observeProjectGitStatus.js';
 import { ProjectToolContext } from './projectToolContext.js';
 import './projectToolsWorkspace.css';
 import { Button } from '../../ui/Button.js';
-
-/** 项目 Git 保留唯一工作台实例，源码目录选择独立使用现有 worktree。 */
-const ProjectGitWorkbench = lazy(() => import('../../git/ProjectGitWorkbench.js').then((module) => ({ default: module.ProjectGitWorkbench })));
 
 /** 工具和底层页面共用当前项目身份，不保存任务工作区的替代身份。 */
 interface ProjectToolsWorkspaceProps {
@@ -33,18 +28,13 @@ interface ProjectToolsWorkspaceProps {
   /** 全文搜索与源码共用项目状态，不依赖工具面板。 */
   fileSearchOpen: boolean;
   /** Git 能力复用现有项目工作台接口。 */
-  gitClient?: ProjectGitWorkbenchProps['client'];
+  gitClient?: ReadOnlyGitClient;
   /** 控件文案跟随应用语言。 */
   language: 'zh-CN' | 'en-US';
   /** Git 内的 tl-design 控件沿用应用外观。 */
   appearance: 'system' | 'light' | 'dark';
   /** 源码文件状态继续读取同一 Git 快照。 */
   onSnapshot(snapshot: ProjectGitWorkbenchSnapshot | null): void;
-  /** 分支操作需要显示 Git 时只打开底栏。 */
-  onOpenGit(): void;
-  /** Compare 打开编辑器标签，原 Git 实例提供标签内容。 */
-  comparisonEditors: readonly GitBranchComparisonEditor[];
-  onOpenGitEditor(target: GitSourceEditorTarget): void;
   /** 终端与 Git 共用底部覆盖区域，避免原生网页遮挡面板。 */
   terminalOpen: boolean;
   /** 项目终端通过门户挂载到页面覆盖层。 */
@@ -67,24 +57,30 @@ export function ProjectToolsWorkspace(props: ProjectToolsWorkspaceProps) {
   const closingToolRef = useRef(false);
   /** 默认全屏展开；展开只改变覆盖高度，不重建工作台。 */
   const [expanded, setExpanded] = useState(true);
-  const [previewProject, setPreviewProject] = useState<string>();
   const installed = useOfficialWorkbench();
   const [visited, setVisited] = useState<string>();
-  const entry = installed.entry ?? (previewProject && previewProject === props.project?.id ? developmentGitEntry : undefined);
-  const preview = Boolean(entry && props.gitClient && props.project);
+  const entry = installed.entry ?? (installed.version || installed.broken || installed.removed ? undefined : developmentGitEntry);
+  const projectId = props.project?.id;
+  const { gitClient, onSnapshot } = props;
+  const needsStatus = props.sourceVisible || props.fileSearchOpen;
   useEffect(() => {
-    setPreviewProject(undefined);
-  }, [props.project?.id]);
+    if (!projectId || !gitClient || !needsStatus) {
+      onSnapshot(null);
+      return;
+    }
+    return observeProjectGitStatus(gitClient, projectId, onSnapshot);
+  }, [gitClient, projectId, needsStatus, onSnapshot]);
   /** 每次从入口重新打开 Git 时回到默认的展开状态。 */
   const wasOpenRef = useRef(false);
   /** 没有项目时工具状态不能占用页面空间。 */
-  const open = Boolean(props.project && props.open);
+  const open = Boolean(entry && gitClient && props.project && props.open);
   const instance = entry && props.project ? entry + ':' + props.project.id : undefined;
   useEffect(() => {
     if (open || !instance) setVisited(instance);
   }, [instance, open]);
   /** 全屏只改变显示，不卸载会话控制器或编辑器。 */
-  const fullWidth = open && expanded;
+  const page = open && installed.navigation?.some((item) => item.surface === 'project.git' && item.placement === 'left') === true;
+  const fullWidth = open && (page || expanded);
   /** 中英文名称用于标题及焦点提示。 */
   const zh = props.language === 'zh-CN';
   /** 会话文件或浏览器主动打开时收起项目工具，原工具内容保留。 */
@@ -126,10 +122,11 @@ export function ProjectToolsWorkspace(props: ProjectToolsWorkspaceProps) {
         data-tool-covered={open || props.terminalOpen}
         data-source-git-docked={(props.sourceVisible && open && !fullWidth) || undefined}
       >
-        <section ref={props.mainRef} className="project-main-content">
+        <section hidden={page} inert={page} ref={props.mainRef} className="project-main-content">
           {props.children}
         </section>
         <aside
+          data-plugin-page={page || undefined}
           id="project-tool-panel"
           ref={panelRef}
           className="project-tools-panel"
@@ -147,29 +144,26 @@ export function ProjectToolsWorkspace(props: ProjectToolsWorkspaceProps) {
           }}
         >
           {open && !fullWidth ? <PaneSeparator name="project-git-height" axis="y" target=".project-tools-layout" label={zh ? '调整 Git 高度' : 'Resize Git height'} initial={55} min={20} max={props.sourceVisible ? 75 : 95} reverse /> : null}
-          <header className="project-tools-header">
-            <strong>
-              {props.project?.name} · {installed.entry && preview ? 'Astra Git' : 'Git'}
-            </strong>
-            {!installed.entry && developmentGitEntry && props.gitClient ? (
-              <Button unstyled type="button" style={{ flexBasis: 'auto' }} aria-pressed={preview} onClick={() => setPreviewProject(preview ? undefined : props.project?.id)}>
-                {preview ? (zh ? '返回内置工作台' : 'Back to built-in workspace') : zh ? '只读插件预览（开发）' : 'Read-only plugin preview (dev)'}
+          {!page && (
+            <header className="project-tools-header">
+              <strong>
+                {props.project?.name} · {installed.entry ? 'Astra Git' : 'Astra Git (dev)'}
+              </strong>
+              <Button
+                unstyled
+                type="button"
+                aria-label={expanded ? (zh ? '恢复高度' : 'Restore height') : zh ? '全屏展开' : 'Expand to full height'}
+                data-icon-tooltip={expanded ? (zh ? '恢复高度' : 'Restore height') : zh ? '全屏展开' : 'Expand to full height'}
+                aria-pressed={expanded}
+                onClick={() => setExpanded(!expanded)}
+              >
+                {expanded ? <ArrowsInSimpleIcon aria-hidden="true" /> : <ArrowsOutSimpleIcon aria-hidden="true" />}
               </Button>
-            ) : null}
-            <Button
-              unstyled
-              type="button"
-              aria-label={expanded ? (zh ? '恢复高度' : 'Restore height') : zh ? '全屏展开' : 'Expand to full height'}
-              data-icon-tooltip={expanded ? (zh ? '恢复高度' : 'Restore height') : zh ? '全屏展开' : 'Expand to full height'}
-              aria-pressed={expanded}
-              onClick={() => setExpanded(!expanded)}
-            >
-              {expanded ? <ArrowsInSimpleIcon aria-hidden="true" /> : <ArrowsOutSimpleIcon aria-hidden="true" />}
-            </Button>
-            <Button unstyled type="button" aria-label={zh ? '最小化 Git' : 'Minimize Git'} data-icon-tooltip={zh ? '最小化 Git' : 'Minimize Git'} onClick={closePanel}>
-              <MinusIcon aria-hidden="true" />
-            </Button>
-          </header>
+              <Button unstyled type="button" aria-label={zh ? '最小化 Git' : 'Minimize Git'} data-icon-tooltip={zh ? '最小化 Git' : 'Minimize Git'} onClick={closePanel}>
+                <MinusIcon aria-hidden="true" />
+              </Button>
+            </header>
+          )}
           {(open || (installed.apiVersion === 2 && instance === visited)) && entry && props.project && props.gitClient ? (
             <GitWorkbenchFrame
               version={installed.apiVersion ?? 1}
@@ -182,74 +176,9 @@ export function ProjectToolsWorkspace(props: ProjectToolsWorkspaceProps) {
               appearance={props.appearance}
             />
           ) : null}
-          {props.project ? (
-            <ProjectGitPanel
-              key={props.project.id}
-              {...props}
-              preview={preview}
-              onOpenGitEditor={(target) => {
-                setExpanded(false);
-                props.onOpenGitEditor(target);
-              }}
-            />
-          ) : null}
         </aside>
         <div className="project-terminal-overlay-host" ref={props.terminalHostRef} />
       </div>
     </ProjectToolContext.Provider>
-  );
-}
-
-/** 每个项目只有一个 Git 实例，收起保留提交草稿和工作台位置。 */
-function ProjectGitPanel(props: ProjectToolsWorkspaceProps & { preview: boolean }) {
-  /** 更新请求保留到 Git 懒加载结束，切换项目时随实例清空。 */
-  const [updateRequest, setUpdateRequest] = useState(0);
-  useEffect(() => {
-    /** 项目快捷键在编辑器和终端之前处理；已有模态窗口继续独占键盘。 */
-    function onUpdateShortcut(event: KeyboardEvent): void {
-      if (props.preview || !props.gitClient || event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.shiftKey) return;
-      if (!(isMacOSPlatform() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) || event.key.toLowerCase() !== 't') return;
-      if (document.querySelector('[aria-modal="true"]:not([aria-hidden="true"])')) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setUpdateRequest((request) => request + 1);
-    }
-    window.addEventListener('keydown', onUpdateShortcut, true);
-    return () => window.removeEventListener('keydown', onUpdateShortcut, true);
-  }, [props.gitClient, props.preview]);
-  /** 比较标签依赖工作台渲染，普通源码和搜索只订阅宿主状态。 */
-  const requested = (!props.preview && props.open) || props.comparisonEditors.length > 0 || updateRequest > 0;
-  const [mounted, setMounted] = useState(requested);
-  if (requested && !mounted) setMounted(true);
-  const projectId = props.project?.id;
-  const needsStatus = mounted || props.sourceVisible || props.fileSearchOpen;
-  const { gitClient, onSnapshot } = props;
-  useEffect(() => {
-    if (!projectId || !gitClient || !needsStatus) {
-      onSnapshot(null);
-      return;
-    }
-    return observeProjectGitStatus(gitClient, projectId, onSnapshot, mounted);
-  }, [gitClient, projectId, needsStatus, onSnapshot, mounted]);
-  if (!props.project || !mounted) return null;
-  return (
-    <div className="project-tool-content" hidden={props.preview}>
-      <Suspense fallback={null}>
-        {props.gitClient ? (
-          <ProjectGitWorkbench
-            project={props.project}
-            client={props.gitClient}
-            language={props.language}
-            appearance={props.appearance}
-            updateRequest={updateRequest}
-            onOpenPanel={props.onOpenGit}
-            comparisonEditors={props.comparisonEditors}
-            onOpenGitEditor={props.onOpenGitEditor}
-          />
-        ) : (
-          <p role="status">{props.language === 'zh-CN' ? 'Git 服务尚未连接。' : 'The Git service is not connected.'}</p>
-        )}
-      </Suspense>
-    </div>
   );
 }

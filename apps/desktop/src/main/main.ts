@@ -2158,29 +2158,6 @@ function setupIpc(): void {
       throw new TypeError('历史请求参数无效。');
     return requireProjectGitWorkbench(event, false, candidate.projectId).loadHistory(candidate.projectId, candidate.repositoryId, candidate.offset, candidate.ref as string | undefined, candidate.filters);
   });
-  /** Log 的路径树、提交详情辅助数据和 Shelf 使用同一项目读权限。 */
-  ipcMain.handle('astra:project-git:load-log-info', (event, input: unknown) => {
-    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('Invalid Git Log request.');
-    const { projectId, repositoryId, query } = input as Record<string, unknown>;
-    if (typeof projectId !== 'string' || typeof repositoryId !== 'string') throw new TypeError('Select a project repository.');
-    return requireProjectGitWorkbench(event, false, projectId).loadLogInfo(projectId, repositoryId, query);
-  });
-  /** 双向比较沿用历史读权限，并由仓库服务校验分支与筛选范围。 */
-  ipcMain.handle('astra:project-git:load-branch-comparison', (event, input: unknown) => {
-    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('Invalid branch comparison request.');
-    const { projectId, repositoryId, query } = input as Record<string, unknown>;
-    if (typeof projectId !== 'string' || typeof repositoryId !== 'string') throw new TypeError('Select a project repository to compare.');
-    return requireProjectGitWorkbench(event, false, projectId).loadBranchComparison(projectId, repositoryId, query);
-  });
-  /** 操作历史属于只读入口，仍要求可信主框架和项目身份。 */
-  ipcMain.handle('astra:project-git:load-operations', (event, input: unknown) => {
-    /** 与现有工作台读取共用发送者验证。 */
-    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('操作历史请求无效。');
-    /** Renderer 只允许指定项目和服务端签发的分页位置。 */
-    const candidate = input as Record<string, unknown>;
-    if (typeof candidate.projectId !== 'string' || (candidate.cursor !== undefined && typeof candidate.cursor !== 'string')) throw new TypeError('操作历史请求参数无效。');
-    return requireProjectGitWorkbench(event, false, candidate.projectId).loadOperations(candidate.projectId, candidate.cursor as string | undefined, activeMainCommandLedger());
-  });
   ipcMain.handle('astra:project-git:load-commit', (event, input: unknown) => {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('项目 Git 提交请求无效。');
     const candidate = input as Record<string, unknown>;
@@ -4216,7 +4193,11 @@ async function initializeApplication(): Promise<void> {
     app.once('will-quit', () => desktopFaultMonitor?.close());
     process.on('uncaughtExceptionMonitor', (error) => desktopFaultMonitor?.fault('main_exception', undefined, error.stack ?? error.message));
   }
-  registerOfficialWorkbench((window) => windows.has(window), loadProjectIdentity);
+  registerOfficialWorkbench(
+    (window) => windows.has(window),
+    loadProjectIdentity,
+    () => localServerRuntime!.refreshConfig(),
+  );
   registerFilePreview({
     commandLedger: activeMainCommandLedger,
     openSource: openFileSourceWorkspace,

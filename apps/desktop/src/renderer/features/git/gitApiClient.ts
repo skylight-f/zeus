@@ -14,7 +14,6 @@ import type {
   ProjectGitPushPreviewInput,
   ProjectGitSnapshotResult,
   ProjectGitWorkbenchSnapshot,
-  ProjectGitOperationPage,
 } from './gitContracts.js';
 import type { ProjectGitWorkbenchBridge } from '../../transport/dashboardClientContracts.js';
 import { jsonRequest, type LocalApiTransport } from '../../transport/localApiTransport.js';
@@ -53,8 +52,6 @@ export interface GitApiClient {
   saveGitDeliveryConflict(projectId: string, runId: string, stepId: string, input: { path: string; content: string; fingerprint: string }): Promise<unknown>;
 
   forConversationGit: (conversationId: string) => GitApiClient;
-  /** 操作账本属于桌面实例，不能回退到独立执行宿主的其他记录。 */
-  loadProjectGitOperations: (projectId: string, cursor?: string) => Promise<ProjectGitOperationPage>;
   /** 生成入口可以取消模型读取，停止操作不必等待模型发现完成。 */
   loadGitCommitModels: (projectId: string, signal?: AbortSignal) => Promise<{ items: GitCommitModelOption[]; warning: string }>;
   generateGitCommitMessage: (
@@ -153,13 +150,6 @@ export function createGitApiClient(transport: LocalApiTransport, bridge: () => P
     saveGitDeliveryConflict: (projectId, runId, stepId, input) =>
       transport.request(`/api/projects/${encodeURIComponent(projectId)}/git-delivery-runs/${encodeURIComponent(runId)}/steps/${encodeURIComponent(stepId)}/conflict`, jsonRequest('PUT', input)),
     forConversationGit: (id) => createGitApiClient(transport, () => undefined, id),
-    /** 缺少桌面桥接时报告不可用，不能伪装为空历史。 */
-    loadProjectGitOperations: async (projectId, cursor) => {
-      /** 历史读取和工作台操作必须使用同一个桌面账本。 */
-      const nativeBridge = bridge();
-      if (!nativeBridge) throw new Error('桌面 Git 操作历史暂不可用。 / Desktop Git operation history is unavailable.');
-      return nativeBridge.loadOperations(projectId, cursor);
-    },
     loadGitCommitModels: (projectId, signal) => transport.request(`${projectGitPath(projectId)}/commit-models`, { signal }),
     generateGitCommitMessage: async (projectId, input, onText, signal) => {
       scopedRepositoryId(input.repositoryId);

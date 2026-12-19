@@ -119,22 +119,6 @@
   display: none;
 }
 
-/* 窄窗口中的 Git 历史详情上下排列，避免导航、历史和差异挤成三列。 */
-@container project-tool (max-width: 800px) {
-  .macos-ai-app.astra-shell .project-tools-panel .project-git-browser-content > .project-git-log-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(140px, 45%) minmax(0, 1fr);
-  }
-  .macos-ai-app.astra-shell .project-tools-panel .project-git-log-layout > .git-separator-history-columns {
-    display: none;
-  }
-  .macos-ai-app.astra-shell .project-tools-panel .project-git-log-layout > .project-git-inspector {
-    grid-row: 2;
-    grid-column: 1;
-    border-top: 1px solid var(--astra-product-line);
-  }
-}
-
 /* 展开只覆盖更多内容，主页面的滚动位置和布局保持原样。 */
 .project-tools-layout[data-tool-full-width='true'] > .project-tools-panel {
   height: 100%;
@@ -171,4 +155,14 @@
   inset: auto;
   flex: 0 0 auto;
   max-height: 75%;
+}
+
+/* 左侧插件进入主内容流，不保留右侧面板的标题、覆盖层和尺寸手柄。 */
+.project-tools-layout[data-tool-full-width='true'] > .project-tools-panel[data-plugin-page='true'] {
+  position: relative;
+  inset: auto;
+  flex: 1;
+  height: auto;
+  border: 0;
+  z-index: auto;
 }

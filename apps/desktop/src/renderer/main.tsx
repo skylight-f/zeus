@@ -518,8 +518,6 @@ async function hydrateRenderer(): Promise<void> {
           projectGitWorkbench: {
             loadWorkbench: window.astra.loadProjectGitWorkbench,
             loadBranches: window.astra.loadProjectGitBranches,
-            /** 桌面历史与动作执行使用同一主进程。 */
-            loadOperations: (projectId, cursor) => window.astra!.loadProjectGitOperations({ projectId, cursor }),
             loadCommit: (projectId, repositoryId, commitHash) => window.astra!.loadProjectGitCommit({ projectId, repositoryId, commitHash }),
             /** 推送预览与实际操作使用同一桌面仓库解析器。 */
             loadPushPreview: (projectId, repositoryId, selection) => window.astra!.loadProjectGitPushPreview({ projectId, repositoryId, selection }),
