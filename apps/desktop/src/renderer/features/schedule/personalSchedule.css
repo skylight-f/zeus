@@ -37,7 +37,7 @@
 }
 
 .personal-schedule-heading .personal-schedule-source {
-  flex: 1 1 240px;
+  flex: 1 1 260px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -48,8 +48,47 @@
   justify-content: flex-end;
 }
 
+.personal-schedule-source-name {
+  color: var(--astra-product-text);
+}
+
+.personal-schedule-connection {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  color: var(--astra-product-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.personal-schedule-connection::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.personal-schedule-connection[data-state='connected'] {
+  color: light-dark(#0f7a43, #4fd18a);
+}
+
+.personal-schedule-connection[data-state='syncing'] {
+  color: light-dark(#a05600, #f0b429);
+}
+
+.personal-schedule-connection[data-state='error'] {
+  color: var(--astra-danger-text);
+}
+
 .personal-schedule-last-sync {
-  margin-inline-end: 6px;
+  margin-inline-end: 0;
 }
 
 .personal-schedule-toolbar {
@@ -139,9 +178,8 @@
 }
 
 .personal-schedule-board {
-  display: grid;
+  display: flex;
   flex: 1 1 0;
-  grid-template-columns: repeat(4, minmax(156px, 1fr));
   align-items: stretch;
   gap: 10px;
   overflow: auto;
@@ -150,12 +188,20 @@
 
 .personal-schedule-lane {
   display: flex;
+  flex: 1 1 200px;
   flex-direction: column;
+  min-width: 168px;
   min-height: 0;
   padding: 10px;
+  box-sizing: border-box;
   border: 1px solid var(--astra-product-line-soft);
   border-radius: 10px;
   background: var(--astra-product-panel-muted);
+}
+
+.personal-schedule-lane[data-empty] {
+  flex: 0 1 118px;
+  min-width: 118px;
 }
 
 .personal-schedule-lane h2 {
@@ -201,15 +247,40 @@
   border-radius: 8px;
   background: var(--astra-product-canvas);
   color: inherit;
+  cursor: pointer;
   text-align: start;
   white-space: normal;
 }
 
+.personal-schedule button.personal-schedule-card:hover {
+  border-color: var(--astra-product-line);
+}
+
 .personal-schedule-card strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
   font-size: 13px;
   font-weight: 600;
   line-height: 1.35;
+}
+
+.personal-schedule button.personal-schedule-card[data-event-status='cancelled'],
+.personal-schedule button.personal-schedule-card[data-event-status='missing'] {
+  border-style: dashed;
+  background: var(--astra-product-panel-muted);
+  color: var(--astra-product-text-muted);
+}
+
+.personal-schedule button.personal-schedule-card[data-event-status='cancelled'] strong {
+  text-decoration: line-through;
+}
+
+.personal-schedule button.personal-schedule-card[data-event-status='cancelled']:is(:hover, [aria-pressed='true']),
+.personal-schedule button.personal-schedule-card[data-event-status='missing']:is(:hover, [aria-pressed='true']) {
+  background: color-mix(in srgb, var(--astra-product-text) 5%, var(--astra-product-panel-muted));
 }
 
 .personal-schedule-card > span {
@@ -232,10 +303,11 @@
   --schedule-calendar-holiday-work: light-dark(#a05600, #f0b429);
   display: grid;
   min-width: 560px;
-  min-height: 100%;
+  min-height: 0;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   grid-template-rows: 32px;
-  grid-auto-rows: minmax(min-content, 1fr);
+  grid-auto-rows: minmax(108px, auto);
+  align-content: start;
 }
 
 .personal-schedule-weekday,
@@ -266,7 +338,7 @@
   flex-direction: column;
   gap: 3px;
   box-sizing: border-box;
-  min-height: 88px;
+  min-height: 108px;
   padding: 5px 5px 8px;
 }
 
@@ -376,18 +448,100 @@
   color: var(--astra-accent);
 }
 
-.personal-schedule-plan-legend::before {
-  display: inline-block;
+.personal-schedule-legend-row {
+  justify-content: flex-start;
+}
+
+.personal-schedule-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.personal-schedule-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--astra-product-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.personal-schedule-legend-item::before {
+  flex: none;
   width: 6px;
   height: 6px;
-  margin-inline-end: 5px;
   border-radius: 50%;
-  background: var(--astra-accent);
+  background: var(--schedule-legend-dot, var(--astra-product-text-muted));
   content: '';
+}
+
+.personal-schedule-legend-item[data-kind='todo'] {
+  --schedule-legend-dot: light-dark(#00bd58, #24df80);
+}
+
+.personal-schedule-legend-item[data-kind='doing'] {
+  --schedule-legend-dot: light-dark(#a05600, #f0b429);
+}
+
+.personal-schedule-legend-item[data-kind='done'] {
+  --schedule-legend-dot: var(--astra-product-muted);
+}
+
+.personal-schedule-legend-item[data-kind='plan'] {
+  --schedule-legend-dot: var(--astra-accent);
+}
+
+.personal-schedule-legend-item[data-kind='inactive'] {
+  --schedule-legend-dot: var(--astra-product-muted);
+}
+
+.personal-schedule button.personal-schedule-legend-toggle {
+  appearance: none;
+  padding: 1px 4px;
+  margin-inline: -4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.personal-schedule button.personal-schedule-legend-toggle:hover {
+  background: color-mix(in srgb, var(--astra-product-text) 6%, transparent);
+  color: var(--astra-product-text);
+}
+
+.personal-schedule button.personal-schedule-legend-toggle[aria-pressed='false'] {
+  opacity: 0.45;
+}
+
+.personal-schedule button.personal-schedule-legend-toggle[aria-pressed='false']::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--schedule-legend-dot, var(--astra-product-muted));
+}
+
+.personal-schedule-view-note {
+  color: var(--astra-product-text-muted);
+  font-size: 12px;
 }
 
 .personal-schedule button[data-event-status='missing'] {
   color: var(--astra-product-text-muted);
+}
+
+.personal-schedule button.personal-schedule-calendar-event[data-calendar-state='doing'] {
+  --schedule-calendar-event-dot: light-dark(#a05600, #f0b429);
+}
+
+.personal-schedule-calendar-event:not(.personal-schedule-plan-event)[data-calendar-state='done'] {
+  --schedule-calendar-event-dot: var(--schedule-calendar-secondary);
+}
+
+.personal-schedule-calendar-event[data-calendar-state='doing'] strong {
+  font-weight: 600;
 }
 
 .personal-schedule-day[data-outside] button.personal-schedule-calendar-event {
@@ -452,17 +606,34 @@
 }
 
 .personal-schedule-response {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
   gap: 8px;
   margin: 14px 0 10px;
   font-size: 12px;
 }
 
-.personal-schedule-response > span {
-  margin-inline-end: auto;
+.personal-schedule-response-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: var(--astra-product-muted);
+}
+
+.personal-schedule-response-status strong {
+  color: var(--astra-product-text);
+  font-weight: 600;
+}
+
+.personal-schedule-response-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.personal-schedule-hint {
+  margin: 0;
+  color: var(--astra-product-muted);
+  font-size: 12px;
 }
 
 .personal-schedule .personal-schedule-detail {
@@ -493,4 +664,48 @@
   position-area: none;
   inset: auto 16px 16px auto;
   margin: 0;
+}
+
+
+.personal-schedule-sync-dialog .personal-schedule-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-start;
+}
+
+.macos-ai-app .astra-form-dialog.personal-schedule-sync-dialog {
+  block-size: auto;
+  inline-size: min(460px, calc(100vw - 48px));
+  max-block-size: min(620px, calc(100dvh - 48px));
+}
+
+.personal-schedule-danger-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  padding-block-start: 14px;
+  border-block-start: 1px solid var(--astra-product-line-soft);
+}
+
+.personal-schedule-danger-zone > div {
+  display: grid;
+  gap: 3px;
+  min-inline-size: 0;
+  flex: 1 1 180px;
+}
+
+.personal-schedule-danger-zone strong {
+  color: var(--astra-product-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.personal-schedule-danger-zone p {
+  margin: 0;
+  color: var(--astra-product-muted);
+  font-size: 12px;
+  line-height: 1.55;
 }

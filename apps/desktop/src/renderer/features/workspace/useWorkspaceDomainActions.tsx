@@ -174,6 +174,8 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
   const changingConversationIds = useRef(new Set<string>());
   /** 同一任务的并行入口复用正在进行的正文读取。 */
   const taskDetailReadsRef = useRef(new Map<string, Promise<TaskRecord>>());
+  /** 从其他工作区打开事项详情时记录原项目，关闭抽屉后恢复，避免隐式停留在他项目。 */
+  const taskDetailReturnProjectIdRef = useRef<string | null>(null);
   /** 复制窗口先打开；读取源任务时禁止把未完整回填的草稿提交。 */
   const [taskCopyLoading, setTaskCopyLoading] = useState(false);
   const taskCopyRevisionRef = useRef(0);
@@ -1102,9 +1104,11 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     }
   }
 
-  async function openTaskDetailPane(taskId: string, presentation: TaskBoardOpenMode = 'side_peek'): Promise<void> {
+  async function openTaskDetailPane(taskId: string, presentation: TaskBoardOpenMode = 'side_peek', options?: { returnToProjectId?: string }): Promise<void> {
     // 任务详情只有真正打开时才建立选中态；看板可在右侧抽屉、居中预览和工作区全页之间选择。
     taskDetailTargetRef.current = taskId;
+    /** 调用方显式指定时记录返回项目；抽屉内跳转关联事项不覆盖原记录。 */
+    if (options) taskDetailReturnProjectIdRef.current = options.returnToProjectId ?? null;
     /** 需求详情可在计划页和会话页跨项目打开，所属项目跟随目标事项以保留关系与会话能力。 */
     const targetTask = snapshot.tasks.find((task) => task.id === taskId);
     const targetProject = targetTask ? snapshot.projects.find((project) => project.id === targetTask.projectId) : undefined;
@@ -1128,6 +1132,17 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     );
     pending.push(refreshOpenTaskEvents(taskId));
     await Promise.all(pending);
+  }
+
+  /** 关闭从日程等跨项目入口打开的任务详情后，恢复原项目选择。 */
+  function restoreTaskDetailProject(): void {
+    const returnProjectId = taskDetailReturnProjectIdRef.current;
+    taskDetailReturnProjectIdRef.current = null;
+    if (!returnProjectId || returnProjectId === activeProjectIdRef.current) return;
+    const project = snapshot.projects.find((candidate) => candidate.id === returnProjectId);
+    if (!project) return;
+    activeProjectIdRef.current = project.id;
+    setProjectDetail(project);
   }
 
   async function loadProjectConfig(projectId: string): Promise<void> {
@@ -3686,6 +3701,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     openTaskCreateForTeam,
     openTaskCopyModal,
     openTaskDetailPane,
+    restoreTaskDetailProject,
     openTaskGitDelivery,
     openTaskModelPush,
     openThirdPartyLinkInBrowser,

@@ -3,6 +3,7 @@ import { CalendarBlankIcon } from '@phosphor-icons/react/dist/csr/CalendarBlank'
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight';
 import { ColumnsIcon } from '@phosphor-icons/react/dist/csr/Columns';
+import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
 import {
   personalScheduleStages,
@@ -22,6 +23,7 @@ import { usePlanTasks } from '../../task/usePlanTasks.js';
 import { Button } from '../../ui/Button.js';
 import { DwsCliSetup } from '../../settings/DwsCliSetup.js';
 import { DwsCliAuth } from '../../settings/DwsCliAuth.js';
+import { ConfirmPopconfirm } from '../../ui/ConfirmPopconfirm.js';
 import { FormDialog } from '../../ui/FormDialog.js';
 import { PopoverSurface } from '../../ui/MotionPresence.js';
 import type { TaskRecord } from '../tasks/taskContracts.js';
@@ -31,6 +33,7 @@ import './personalSchedule.css';
 
 type ScheduleView = 'board' | 'calendar';
 type ScheduleSelection = { kind: 'event'; eventId: string; day?: string } | { kind: 'plan'; taskId: string; day: string };
+type ScheduleBoardColumn = PersonalScheduleStage | 'cancelled' | 'missing';
 
 const lunarDateFormat = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { month: 'long', day: 'numeric', timeZone: 'UTC' });
 const lunarDays = [
@@ -98,10 +101,30 @@ function eventsInRange(events: PersonalScheduleEvent[], from: Date, until: Date)
   });
 }
 
+function clockFormat(language: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+}
+
+function shortDateFormat(language: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric' });
+}
+
 function eventTime(event: PersonalScheduleEvent, language: string): string {
   if (event.allDay) return language === 'zh-CN' ? '全天' : 'All day';
-  const formatter = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  return formatter.format(new Date(event.start));
+  return clockFormat(language).format(new Date(event.start));
+}
+
+/** 详情统一展示本地化日期与时间范围，避免斜杠格式或原始 ISO 日期混入。 */
+function eventRangeLabel(event: PersonalScheduleEvent, language: string): string {
+  if (event.allDay) return `${shortDateFormat(language).format(new Date(`${eventDay(event.start)}T00:00:00`))} · ${language === 'zh-CN' ? '全天' : 'All day'}`;
+  const start = new Date(event.start);
+  const end = new Date(event.end);
+  const startDate = shortDateFormat(language).format(start);
+  const endDate = shortDateFormat(language).format(end);
+  const startTime = clockFormat(language).format(start);
+  const endTime = clockFormat(language).format(end);
+  if (startDate === endDate) return `${startDate} ${startTime}–${endTime}`;
+  return `${startDate} ${startTime} – ${endDate} ${endTime}`;
 }
 
 function errorLabel(error: PersonalScheduleSnapshot['error'], zh: boolean): string {
@@ -128,6 +151,7 @@ export function PersonalScheduleWorkspace(props: {
   loadProjectTasks?: (projectId: string) => Promise<TaskRecord[]>;
   onOpenPlan(task: TaskRecord): void;
   onCreateTask(event: PersonalScheduleEvent): void;
+  onCreateScheduleTask?: () => void;
 }) {
   const { client, language } = props;
   const zh = language === 'zh-CN';
@@ -146,13 +170,20 @@ export function PersonalScheduleWorkspace(props: {
   const [sourceError, setSourceError] = useState<PersonalScheduleSnapshot['error']>(null);
   const [showAuth, setShowAuth] = useState(false);
   const [autoAuth, setAutoAuth] = useState(false);
+  const [showPlans, setShowPlans] = useState(true);
+  const [showInactive, setShowInactive] = useState(true);
   const requestVersion = useRef(0);
   const busyRef = useRef(false);
   const labelTitle = zh ? '日程' : 'Schedule';
   const connectionLabel = zh ? '连接钉钉' : 'Connect DingTalk';
-  const labels: Record<PersonalScheduleStage | 'inactive', string> = zh
-    ? { todo: '待跟进', doing: '跟进中', done: '已完成', inactive: '已取消或移出' }
-    : { todo: 'To follow up', doing: 'In progress', done: 'Done', inactive: 'Cancelled or removed' };
+  const labels: Record<PersonalScheduleStage, string> = zh ? { todo: '待跟进', doing: '跟进中', done: '已完成' } : { todo: 'To follow up', doing: 'In progress', done: 'Done' };
+  const cancelledLabel = zh ? '钉钉已取消' : 'Cancelled in DingTalk';
+  const missingLabel = zh ? '未出现在最新日历中' : 'Absent from the latest calendar';
+  const columnLabels: Record<ScheduleBoardColumn, string> = {
+    ...labels,
+    cancelled: zh ? '已取消' : 'Cancelled',
+    missing: zh ? '已移出日历' : 'Removed from calendar',
+  };
   const responseLabels: Record<PersonalScheduleResponseStatus, string> = zh
     ? { needsAction: '待回应', accepted: '已接受', tentative: '已暂定', declined: '已拒绝' }
     : { needsAction: 'Awaiting response', accepted: 'Accepted', tentative: 'Tentative', declined: 'Declined' };
@@ -164,16 +195,18 @@ export function PersonalScheduleWorkspace(props: {
   const gridDays = Math.ceil((leadingDays + lastDay) / 7) * 7;
   const gridStart = new Date(month.getFullYear(), month.getMonth(), 1 - leadingDays);
   const gridEnd = new Date(month.getFullYear(), month.getMonth(), 1 - leadingDays + gridDays);
-  const visibleEvents = eventsInRange(snapshot?.events ?? [], view === 'calendar' ? gridStart : month, view === 'calendar' ? gridEnd : monthStart(month, 1));
+  const visibleEvents = eventsInRange(snapshot?.events ?? [], view === 'calendar' ? gridStart : month, view === 'calendar' ? gridEnd : monthStart(month, 1)).filter((event) => showInactive || event.sourceStatus === 'available');
   const selected = selection?.kind === 'event' ? visibleEvents.find((event) => event.id === selection.eventId) : undefined;
   const eventTitle = (event: PersonalScheduleEvent) => event.title || (zh ? '无标题日程' : 'Untitled event');
-  const infoFormat = new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const dateFormat = new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric' });
-  const eventStatus = (event: PersonalScheduleEvent) => (event.sourceStatus === 'cancelled' ? (zh ? '钉钉已取消' : 'Cancelled in DingTalk') : zh ? '未出现在最新日历中' : 'Absent from the latest calendar');
+  const dateFormat = shortDateFormat(language);
+  const eventStatus = (event: PersonalScheduleEvent) => (event.sourceStatus === 'cancelled' ? cancelledLabel : missingLabel);
   const firstDisplayMonth = snapshot?.range ? monthStart(new Date(snapshot.range.start)) : monthStart(today);
   const endDisplayMonth = snapshot?.range ? monthStart(new Date(snapshot.range.end)) : monthStart(today, 1);
+  const syncRangeLabel = snapshot?.range
+    ? `${new Intl.DateTimeFormat(language, { year: 'numeric', month: 'long' }).format(firstDisplayMonth)} – ${new Intl.DateTimeFormat(language, { year: 'numeric', month: 'long' }).format(monthStart(endDisplayMonth, -1))}`
+    : '';
   const projectNames = useMemo(() => new Map(props.projects.filter((project) => project.id !== temporaryWorkspaceId).map((project) => [project.id, project.name])), [props.projects]);
-  const planProjectIds = view === 'calendar' ? Array.from(projectNames.keys()).sort().join('\n') : '';
+  const planProjectIds = view === 'calendar' && showPlans ? Array.from(projectNames.keys()).sort().join('\n') : '';
   const planTasks = usePlanTasks(planProjectIds, props.loadProjectTasks, props.knownTasks);
   const { completedStatusId, cancelledStatusId } = props.statusRoles;
   const scheduledPlans = useMemo(
@@ -186,10 +219,26 @@ export function PersonalScheduleWorkspace(props: {
       }),
     [planTasks.tasks, completedStatusId, cancelledStatusId],
   );
-  const selectedPlan = selection?.kind === 'plan' ? scheduledPlans.find(({ task }) => task.id === selection.taskId) : undefined;
+  const selectedPlan = selection?.kind === 'plan' && showPlans ? scheduledPlans.find(({ task }) => task.id === selection.taskId) : undefined;
   const planLabel = zh ? '计划排期' : 'Planned work';
   const detailTitle = selectedPlan ? (zh ? '计划详情' : 'Plan details') : zh ? '日程详情' : 'Event details';
   const outsideDingTalkRange = Boolean(snapshot?.range && (month < firstDisplayMonth || month >= endDisplayMonth));
+  const connectionState = snapshot?.syncing ? 'syncing' : snapshot?.connected ? 'connected' : snapshot?.error ? 'error' : 'idle';
+  const connectionText = snapshot?.syncing
+    ? zh
+      ? '同步中…'
+      : 'Syncing…'
+    : snapshot?.connected
+      ? zh
+        ? '自动同步已连接'
+        : 'Automatic sync connected'
+      : snapshot?.error
+        ? zh
+          ? '自动同步异常'
+          : 'Automatic sync error'
+        : zh
+          ? '自动同步等待中'
+          : 'Waiting for automatic sync';
 
   useEffect(() => {
     if (!selected && !selectedPlan && detailPopover.current?.matches(':popover-open')) detailPopover.current.hidePopover();
@@ -203,7 +252,10 @@ export function PersonalScheduleWorkspace(props: {
       const version = requestVersion.current;
       try {
         const current = await client.loadPersonalSchedule();
-        if (active && requestVersion.current === version) setSnapshot(current);
+        if (active && requestVersion.current === version) {
+          setSnapshot(current);
+          setFailure('');
+        }
       } catch {
         if (active && requestVersion.current === version) setFailure((previous) => previous || (zh ? '无法读取日程工作区。' : 'Could not load the schedule.'));
       }
@@ -232,6 +284,11 @@ export function PersonalScheduleWorkspace(props: {
     }
   }
 
+  function closeDetail(): void {
+    if (detailPopover.current?.matches(':popover-open')) detailPopover.current.hidePopover();
+    setSelection(null);
+  }
+
   function respond(event: PersonalScheduleEvent, response: PersonalScheduleResponse): void {
     const profile = snapshot?.account?.profile;
     if (!client || !profile) return;
@@ -251,14 +308,21 @@ export function PersonalScheduleWorkspace(props: {
     });
   }
 
+  function closeSourceDialog(): void {
+    setSourceOpen(false);
+    setShowAuth(false);
+    setSourceError(null);
+    setAutoAuth(false);
+  }
+
   function selectMonth(next: Date): void {
-    setSelection(null);
+    closeDetail();
     setMonth(next);
   }
 
   function selectView(next: ScheduleView): void {
     if (next === view) return;
-    setSelection(null);
+    closeDetail();
     setView(next);
   }
 
@@ -306,26 +370,32 @@ export function PersonalScheduleWorkspace(props: {
   }
 
   const weekNames = Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(language, { weekday: 'short' }).format(new Date(2026, 0, 5 + index)));
-  const columns = [...personalScheduleStages, 'inactive'] as const;
+  const boardColumns: readonly ScheduleBoardColumn[] = [...personalScheduleStages, 'cancelled', 'missing'];
+  const visibleColumns = boardColumns.filter((column) => showInactive || (column !== 'cancelled' && column !== 'missing'));
   const detailContent = selected ? (
     <>
       <h2>{eventTitle(selected)}</h2>
-      <p>{selected.allDay ? `${selected.start.slice(0, 10)} · ${eventTime(selected, language)}` : infoFormat.formatRange(new Date(selected.start), new Date(selected.end))}</p>
+      <p>{eventRangeLabel(selected, language)}</p>
       {selected.location ? <p>{selected.location}</p> : null}
       {selected.sourceStatus === 'available' ? (
         <>
           {selected.isMeeting ? (
             <div className="personal-schedule-response">
-              <span>{zh ? `当前状态：${responseLabels[selected.selfResponseStatus ?? 'needsAction']}` : `Status: ${responseLabels[selected.selfResponseStatus ?? 'needsAction']}`}</span>
-              <Button size="compact" disabled={busy || selected.selfResponseStatus === 'accepted'} onClick={() => respond(selected, 'accepted')}>
-                {zh ? '接受' : 'Accept'}
-              </Button>
-              <Button size="compact" disabled={busy} onClick={() => respond(selected, 'declined')}>
-                {zh ? '拒绝' : 'Decline'}
-              </Button>
-              <Button size="compact" disabled={busy || selected.selfResponseStatus === 'tentative'} onClick={() => respond(selected, 'tentative')}>
-                {zh ? '待定' : 'Tentative'}
-              </Button>
+              <div className="personal-schedule-response-status">
+                <span>{zh ? '当前状态' : 'Status'}</span>
+                <strong data-response={selected.selfResponseStatus ?? 'needsAction'}>{responseLabels[selected.selfResponseStatus ?? 'needsAction']}</strong>
+              </div>
+              <div className="personal-schedule-response-actions">
+                <Button disabled={busy || selected.selfResponseStatus === 'accepted'} onClick={() => respond(selected, 'accepted')}>
+                  {zh ? '接受' : 'Accept'}
+                </Button>
+                <Button disabled={busy} onClick={() => respond(selected, 'declined')}>
+                  {zh ? '拒绝' : 'Decline'}
+                </Button>
+                <Button disabled={busy || selected.selfResponseStatus === 'tentative'} onClick={() => respond(selected, 'tentative')}>
+                  {zh ? '待定' : 'Tentative'}
+                </Button>
+              </div>
             </div>
           ) : null}
           <label>
@@ -346,9 +416,17 @@ export function PersonalScheduleWorkspace(props: {
               ))}
             </select>
           </label>
-          <Button disabled={projectNames.size === 0} onClick={() => props.onCreateTask(selected)}>
+          <Button
+            disabled={projectNames.size === 0}
+            title={projectNames.size === 0 ? (zh ? '请先创建代码项目后再转为任务' : 'Create a code project before turning this into a task') : undefined}
+            onClick={() => {
+              closeDetail();
+              props.onCreateTask(selected);
+            }}
+          >
             {zh ? '转为任务' : 'Create task'}
           </Button>
+          {projectNames.size === 0 ? <p className="personal-schedule-hint">{zh ? '当前没有可用的代码项目，暂时无法转为任务。' : 'No code project is available, so a task cannot be created yet.'}</p> : null}
         </>
       ) : (
         <p>{eventStatus(selected)}</p>
@@ -358,28 +436,38 @@ export function PersonalScheduleWorkspace(props: {
     <>
       <h2>{selectedPlan.task.title}</h2>
       <p>{[projectNames.get(selectedPlan.task.projectId), formatPlanRange(selectedPlan.schedule, language)].filter(Boolean).join(' · ')}</p>
-      <Button onClick={() => props.onOpenPlan(selectedPlan.task)}>{zh ? '打开事项' : 'Open item'}</Button>
+      <Button
+        onClick={() => {
+          closeDetail();
+          props.onOpenPlan(selectedPlan.task);
+        }}
+      >
+        {zh ? '打开事项' : 'Open item'}
+      </Button>
     </>
   ) : null;
 
+  const autoDoneHint = zh ? '已结束的会议会自动归入已完成，可手动调整状态' : 'Meetings move to Done automatically after they end; you can change the status';
   return (
     <section className="personal-schedule" aria-label={labelTitle}>
       <header className="personal-schedule-heading">
         <h1>{labelTitle}</h1>
         {snapshot?.account ? (
-          <div className="personal-schedule-source" role="status">
-            <span>
+          <div className="personal-schedule-source">
+            <span className="personal-schedule-source-name">
               {zh ? '钉钉 · 我的日历' : 'DingTalk · My Calendar'} · {snapshot.account.label}
             </span>
-            {snapshot.syncing || snapshot.connected ? <span>{snapshot.syncing ? (zh ? '同步中…' : 'Syncing…') : zh ? '自动同步已连接' : 'Automatic sync connected'}</span> : null}
+            <span className="personal-schedule-connection" data-state={connectionState} role="status">
+              {connectionText}
+            </span>
+            {snapshot.syncedAt ? (
+              <span className="personal-schedule-last-sync">
+                {zh ? '上次同步' : 'Last synced'} {dateFormat.format(new Date(snapshot.syncedAt))} {clockFormat(language).format(new Date(snapshot.syncedAt))}
+              </span>
+            ) : null}
           </div>
         ) : null}
         <div className="personal-schedule-actions">
-          {snapshot?.account && snapshot.syncedAt ? (
-            <span className="personal-schedule-last-sync" role="status">
-              {zh ? '上次同步' : 'Last synced'} {infoFormat.format(new Date(snapshot.syncedAt))}
-            </span>
-          ) : null}
           {snapshot?.account ? (
             <Button disabled={busy || snapshot.syncing} onClick={() => client && void run(async () => setSnapshot(await client.refreshPersonalSchedule()))}>
               <ArrowClockwiseIcon size={15} aria-hidden="true" />
@@ -396,15 +484,21 @@ export function PersonalScheduleWorkspace(props: {
           >
             {snapshot?.account ? (zh ? '同步设置' : 'Sync settings') : connectionLabel}
           </Button>
+          {props.onCreateScheduleTask ? (
+            <Button variant={snapshot?.account ? 'primary' : undefined} onClick={props.onCreateScheduleTask}>
+              <PlusIcon size={15} aria-hidden="true" />
+              {zh ? '新建任务' : 'New task'}
+            </Button>
+          ) : null}
         </div>
       </header>
       <div className="personal-schedule-toolbar">
         <div className="personal-schedule-period" role="group" aria-label={zh ? '月份导航' : 'Month navigation'}>
-          <Button aria-label={zh ? '上个月' : 'Previous month'} disabled={view === 'board' && month <= firstDisplayMonth} onClick={() => selectMonth(monthStart(month, -1))}>
+          <Button aria-label={zh ? '上个月' : 'Previous month'} onClick={() => selectMonth(monthStart(month, -1))}>
             <CaretLeftIcon size={15} aria-hidden="true" />
           </Button>
           <span>{monthLabel}</span>
-          <Button aria-label={zh ? '下个月' : 'Next month'} disabled={view === 'board' && monthStart(month, 1) >= endDisplayMonth} onClick={() => selectMonth(monthStart(month, 1))}>
+          <Button aria-label={zh ? '下个月' : 'Next month'} onClick={() => selectMonth(monthStart(month, 1))}>
             <CaretRightIcon size={15} aria-hidden="true" />
           </Button>
           <Button onClick={() => selectMonth(monthStart(today))}>{zh ? '今天' : 'Today'}</Button>
@@ -420,11 +514,11 @@ export function PersonalScheduleWorkspace(props: {
           </Button>
         </div>
       </div>
-      {snapshot?.error === 'cli_missing' && client ? (
+      {!sourceOpen && snapshot?.error === 'cli_missing' && client ? (
         <div className="personal-schedule-error">
           <DwsCliSetup client={client} zh={zh} onReady={() => loadAccounts(true)} />
         </div>
-      ) : failure || snapshot?.error ? (
+      ) : !sourceOpen && (failure || snapshot?.error) ? (
         <div className="personal-schedule-error" role="alert">
           {failure || errorLabel(snapshot?.error ?? null, zh)}
         </div>
@@ -441,32 +535,65 @@ export function PersonalScheduleWorkspace(props: {
       ) : null}
       {outsideDingTalkRange ? (
         <div className="personal-schedule-source" role="status">
-          {zh ? '该月超出钉钉日历已同步的范围。' : 'This month is outside the synced DingTalk date range.'}
+          {zh ? `该月超出钉钉日历已同步的范围${syncRangeLabel ? `（已同步 ${syncRangeLabel}）` : ''}。` : `This month is outside the synced DingTalk date range${syncRangeLabel ? ` (${syncRangeLabel})` : ''}.`}
         </div>
       ) : null}
-      {view === 'calendar' ? (
-        <div className="personal-schedule-source">
-          <span className="personal-schedule-plan-legend">{planLabel}</span>
-          {planTasks.loading ? <span role="status">{zh ? '正在读取计划排期…' : 'Loading planned work…'}</span> : null}
-          {planTasks.failed ? (
-            <span role="status">
-              {zh ? `有 ${planTasks.failed} 个项目的排期读取失败` : `Could not load planned work for ${planTasks.failed} projects`}
-              <Button size="compact" onClick={planTasks.reload}>
-                {zh ? '重试' : 'Retry'}
-              </Button>
-            </span>
+      <div className="personal-schedule-source personal-schedule-legend-row">
+        <div className="personal-schedule-legend" aria-label={zh ? '图例与筛选' : 'Legend and filters'}>
+          <span className="personal-schedule-legend-item" data-kind="todo">
+            {labels.todo}
+          </span>
+          <span className="personal-schedule-legend-item" data-kind="doing">
+            {labels.doing}
+          </span>
+          <span className="personal-schedule-legend-item" data-kind="done" title={autoDoneHint}>
+            {labels.done}
+          </span>
+          {view === 'calendar' ? (
+            <Button
+              unstyled
+              type="button"
+              className="personal-schedule-legend-item personal-schedule-legend-toggle"
+              data-kind="plan"
+              aria-pressed={showPlans}
+              title={zh ? '显示或隐藏计划排期' : 'Show or hide planned work'}
+              onClick={() => setShowPlans((value) => !value)}
+            >
+              {planLabel}
+            </Button>
           ) : null}
+          <Button
+            unstyled
+            type="button"
+            className="personal-schedule-legend-item personal-schedule-legend-toggle"
+            data-kind="inactive"
+            aria-pressed={showInactive}
+            title={zh ? '显示或隐藏已取消和缺失的日程' : 'Show or hide cancelled and missing events'}
+            onClick={() => setShowInactive((value) => !value)}
+          >
+            {zh ? '已取消 / 缺失' : 'Cancelled / missing'}
+          </Button>
         </div>
-      ) : null}
+        {view === 'board' ? <span className="personal-schedule-view-note">{zh ? '看板仅显示钉钉日程；计划排期请在日历中查看。' : 'Board shows DingTalk events only. View planned work in Calendar.'}</span> : null}
+        {view === 'calendar' && showPlans && planTasks.loading ? <span role="status">{zh ? '正在读取计划排期…' : 'Loading planned work…'}</span> : null}
+        {view === 'calendar' && showPlans && planTasks.failed ? (
+          <span role="status">
+            {zh ? `有 ${planTasks.failed} 个项目的排期读取失败` : `Could not load planned work for ${planTasks.failed} projects`}
+            <Button size="compact" onClick={planTasks.reload}>
+              {zh ? '重试' : 'Retry'}
+            </Button>
+          </span>
+        ) : null}
+      </div>
       <div className="personal-schedule-content">
         {view === 'board' ? (
           <div className="personal-schedule-board">
-            {columns.map((column) => {
-              const events = visibleEvents.filter((event) => (event.sourceStatus === 'available' ? event.stage : 'inactive') === column);
+            {visibleColumns.map((column) => {
+              const events = visibleEvents.filter((event) => (event.sourceStatus === 'available' ? event.stage : event.sourceStatus) === column);
               return (
-                <section key={column} className="personal-schedule-lane" data-stage={column} aria-label={labels[column]}>
-                  <h2>
-                    {labels[column]} <span>{events.length}</span>
+                <section key={column} className="personal-schedule-lane" data-stage={column} data-empty={events.length === 0 || undefined} aria-label={columnLabels[column]}>
+                  <h2 title={column === 'done' ? autoDoneHint : undefined}>
+                    {columnLabels[column]} <span>{events.length}</span>
                   </h2>
                   <div className="personal-schedule-lane-cards">{events.length ? events.map((event) => eventButton(event)) : <p>{zh ? '暂无日程' : 'No events'}</p>}</div>
                 </section>
@@ -501,31 +628,32 @@ export function PersonalScheduleWorkspace(props: {
                         </span>
                       ) : null}
                     </div>
-                    {scheduledPlans
-                      .filter(({ schedule }) => schedule.startDate <= key && key <= schedule.endDate)
-                      .map(({ task, schedule, state }) => {
-                        const statusLabel = state === 'cancelled' ? (zh ? '已取消' : 'Cancelled') : state === 'done' ? labels.done : undefined;
-                        const detail = [planLabel, task.title, projectNames.get(task.projectId), formatPlanRange(schedule, language), statusLabel].filter(Boolean).join(' · ');
-                        const isSelected = selection?.kind === 'plan' && selection.taskId === task.id && selection.day === key;
-                        return (
-                          <Button
-                            key={`plan:${task.id}`}
-                            unstyled
-                            className="personal-schedule-calendar-event personal-schedule-plan-event"
-                            data-calendar-state={state}
-                            title={detail}
-                            aria-label={detail}
-                            aria-pressed={isSelected}
-                            aria-haspopup="dialog"
-                            popoverTarget={detailId}
-                            popoverTargetAction="show"
-                            style={isSelected ? { anchorName: detailAnchor } : undefined}
-                            onClick={() => setSelection({ kind: 'plan', taskId: task.id, day: key })}
-                          >
-                            <strong>{task.title}</strong>
-                          </Button>
-                        );
-                      })}
+                    {showPlans &&
+                      scheduledPlans
+                        .filter(({ schedule }) => schedule.startDate <= key && key <= schedule.endDate)
+                        .map(({ task, schedule, state }) => {
+                          const statusLabel = state === 'cancelled' ? (zh ? '已取消' : 'Cancelled') : state === 'done' ? labels.done : undefined;
+                          const detail = [planLabel, task.title, projectNames.get(task.projectId), formatPlanRange(schedule, language), statusLabel].filter(Boolean).join(' · ');
+                          const isSelected = selection?.kind === 'plan' && selection.taskId === task.id && selection.day === key;
+                          return (
+                            <Button
+                              key={`plan:${task.id}`}
+                              unstyled
+                              className="personal-schedule-calendar-event personal-schedule-plan-event"
+                              data-calendar-state={state}
+                              title={detail}
+                              aria-label={detail}
+                              aria-pressed={isSelected}
+                              aria-haspopup="dialog"
+                              popoverTarget={detailId}
+                              popoverTargetAction="show"
+                              style={isSelected ? { anchorName: detailAnchor } : undefined}
+                              onClick={() => setSelection({ kind: 'plan', taskId: task.id, day: key })}
+                            >
+                              <strong>{task.title}</strong>
+                            </Button>
+                          );
+                        })}
                     {dayEvents.map((event) => eventButton(event, key))}
                   </div>
                 );
@@ -557,19 +685,20 @@ export function PersonalScheduleWorkspace(props: {
       {sourceOpen ? (
         <FormDialog
           zh={zh}
-          title={connectionLabel}
-          description={zh ? '选择已授权的钉钉账号。Astra 会读取该账号的「我的日历」。' : 'Choose an authorized DingTalk account. Astra reads My Calendar for that account.'}
+          className="personal-schedule-sync-dialog"
+          title={snapshot?.account ? (zh ? '账号与同步' : 'Account and sync') : connectionLabel}
+          description={zh ? '选择已授权的钉钉账号。Astra 只读取该账号的「我的日历」，可随时更换或断开。' : 'Choose an authorized DingTalk account. Astra reads My Calendar for that account and you can switch or disconnect at any time.'}
           busy={busy}
-          submitLabel={zh ? '启用同步' : 'Enable sync'}
+          submitLabel={snapshot?.account ? (zh ? '保存' : 'Save') : zh ? '启用同步' : 'Enable sync'}
           submitDisabled={!selectedProfile || !client}
-          onClose={() => setSourceOpen(false)}
+          onClose={closeSourceDialog}
           onSubmit={(event) => {
             event.preventDefault();
             if (!client || !selectedProfile) return;
             void run(async () => {
               setSnapshot(await client.connectPersonalSchedule(selectedProfile));
-              setSelection(null);
-              setSourceOpen(false);
+              closeDetail();
+              closeSourceDialog();
             });
           }}
         >
@@ -601,22 +730,36 @@ export function PersonalScheduleWorkspace(props: {
               </select>
             </label>
           ) : null}
-          <Button disabled={busy} onClick={() => loadAccounts()}>
-            {zh ? '重新读取账号' : 'Reload accounts'}
-          </Button>
-          {snapshot?.account && client ? (
-            <Button
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  setSnapshot(await client.connectPersonalSchedule(null));
-                  setSelection(null);
-                  setSourceOpen(false);
-                })
-              }
-            >
-              {zh ? '断开同步' : 'Disconnect sync'}
+          <div className="personal-schedule-dialog-actions">
+            <Button disabled={busy} busy={busy} busyLabel={zh ? '读取中…' : 'Loading…'} onClick={() => loadAccounts()}>
+              {zh ? '重新读取账号' : 'Reload accounts'}
             </Button>
+          </div>
+          {snapshot?.account && client ? (
+            <div className="personal-schedule-danger-zone">
+              <div>
+                <strong>{zh ? '断开同步' : 'Disconnect sync'}</strong>
+                <p>{zh ? '断开后不再读取该账号的钉钉日历，本机缓存会保留，可随时重新连接。' : 'Stops reading this DingTalk calendar. Local cache is kept and you can reconnect at any time.'}</p>
+              </div>
+              <ConfirmPopconfirm
+                title={zh ? '断开钉钉日历同步？' : 'Disconnect DingTalk calendar sync?'}
+                description={zh ? '断开后将停止同步「我的日历」，已转任务和本机记录不受影响。' : 'Syncing My Calendar will stop. Tasks and local records are not affected.'}
+                okText={zh ? '断开同步' : 'Disconnect'}
+                cancelText={zh ? '取消' : 'Cancel'}
+                disabled={busy}
+                onConfirm={() =>
+                  void run(async () => {
+                    setSnapshot(await client.connectPersonalSchedule(null));
+                    closeDetail();
+                    closeSourceDialog();
+                  })
+                }
+              >
+                <Button variant="danger" disabled={busy}>
+                  {zh ? '断开同步' : 'Disconnect sync'}
+                </Button>
+              </ConfirmPopconfirm>
+            </div>
           ) : null}
         </FormDialog>
       ) : null}

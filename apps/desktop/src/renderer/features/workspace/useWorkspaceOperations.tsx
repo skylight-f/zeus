@@ -1832,6 +1832,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
   function closeTaskDetail(): void {
     setTaskDetailPaneTaskId(undefined);
     setTaskDetailPresentation('side_peek');
+    domainActions.restoreTaskDetailProject();
   }
 
   function renderTaskDetailPaneContent(): ReactNode {

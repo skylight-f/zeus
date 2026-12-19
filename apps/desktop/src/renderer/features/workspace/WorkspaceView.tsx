@@ -1046,6 +1046,14 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     void openTaskDetailPane(task.id);
   }
 
+  /** 日程页在当前项目上下文中打开事项，关闭抽屉后恢复原项目。 */
+  function openScheduledPlan(task: TaskRecord): void {
+    const project = snapshot.projects.find((item) => item.id === task.projectId);
+    if (!project) return;
+    mergeTaskRecord(task);
+    void openTaskDetailPane(task.id, 'side_peek', { returnToProjectId: activeProjectId });
+  }
+
   async function continuePlannedTask(task: TaskRecord): Promise<void> {
     const choices = await refreshNativeConversationChoices(task.id).catch(() => null);
     const latest = choices?.choices.filter((conversation) => !conversation.archived).sort(compareConversationWorkStartedDesc)[0];
@@ -1661,18 +1669,31 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                   projects={snapshot.projects}
                   knownTasks={snapshot.tasks}
                   loadProjectTasks={props.onLoadTasks}
-                  onOpenPlan={openPlannedTask}
+                  onOpenPlan={openScheduledPlan}
+                  onCreateScheduleTask={() => {
+                    openTaskCreateModal(null, { taskType: 'task', chooseProject: true, allowZentaoOnly: true });
+                    setTaskCreateForm((current) => ({ ...current, chooseProject: true, projectId: '' }));
+                  }}
                   onCreateTask={(event) => {
                     const zh = appShellSettings.appLanguage === 'zh-CN';
-                    const dateTime = new Intl.DateTimeFormat(appShellSettings.appLanguage, { dateStyle: 'medium', timeStyle: 'short' });
-                    const range = event.allDay ? `${event.start.slice(0, 10)} · ${zh ? '全天' : 'All day'}` : dateTime.formatRange(new Date(event.start), new Date(event.end));
+                    const dateFormat = new Intl.DateTimeFormat(appShellSettings.appLanguage, { year: 'numeric', month: 'short', day: 'numeric' });
+                    const timeFormat = new Intl.DateTimeFormat(appShellSettings.appLanguage, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+                    const range = event.allDay
+                      ? `${dateFormat.format(new Date(`${event.start.slice(0, 10)}T00:00:00`))} · ${zh ? '全天' : 'All day'}`
+                      : (() => {
+                          const start = new Date(event.start);
+                          const end = new Date(event.end);
+                          const startDate = dateFormat.format(start);
+                          const endDate = dateFormat.format(end);
+                          return startDate === endDate ? `${startDate} ${timeFormat.format(start)}–${timeFormat.format(end)}` : `${startDate} ${timeFormat.format(start)} – ${endDate} ${timeFormat.format(end)}`;
+                        })();
                     openTaskCreateModal(null, { taskType: 'task', allowZentaoOnly: true });
                     setTaskCreateForm((current) => ({
                       ...current,
                       chooseProject: true,
                       projectId: '',
                       title: event.title,
-                      description: [zh ? '来源 · 钉钉我的日历' : 'Source · DingTalk My Calendar', range, event.location].filter(Boolean).join('\n'),
+                      description: [zh ? '来源 · 钉钉 · 我的日历' : 'Source · DingTalk · My Calendar', range, event.location].filter(Boolean).join('\n'),
                     }));
                   }}
                 />
