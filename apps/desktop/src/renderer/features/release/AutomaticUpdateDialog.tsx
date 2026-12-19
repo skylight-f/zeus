@@ -39,6 +39,9 @@ export function AutomaticUpdateDialog(props: { state: AutomaticUpdateIndicatorSt
   const detail = failed ? null : state.detail;
   const failure = error ?? (failed ? state.detail : null);
   const locked = busy !== null || installing;
+  const percent = state.progress === undefined ? null : `${Math.min(100, Math.floor(Math.max(0, state.progress) * 100))}%`;
+  const speed = state.bytesPerSecond === undefined ? null : formatByteRate(state.bytesPerSecond);
+  const progressMeta = downloading ? [percent, speed].filter((item): item is string => Boolean(item)).join(' · ') : '';
 
   useEffect(() => {
     if (providedNotes) return;
@@ -157,6 +160,7 @@ export function AutomaticUpdateDialog(props: { state: AutomaticUpdateIndicatorSt
               {detail}
             </p>
           ) : null}
+          {downloading && progressMeta ? <p className="astra-update-dialog-progress-meta">{progressMeta}</p> : null}
           {downloading ? <progress max={1} value={state.phase === 'preparing' ? state.progress : undefined} aria-label={text('更新进度', 'Update progress')} /> : null}
           {failure ? (
             <p className="astra-update-dialog-error" role="alert">
@@ -238,4 +242,15 @@ function releaseNoteLink(href: string, baseUrl: string, repository: string): str
   } catch {
     return null;
   }
+}
+
+function formatByteRate(bytesPerSecond: number): string {
+  const normalized = Math.max(0, bytesPerSecond);
+  if (normalized >= 1024 ** 2) return `${formatRateNumber(normalized / 1024 ** 2)} MiB/s`;
+  if (normalized >= 1024) return `${formatRateNumber(normalized / 1024)} KiB/s`;
+  return `${Math.round(normalized)} B/s`;
+}
+
+function formatRateNumber(value: number): string {
+  return value >= 10 ? String(Math.round(value)) : value.toFixed(1);
 }

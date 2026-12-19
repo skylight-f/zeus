@@ -624,6 +624,7 @@ export interface CodexNativeConversationCoordinator {
   sendQueuedNow(input: SendQueuedNowInput): Promise<NativeAcceptedOperation>;
   resumeInterruptedQueue(input: ResumeNativeQueueInput): Promise<NativeQueueSnapshot>;
   recoverQueue(input: RecoverNativeQueueInput): Promise<NativeQueueSnapshot>;
+  forgetConversationRuntime(input: { conversationId: string }): void;
   archiveConversation(input: ArchiveConversationInput): Promise<NativeQueueSnapshot>;
   deleteConversation(input: DeleteConversationInput): Promise<NativeQueueSnapshot>;
   restoreArchivedConversation(input: RestoreArchivedConversationInput): Promise<NativeQueueSnapshot>;

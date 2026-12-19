@@ -1526,16 +1526,20 @@ class BoundedTerminalOutputProjector {
   private currentLine = '';
   private currentLineBytes = 0;
   private currentLineExceeded = false;
+  /** 分块写入时 CR 可能和 LF 分处两块，先保留再决定是换行还是覆盖当前行。 */
+  private pendingCarriageReturn = false;
 
   constructor(private readonly byteLimit: number) {}
 
   write(input: string): boolean {
-    for (const segment of input.split(/([\r\n\b])/u)) {
-      if (!segment) continue;
+    for (const segment of input) {
+      if (this.pendingCarriageReturn) {
+        this.pendingCarriageReturn = false;
+        // CRLF 是普通换行，不能像孤立 CR 那样清掉刚写完的整行。
+        if (segment !== '\n') this.clearCurrentLine();
+      }
       if (segment === '\r') {
-        this.currentLine = '';
-        this.currentLineBytes = 0;
-        this.currentLineExceeded = false;
+        this.pendingCarriageReturn = true;
         continue;
       }
       if (segment === '\n') {
@@ -1567,12 +1571,23 @@ class BoundedTerminalOutputProjector {
   }
 
   result(): CommandRunOutputProjection {
+    if (this.pendingCarriageReturn) {
+      this.pendingCarriageReturn = false;
+      this.clearCurrentLine();
+    }
     if (this.currentLineExceeded || this.completedBytes + this.currentLineBytes > this.byteLimit) return this.exceededResult();
     return {
       content: `${this.completedParts.join('')}${this.currentLine}`,
       byteLength: this.completedBytes + this.currentLineBytes,
       exceeded: false,
     };
+  }
+
+  /** 孤立 CR 或退格只影响尚未提交的当前行。 */
+  private clearCurrentLine(): void {
+    this.currentLine = '';
+    this.currentLineBytes = 0;
+    this.currentLineExceeded = false;
   }
 
   exceededResult(): CommandRunOutputProjection {

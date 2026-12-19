@@ -86,6 +86,8 @@ export interface AstraConversationPluginRuntime {
   beforeUserPrompt(input: { conversationId: string; prompt: unknown; turnId?: string | null; permissionMode?: string }): Promise<CodexBootstrapAdditionalContext | undefined>;
   emitHook(event: AstraPluginHookEvent): Promise<AstraPluginHookEventResult>;
   observeConversationEvent(type: string, payload: Record<string, unknown>): Promise<void>;
+  /** 会话改属其他项目前结束旧项目绑定的插件上下文，允许下次派发按新身份重建。 */
+  resetConversation(input: { conversationId: string; reason: string }): Promise<void>;
   closeConversation(input: { conversationId: string; cwd: string; model: string; reason: string }): Promise<void>;
   close(): Promise<void>;
 }
@@ -322,6 +324,16 @@ export function createAstraConversationPluginRuntime(options: {
     },
     emitHook: (event) => hooks.emit(event),
     observeConversationEvent,
+    resetConversation: async (input) => {
+      pendingReferences.delete(input.conversationId);
+      stopHookActive.delete(input.conversationId);
+      const context = contexts.get(input.conversationId);
+      if (context) {
+        await closeConversation({ conversationId: input.conversationId, cwd: context.cwd, model: context.model, reason: input.reason });
+        return;
+      }
+      await Promise.allSettled([hooks.closeConversation(input.conversationId), broker.closeConversation(input.conversationId)]);
+    },
     closeConversation,
     close,
   };

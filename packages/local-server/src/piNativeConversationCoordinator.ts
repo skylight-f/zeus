@@ -3738,6 +3738,14 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
     sendQueuedNow,
     respondToPlanImplementationRequest,
     resumeQueue,
+    /** 会话改属其他项目后丢弃旧项目缓存，下一次派发重新解析当前身份。 */
+    forgetConversationRuntime(input: { conversationId: string }): void {
+      for (const [nativeSessionId, context] of [...contexts]) {
+        if (context.conversationId !== input.conversationId) continue;
+        contexts.delete(nativeSessionId);
+        antigravityDriver?.releaseSession(nativeSessionId);
+      }
+    },
     archiveConversation,
     restoreArchivedConversation,
     async interruptTurn(input: { conversation: AstraConversationWithMessagesRecord; providerTurnId: string }): Promise<{ submissionId: string | null }> {

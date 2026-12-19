@@ -3744,6 +3744,11 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     sendQueuedNow,
     resumeInterruptedQueue,
     recoverQueue,
+    /** 会话改属其他项目后丢弃旧项目缓存，下一次派发重新解析当前身份。 */
+    forgetConversationRuntime(input: { conversationId: string }): void {
+      contexts.delete(input.conversationId);
+      runStates.delete(input.conversationId);
+    },
     archiveConversation,
     archiveRemovedThread,
     restoreAvailableThread,

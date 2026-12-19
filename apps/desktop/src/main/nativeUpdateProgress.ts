@@ -14,6 +14,8 @@ export interface NativeUpdateProgressState {
   progressCaption?: string;
   progressText?: string;
   progress?: number;
+  /** 已整理为纯文本列表的更新日志，原生窗口直接展示。 */
+  releaseNotes?: string;
   canReconnect?: boolean;
   /** 仅在当前失败支持安全重试时显示重试按钮。 */
   canRetry?: boolean;

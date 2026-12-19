@@ -8911,6 +8911,15 @@ html[data-astra-theme='dark'] .startup-failure-shell {
   line-height: 1.55;
 }
 
+.astra-update-dialog-footer > p.astra-update-dialog-progress-meta {
+  color: var(--astra-product-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  margin-block-end: -4px;
+  text-align: right;
+}
+
 .astra-update-dialog-error {
   color: var(--astra-control-danger-text);
   font-size: 12.5px;

@@ -585,7 +585,7 @@ function AllProviders(props: { providers: UsageProviderSummary[]; workBuddy: Wor
 function ProviderDetail(props: { provider: UsageProviderSummary; language: Language; workBuddy?: ReactNode }) {
   const { provider, language } = props;
   const text = copy[language];
-  const [range, setRange] = useState<UsageOverviewRange>('7d');
+  const [range, setRange] = useState<UsageOverviewRange>('today');
   const summary = provider.overviewRanges[range];
   const today = provider.overviewRanges.today;
   const local = summary.local;

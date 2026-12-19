@@ -42,6 +42,7 @@ internal sealed class WindowsUpdateProgress : Form
     private readonly StatusBadge badge;
     private readonly Label heading = new() { AutoSize = false, UseMnemonic = false, AutoEllipsis = false };
     private readonly Label detail = new() { AutoSize = false, UseMnemonic = false, AutoEllipsis = false };
+    private readonly Label releaseNotes = new() { AutoSize = false, UseMnemonic = false, AutoEllipsis = false };
     private readonly Label progressCaption = new() { AutoSize = false, UseMnemonic = false, AutoEllipsis = true };
     private readonly Label progressText = new() { AutoSize = false, UseMnemonic = false, AutoEllipsis = false, TextAlign = ContentAlignment.MiddleRight };
     private readonly ModernProgressBar progressBar;
@@ -89,6 +90,7 @@ internal sealed class WindowsUpdateProgress : Form
     // 窗口未显示时子控件的 Visible 读取值恒为 false，布局改用显式分区开关。
     private bool progressVisible;
     private bool progressLabelsVisible;
+    private bool releaseNotesVisible;
     private bool detailsRowVisible;
     private bool technicalVisible;
     private bool reproductionVisible;
@@ -139,6 +141,7 @@ internal sealed class WindowsUpdateProgress : Form
 
         heading.Font = headingFont;
         detail.Font = baseFont;
+        releaseNotes.Font = baseFont;
         progressCaption.Font = smallFont;
         progressText.Font = smallFont;
         reproductionLabel.Font = smallFont;
@@ -165,7 +168,7 @@ internal sealed class WindowsUpdateProgress : Form
         MaximizeBox = false;
 
         surface.Controls.AddRange([
-            badge, heading, detail,
+            badge, heading, detail, releaseNotes,
             progressCaption, progressText, progressBar,
             detailsToggle, copyDetails, technicalField,
             reproductionLabel, reproductionField,
@@ -196,6 +199,7 @@ internal sealed class WindowsUpdateProgress : Form
             Emit("closed");
         };
         progressBar.Visible = progressCaption.Visible = progressText.Visible = false;
+        releaseNotes.Visible = false;
         detailsToggle.Visible = copyDetails.Visible = technicalField.Visible = false;
         reproductionLabel.Visible = reproductionField.Visible = false;
         primary.Visible = secondary.Visible = false;
@@ -299,6 +303,9 @@ internal sealed class WindowsUpdateProgress : Form
         Text = english ? "Astra Software Update" : "Astra 软件更新";
         heading.Text = GetText(command, "title");
         detail.Text = GetText(command, "detail");
+        releaseNotes.Text = GetText(command, "releaseNotes");
+        releaseNotesVisible = releaseNotes.Text.Length > 0;
+        releaseNotes.Visible = releaseNotesVisible;
         progressCaption.Text = GetText(command, "progressCaption");
         progressText.Text = GetText(command, "progressText");
         technicalInput.AccessibleName = english ? "Technical details" : "技术详情";
@@ -334,7 +341,7 @@ internal sealed class WindowsUpdateProgress : Form
             "ready" => ("restart", "later"),
             "upToDate" => ("close", ""),
             "failed" => (IsTrue(command, "canRetry") ? "retry" : "check", "close"),
-            "downloading" => ("", IsTrue(command, "canReconnect") ? "reconnect" : ""),
+            "downloading" => ("", IsTrue(command, "canReconnect") ? "reconnect" : "later"),
             _ => ("", ""),
         };
         primaryVisible = primaryAction.Length > 0;
@@ -415,6 +422,14 @@ internal sealed class WindowsUpdateProgress : Form
         }
         y += headerHeight;
 
+        if (releaseNotesVisible)
+        {
+            y += S(10);
+            int notesHeight = Math.Max(baseFont.Height, WrapHeight(releaseNotes.Text, baseFont, contentWidth) + S(2));
+            if (applyBounds) releaseNotes.Bounds = new Rectangle(x, y, contentWidth, notesHeight);
+            y += notesHeight;
+        }
+
         if (detail.Text.Length > 0)
         {
             y += S(10);
@@ -433,8 +448,8 @@ internal sealed class WindowsUpdateProgress : Form
                 int valueWidth = 0;
                 if (progressText.Text.Length > 0)
                     valueWidth = Math.Max(S(44), TextRenderer.MeasureText(progressText.Text, smallFont, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding).Width);
-                int captionWidth = Math.Max(S(60), contentWidth - valueWidth - (valueWidth > 0 ? S(16) : 0));
-                int captionHeight = Math.Max(lineHeight, WrapHeight(progressCaption.Text, smallFont, captionWidth) + S(2));
+                int captionWidth = progressCaption.Text.Length > 0 ? Math.Max(S(60), contentWidth - valueWidth - (valueWidth > 0 ? S(16) : 0)) : 0;
+                int captionHeight = Math.Max(lineHeight, WrapHeight(progressCaption.Text, smallFont, Math.Max(1, captionWidth)) + S(2));
                 if (applyBounds)
                 {
                     progressCaption.Bounds = new Rectangle(x, y, captionWidth, captionHeight);
@@ -518,6 +533,7 @@ internal sealed class WindowsUpdateProgress : Form
         ForeColor = palette.Text;
         heading.ForeColor = palette.Text;
         detail.ForeColor = palette.Muted;
+        releaseNotes.ForeColor = palette.Text;
         progressCaption.ForeColor = palette.Muted;
         progressText.ForeColor = palette.Muted;
         reproductionLabel.ForeColor = palette.Muted;

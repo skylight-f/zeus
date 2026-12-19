@@ -66,6 +66,8 @@ export interface ReleaseDownloadProgress {
   phase: 'downloading' | 'reconnecting' | 'verifying';
   downloadedBytes?: number;
   totalBytes?: number;
+  /** 仅凭相邻采样间隔计算，避免把等待响应头的时间算进下载速度。 */
+  bytesPerSecond?: number;
 }
 
 /** 需要手动安装的明确条件，不将这些条件显示为下载失败。 */
@@ -538,6 +540,9 @@ export async function downloadArtifactFromSource(input: ReleaseArtifactDownloadI
   let receivedBytes = 0;
   /** 限制界面更新频率，下载仍按每个数据块完整写入。 */
   let lastProgressAt = 0;
+  let lastSpeedSampleAt = 0;
+  let lastSpeedSampleBytes = 0;
+  let bytesPerSecond: number | undefined;
   /** 未写完的暂存文件在关闭句柄后删除，避免 Windows 拒绝删除打开中的文件。 */
   let downloadComplete = false;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -553,6 +558,9 @@ export async function downloadArtifactFromSource(input: ReleaseArtifactDownloadI
       const response = await openDownload(source, input.testMode, input.signal);
       // 收到响应头后连接仍可能停滞，持续传输的慢速连接不受空闲期限影响。
       idleTimer = setTimeout(() => response.destroy(new Error('更新下载长时间没有进展。', { cause: { code: 'ASTRA_UPDATE_DOWNLOAD_INTERRUPTED' } })), 35_000);
+      // 速度只统计响应正文到达后的字节，不把连接和等待响应头的时间算入。
+      lastSpeedSampleAt = Date.now();
+      lastSpeedSampleBytes = 0;
       for await (const chunk of response) {
         idleTimer.refresh();
         const bytes = Buffer.from(chunk);
@@ -560,9 +568,24 @@ export async function downloadArtifactFromSource(input: ReleaseArtifactDownloadI
         if (receivedBytes > maximumUpdateBytes || (input.expectedSizeBytes !== null && receivedBytes > input.expectedSizeBytes)) throw new Error('更新包超过允许大小。');
         hash.update(bytes);
         await output.writeFile(bytes);
-        if (Date.now() - lastProgressAt >= 500) {
-          lastProgressAt = Date.now();
-          input.onProgress?.({ phase: 'downloading', downloadedBytes: receivedBytes, ...(input.expectedSizeBytes === null ? {} : { totalBytes: input.expectedSizeBytes }) });
+        const now = Date.now();
+        if (now - lastProgressAt >= 500) {
+          const elapsedSeconds = (now - lastSpeedSampleAt) / 1000;
+          const sampledBytes = receivedBytes - lastSpeedSampleBytes;
+          if (elapsedSeconds > 0 && sampledBytes >= 0) {
+            const instantRate = sampledBytes / elapsedSeconds;
+            // 平滑短暂抖动，同时让速度变化在下一个进度帧可见。
+            bytesPerSecond = bytesPerSecond === undefined ? instantRate : bytesPerSecond * 0.65 + instantRate * 0.35;
+          }
+          lastSpeedSampleAt = now;
+          lastSpeedSampleBytes = receivedBytes;
+          lastProgressAt = now;
+          input.onProgress?.({
+            phase: 'downloading',
+            downloadedBytes: receivedBytes,
+            ...(input.expectedSizeBytes === null ? {} : { totalBytes: input.expectedSizeBytes }),
+            ...(bytesPerSecond === undefined ? {} : { bytesPerSecond }),
+          });
         }
       }
     }

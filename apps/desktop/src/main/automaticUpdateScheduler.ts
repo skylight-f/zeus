@@ -294,6 +294,7 @@ function isIndicatorState(value: unknown, currentVersion: string): value is Home
     typeof value.updatedAt === 'string' &&
     normalizeIsoDate(value.updatedAt) !== null &&
     (value.progress === undefined || (typeof value.progress === 'number' && Number.isFinite(value.progress) && value.progress >= 0 && value.progress <= 1)) &&
+    (value.bytesPerSecond === undefined || (typeof value.bytesPerSecond === 'number' && Number.isFinite(value.bytesPerSecond) && value.bytesPerSecond >= 0)) &&
     (value.retryAt === undefined || (typeof value.retryAt === 'string' && normalizeIsoDate(value.retryAt) !== null)) &&
     (value.releaseNotes === undefined || typeof value.releaseNotes === 'string') &&
     (value.failure === undefined ||

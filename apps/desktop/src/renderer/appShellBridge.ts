@@ -53,6 +53,8 @@ export interface AutomaticUpdateIndicatorState {
   detail: string;
   updatedAt: string;
   progress?: number;
+  /** 下载阶段由主进程采样，供更新弹窗展示实时速率。 */
+  bytesPerSecond?: number;
   retryAt?: string;
   releaseNotes?: string;
   /** 保留更新失败阶段和真实说明，避免将安装条件错误显示为下载失败。 */

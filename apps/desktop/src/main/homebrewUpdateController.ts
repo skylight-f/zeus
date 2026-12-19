@@ -1,4 +1,4 @@
-import { boundedReleaseNotes, formatAstraDateTime, describeUserFacingError, redactUserFacingErrorDetails } from '@astra/shared';
+import { boundedReleaseNotes, extractReleaseNotes, formatAstraDateTime, describeUserFacingError, redactUserFacingErrorDetails } from '@astra/shared';
 import type { DesktopReleaseUpdateStatus, ReleaseUpdateService } from './releaseUpdateService.js';
 import { type HomebrewInstalledUpdate, type HomebrewPreparedUpdate, type HomebrewUpdateProgress, type HomebrewUpdateService } from './homebrewUpdateService.js';
 import { createNativeUpdateProgressHost, type NativeUpdateProgressHost, type NativeUpdateProgressState } from './nativeUpdateProgress.js';
@@ -16,6 +16,8 @@ export interface HomebrewUpdateIndicatorState {
   detail: string;
   updatedAt: string;
   progress?: number;
+  /** 真实下载速率，供更新日志弹窗和侧栏状态展示。 */
+  bytesPerSecond?: number;
   retryAt?: string;
   /** 待更新版本的官方更新内容，供 Renderer 更新弹窗直接展示。 */
   releaseNotes?: string;
@@ -165,7 +167,8 @@ export function createHomebrewUpdateController(options: CreateHomebrewUpdateCont
 
   async function publish(state: NativeUpdateProgressState): Promise<void> {
     if (closed) return;
-    lastState = { ...state, present: !hidden && !dialogSuspended };
+    const notes = state.state === 'checking' ? undefined : nativeReleaseNotesText(currentUpdate?.releaseNotes ?? indicatorState.releaseNotes);
+    lastState = { ...state, ...(notes ? { releaseNotes: notes } : {}), present: !hidden && !dialogSuspended };
     if ((hidden || dialogSuspended) && !host) return;
     const currentHost = await ensureHost();
     currentHost.update(lastState);
@@ -503,7 +506,8 @@ export function createHomebrewUpdateController(options: CreateHomebrewUpdateCont
       indicatorState = { ...saved, ...(notes ? { releaseNotes: notes } : {}) };
       phase = state.phase === 'ready' ? 'ready' : state.phase === 'failed' ? 'failed' : state.phase === 'manual' || state.phase === 'downloaded' ? state.phase : 'available';
       lastFailureStep = state.failure?.step ?? 'check';
-      lastState = nativeStateFromIndicator(options.language(), state);
+      const notesText = nativeReleaseNotesText(indicatorState.releaseNotes);
+      lastState = { ...nativeStateFromIndicator(options.language(), state), ...(notesText ? { releaseNotes: notesText } : {}) };
     },
     onIndicatorState: (listener) => {
       indicatorListeners.add(listener);
@@ -570,6 +574,7 @@ function indicatorFromProgress(language: 'zh-CN' | 'en-US', progress: HomebrewUp
   return {
     ...indicatorForPreparing(language, update),
     ...(ratio === undefined ? {} : { progress: ratio }),
+    ...(progress.bytesPerSecond === undefined ? {} : { bytesPerSecond: progress.bytesPerSecond }),
   };
 }
 
@@ -721,11 +726,11 @@ function progressCopy(language: 'zh-CN' | 'en-US', progress: HomebrewUpdateProgr
   const percentText = ratio === undefined ? null : formatPercent(ratio);
   return {
     state: 'downloading',
-    title: zh ? '正在下载 Astra 更新' : 'Downloading Astra Update',
+    // 与更新日志弹窗保持同一标题，版本名只出现一次，状态由下方 detail 说明。
+    title: `Astra ${update.latestVersion}`,
     detail: zh
-      ? `正在下载 Astra ${update.latestVersion}${reconnectCount > 0 ? `；已重新连接 ${reconnectCount} 次` : ''}。你可以继续使用 Astra。`
-      : `Downloading Astra ${update.latestVersion}${reconnectCount > 0 ? `; reconnected ${reconnectCount} time${reconnectCount === 1 ? '' : 's'}` : ''}. You can keep using Astra.`,
-    progressCaption: zh ? `正在下载 Astra ${update.latestVersion}` : `Downloading Astra ${update.latestVersion}`,
+      ? `正在下载并校验 Astra ${update.latestVersion}${reconnectCount > 0 ? `；已重新连接 ${reconnectCount} 次` : ''}。`
+      : `Downloading and verifying Astra ${update.latestVersion}${reconnectCount > 0 ? `; reconnected ${reconnectCount} time${reconnectCount === 1 ? '' : 's'}` : ''}.`,
     canReconnect: !direct,
     ...(ratio === undefined ? {} : { progress: ratio }),
     ...(percentText === null ? {} : { progressText: speedText === null ? percentText : `${percentText} · ${speedText}` }),
@@ -809,6 +814,7 @@ function isIndicatorState(value: HomebrewUpdateIndicatorState): boolean {
     (value.latestVersion === null || typeof value.latestVersion === 'string') &&
     typeof value.detail === 'string' &&
     (value.releaseNotes === undefined || typeof value.releaseNotes === 'string') &&
+    (value.bytesPerSecond === undefined || (typeof value.bytesPerSecond === 'number' && Number.isFinite(value.bytesPerSecond) && value.bytesPerSecond >= 0)) &&
     validIsoDate(value.updatedAt) !== null
   );
 }
@@ -838,6 +844,40 @@ function formatByteRate(bytesPerSecond: number): string {
 
 function formatRateNumber(value: number): string {
   return value >= 10 ? String(Math.round(value)) : value.toFixed(1);
+}
+
+/** 原生窗口只显示纯文本列表，保留更新内容、去掉安装步骤和 Markdown 标记。 */
+function nativeReleaseNotesText(markdown: string | undefined): string | undefined {
+  const raw = boundedReleaseNotes(markdown);
+  if (!raw) return undefined;
+  const extracted = (extractReleaseNotes(raw) || raw).replace(/\[(?:查看完整变更|查看完整日志|View full changelog|Full Changelog)\]\([^)\s]+\)/gu, '');
+  const lines: string[] = [];
+  for (const sourceLine of extracted.split(/\r?\n/u)) {
+    const line = sourceLine.trim();
+    if (!line) continue;
+    const heading = /^#{1,6}\s+(.+?)(?:\s+#+)?$/u.exec(line);
+    if (heading) {
+      const text = stripInlineReleaseNoteMarkup(heading[1]!);
+      if (text) lines.push(text);
+      continue;
+    }
+    const listItem = /^(?:[-*+]|\d+[.)])\s+(.+)$/u.exec(line);
+    const text = stripInlineReleaseNoteMarkup(listItem ? listItem[1]! : line);
+    if (!text) continue;
+    lines.push(listItem ? `• ${text}` : text);
+  }
+  return lines.length > 0 ? lines.join('\n') : undefined;
+}
+
+function stripInlineReleaseNoteMarkup(text: string): string {
+  return text
+    .replace(/!\[[^\]\n]*\]\([^)\s]*\)/gu, '')
+    .replace(/\[([^\]\n]+)\]\([^)\s]+\)/gu, '$1')
+    .replace(/`([^`\n]+)`/gu, '$1')
+    .replace(/\*\*([^*\n]+)\*\*/gu, '$1')
+    .replace(/__([^_\n]+)__/gu, '$1')
+    .replace(/([*_])([^*_\n]+)\1/gu, '$2')
+    .trim();
 }
 
 function formatLocalTime(value: string, language: 'zh-CN' | 'en-US'): string {

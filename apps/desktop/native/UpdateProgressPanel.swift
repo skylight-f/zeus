@@ -4,8 +4,13 @@ import Foundation
 
 private final class UpdateProgressPanelController: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextViewDelegate {
     private let panel: NSPanel
+    private let iconContainer = NSView()
+    private let iconView = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "")
     private let detailLabel = NSTextField(wrappingLabelWithString: "")
+    private let releaseNotesView = NSTextView()
+    private let releaseNotesScrollView = NSScrollView()
+    private var releaseNotesHeightConstraint: NSLayoutConstraint?
     private let progressCaptionLabel = NSTextField(labelWithString: "")
     private let progressIndicator = NSProgressIndicator()
     private let progressLabel = NSTextField(labelWithString: "")
@@ -30,6 +35,7 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
     private var currentState = "checking"
     private var technicalDetail = ""
     private var detailsExpanded = false
+    private var secondaryActionName = "later"
 
     override init() {
         panel = NSPanel(
@@ -45,14 +51,14 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
     /** 测试窗口从创建起遵守主应用指定的非主显示器，不先闪现在主屏。 */
     private static func initialPanelFrame() -> NSRect {
         guard let requested = ProcessInfo.processInfo.environment["ASTRA_TEST_DISPLAY_ID"] else {
-            return NSRect(x: 0, y: 0, width: 480, height: 176)
+            return NSRect(x: 0, y: 0, width: 448, height: 176)
         }
         guard let screen = NSScreen.screens.first(where: { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.stringValue == requested }),
               requested != String(CGMainDisplayID()) else {
             FileHandle.standardError.write(Data("测试原生窗口无法定位指定的非主显示器。\n".utf8))
             exit(1)
         }
-        return NSRect(x: screen.visibleFrame.midX - 240, y: screen.visibleFrame.midY - 88, width: 480, height: 176)
+        return NSRect(x: screen.visibleFrame.midX - 224, y: screen.visibleFrame.midY - 88, width: 448, height: 176)
     }
 
     /** 窗口重新展示仍沿用测试显示器约束。 */
@@ -88,11 +94,39 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
         panel.contentMinSize = NSSize(width: 440, height: 136)
         panel.contentMaxSize = NSSize(width: 760, height: 540)
 
+        iconView.imageScaling = .scaleProportionallyUpOrDown
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        iconContainer.addSubview(iconView)
+        NSLayoutConstraint.activate([
+            iconView.centerXAnchor.constraint(equalTo: iconContainer.centerXAnchor),
+            iconView.centerYAnchor.constraint(equalTo: iconContainer.centerYAnchor),
+            iconView.widthAnchor.constraint(equalToConstant: 64),
+            iconView.heightAnchor.constraint(equalToConstant: 64),
+        ])
+        iconView.image = loadApplicationIcon()
+
         titleLabel.font = NSFont.systemFont(ofSize: 17, weight: .semibold)
         titleLabel.maximumNumberOfLines = 1
+        titleLabel.alignment = .center
         detailLabel.font = NSFont.systemFont(ofSize: 13)
         detailLabel.textColor = .secondaryLabelColor
-        detailLabel.maximumNumberOfLines = 3
+        detailLabel.maximumNumberOfLines = 4
+
+        releaseNotesView.isEditable = false
+        releaseNotesView.isSelectable = true
+        releaseNotesView.drawsBackground = false
+        releaseNotesView.textContainerInset = NSSize(width: 0, height: 0)
+        releaseNotesView.isHorizontallyResizable = false
+        releaseNotesView.isVerticallyResizable = true
+        releaseNotesView.autoresizingMask = [.width]
+        releaseNotesView.textContainer?.widthTracksTextView = true
+        releaseNotesView.textContainer?.lineFragmentPadding = 0
+        releaseNotesScrollView.documentView = releaseNotesView
+        releaseNotesScrollView.drawsBackground = false
+        releaseNotesScrollView.borderType = .noBorder
+        releaseNotesScrollView.hasVerticalScroller = false
+        releaseNotesScrollView.autohidesScrollers = true
+        releaseNotesScrollView.translatesAutoresizingMaskIntoConstraints = false
         progressCaptionLabel.font = NSFont.systemFont(ofSize: 12, weight: .medium)
         progressCaptionLabel.textColor = .secondaryLabelColor
         progressCaptionLabel.lineBreakMode = .byTruncatingTail
@@ -192,12 +226,15 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
         reproductionScrollView.hasVerticalScroller = true
         reproductionLabel.isHidden = true
         reproductionScrollView.isHidden = true
-        contentStack.setViews([titleLabel, detailLabel, progressRow, progressIndicator, detailsActionRow, technicalDetailsScrollView, reproductionLabel, reproductionScrollView, buttonRow], in: .leading)
+        contentStack.setViews([iconContainer, titleLabel, releaseNotesScrollView, detailLabel, progressRow, progressIndicator, detailsActionRow, technicalDetailsScrollView, reproductionLabel, reproductionScrollView, buttonRow], in: .leading)
         contentStack.orientation = .vertical
         contentStack.alignment = .leading
         contentStack.spacing = 11
         contentStack.detachesHiddenViews = true
         contentStack.translatesAutoresizingMaskIntoConstraints = false
+
+        let notesHeight = releaseNotesScrollView.heightAnchor.constraint(equalToConstant: 0)
+        releaseNotesHeightConstraint = notesHeight
 
         let contentView = NSView()
         panel.contentView = contentView
@@ -208,7 +245,11 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
             contentStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 24),
             contentStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -24),
             contentStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -18),
+            iconContainer.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
+            iconContainer.heightAnchor.constraint(equalToConstant: 68),
             titleLabel.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
+            releaseNotesScrollView.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
+            notesHeight,
             detailLabel.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
             progressRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
             progressIndicator.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
@@ -224,9 +265,54 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
             primaryButton.heightAnchor.constraint(equalToConstant: 30),
             primaryButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 76),
         ])
+        iconContainer.isHidden = true
+        releaseNotesScrollView.isHidden = true
         detailsActionRow.isHidden = true
         technicalDetailsScrollView.isHidden = true
         setButtons(secondary: nil, primary: nil)
+    }
+
+    /** 优先使用随助手复制的当前发行图标；独立运行时退回宿主应用图标。 */
+    private func loadApplicationIcon() -> NSImage? {
+        let executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
+        let siblingIcon = executableURL.deletingLastPathComponent().appendingPathComponent("AstraUpdateIcon.png")
+        if let image = NSImage(contentsOf: siblingIcon) { return image }
+        var cursor = executableURL.resolvingSymlinksInPath()
+        while cursor.path != "/" {
+            if cursor.pathExtension == "app" { return NSWorkspace.shared.icon(forFile: cursor.path) }
+            cursor.deleteLastPathComponent()
+        }
+        return NSApp.applicationIconImage
+    }
+
+    /** 更新日志只保留纯文本列表，过长时在固定高度内滚动。 */
+    private func updateReleaseNotes(_ text: String, visible: Bool, contentWidth: CGFloat) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard visible, !trimmed.isEmpty else {
+            releaseNotesView.string = ""
+            releaseNotesScrollView.isHidden = true
+            releaseNotesHeightConstraint?.constant = 0
+            return
+        }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 5
+        paragraph.paragraphSpacing = 4
+        let attributed = NSAttributedString(
+            string: trimmed,
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 13),
+                .foregroundColor: NSColor.labelColor,
+                .paragraphStyle: paragraph,
+            ]
+        )
+        releaseNotesView.textStorage?.setAttributedString(attributed)
+        let wrappingWidth = max(120, contentWidth - 48)
+        let bounding = attributed.boundingRect(with: NSSize(width: wrappingWidth, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading])
+        let contentHeight = ceil(bounding.height) + 6
+        let maxHeight = 220.0
+        releaseNotesHeightConstraint?.constant = min(max(contentHeight, 0), maxHeight)
+        releaseNotesScrollView.hasVerticalScroller = contentHeight > maxHeight
+        releaseNotesScrollView.isHidden = false
     }
 
     private func readCommands() {
@@ -294,9 +380,17 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
         reproductionScrollView.isHidden = !showReproduction
         titleLabel.stringValue = command["title"] as? String ?? localized("softwareUpdate")
         detailLabel.stringValue = command["detail"] as? String ?? ""
-        progressCaptionLabel.stringValue = command["progressCaption"] as? String ?? ""
+        let caption = command["progressCaption"] as? String ?? ""
+        progressCaptionLabel.stringValue = caption
+        progressCaptionLabel.isHidden = caption.isEmpty
         progressLabel.stringValue = command["progressText"] as? String ?? ""
+        let updatePresentation = !state.hasPrefix("fault-")
+        iconContainer.isHidden = !updatePresentation
+        titleLabel.alignment = updatePresentation ? .center : .left
+        let contentWidth = min(max(panel.contentLayoutRect.width, panel.contentMinSize.width), panel.contentMaxSize.width)
+        updateReleaseNotes(command["releaseNotes"] as? String ?? "", visible: updatePresentation, contentWidth: contentWidth)
         updateTechnicalDetail(command["technicalDetail"] as? String ?? "")
+        secondaryActionName = "later"
 
         if let progress = command["progress"] as? Double {
             progressIndicator.stopAnimation(nil)
@@ -341,9 +435,11 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
             progressIndicator.isHidden = true
             setButtons(secondary: localized("later"), primary: localized("download"))
         case "downloading":
+            let canReconnect = command["canReconnect"] as? Bool == true
+            secondaryActionName = canReconnect ? "reconnect" : "later"
             progressRow.isHidden = false
             progressIndicator.isHidden = false
-            setButtons(secondary: command["canReconnect"] as? Bool == true ? localized("reconnect") : nil, primary: nil)
+            setButtons(secondary: canReconnect ? localized("reconnect") : localized("later"), primary: nil)
         case "ready":
             progressRow.isHidden = true
             progressIndicator.isHidden = true
@@ -418,7 +514,7 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
             emit(action: "fault_restart")
             return
         }
-        if currentState == "downloading" {
+        if secondaryActionName == "reconnect" {
             secondaryButton.isEnabled = false
             emit(action: "reconnect")
             return
@@ -427,7 +523,7 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
         if currentState == "failed" {
             emit(action: "close")
         } else {
-            emit(action: "later")
+            emit(action: secondaryActionName)
         }
     }
 

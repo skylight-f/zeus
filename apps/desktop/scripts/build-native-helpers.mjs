@@ -23,6 +23,8 @@ await mkdir(outputDirectory, { recursive: true });
 
 if (process.platform === 'darwin') {
   await buildMacHelpers();
+  /** 原生更新窗口与助手一起打包当前发行图标，避免读取 ASAR 内资源。 */
+  await copyFile(resolve(desktopRoot, 'assets/icon.png'), resolve(outputDirectory, 'AstraUpdateIcon.png'));
 } else {
   await buildWindowsHelpers();
 }

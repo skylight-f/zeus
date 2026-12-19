@@ -34,7 +34,8 @@ export function contextFromPersistedSubmission(submission: AstraConversationSubm
   const additionalContext = readCodexAdditionalContext(context.additionalContext);
   return {
     contextCapacityTokens: conversation?.contextCapacityTokens ?? null,
-    projectId: requiredString(typeof context.projectId === 'string' && context.projectId ? context.projectId : conversation?.projectId, 'submission projectId'),
+    /** 当前会话归属优先于历史提交，跨项目移动后新派发必须使用新项目身份。 */
+    projectId: requiredString(conversation?.projectId ?? (typeof context.projectId === 'string' && context.projectId ? context.projectId : undefined), 'submission projectId'),
     projectLocalPath: requiredString(context.projectLocalPath, 'submission projectLocalPath'),
     taskId: typeof context.taskId === 'string' ? context.taskId : null,
     ...(context.executionWorkspaceMode === 'direct' || context.executionWorkspaceMode === 'worktree' ? { executionWorkspaceMode: context.executionWorkspaceMode } : {}),

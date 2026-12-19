@@ -17,7 +17,8 @@ export function isInteractiveShellSession(session: { command: string; args: read
 export function projectTerminalOutput(input: string): string {
   const completedLines: string[] = [];
   let currentLine = '';
-  for (const character of input) {
+  // Windows/Jenkins 控制台大量使用 CRLF；CR 只有后接非 LF 才表示覆盖当前行。
+  for (const character of input.replace(/\r\n/gu, '\n')) {
     if (character === '\r') currentLine = '';
     else if (character === '\n') {
       completedLines.push(currentLine);

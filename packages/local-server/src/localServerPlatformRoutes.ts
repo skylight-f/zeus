@@ -2435,6 +2435,10 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       if (!selected?.contextCapacity?.choices.includes(conversation.contextCapacityTokens))
         throw Object.assign(new Error(selected?.contextCapacity?.reason ?? '目标模型不支持会话已冻结预算。'), { code: 'ASTRA_CONTEXT_CAPACITY_UNSUPPORTED', statusCode: 400 });
     },
+    forgetConversationProjectContext: async (conversation) => {
+      conversationCoordinatorFor(conversation.agentKind).forgetConversationRuntime({ conversationId: conversation.id });
+      await astraConversationPluginRuntime?.resetConversation({ conversationId: conversation.id, reason: 'project_changed' });
+    },
     isConversationIdle: (conversation) => inferNativeConversationSnapshotState(conversation).type === 'idle',
     isTaskTerminal: taskManagementStatusIsTerminal,
     goalCapability: conversationGoalCapability,

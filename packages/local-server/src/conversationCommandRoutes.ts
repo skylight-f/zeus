@@ -142,6 +142,8 @@ export function registerConversationCommandRoutes(options: {
   };
   /** 纯本地恢复不记录外部写出。 */
   restoreNativeConversation(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void>;
+  /** 会话改属其他项目后清理旧项目绑定的插件和运行上下文。 */
+  forgetConversationProjectContext?(conversation: AstraConversationWithMessagesRecord): Promise<void>;
   /** 模型变更前校验会话已冻结预算，不修改任何持久状态。 */
   validateContextCapacity(conversation: AstraConversationRecord, model: string | null): Promise<void>;
   isConversationIdle(conversation: AstraConversationRecord): boolean;
@@ -453,6 +455,7 @@ export function registerConversationCommandRoutes(options: {
       });
       const current = options.conversations.getById(request.params.conversationId);
       if (!current) throw notFound('ASTRA_NATIVE_CONVERSATION_NOT_FOUND', 'Native conversation not found');
+      if (previous.projectId !== current.projectId) await options.forgetConversationProjectContext?.(current);
       options.publishNativeEvent('conversation.project.changed', {
         conversationId: current.id,
         projectId: current.projectId,
